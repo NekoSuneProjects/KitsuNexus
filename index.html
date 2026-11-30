@@ -1458,6 +1458,12 @@
             <button class="btn" id="joinAlertTest">Test notification &amp; sound</button>
           </div>
           <div class="card">
+            <h3>Possible lobby crash alert</h3>
+            <label><input type="checkbox" id="massLeaveAlertsEnabled" checked> Warn when more than 5 players leave within 1 second</label>
+            <div class="muted" style="margin:8px 0">Shows a centre-screen desktop warning for 20 seconds and plays the disconnect sound once. Uses local VRChat log timestamps; no API login needed. A mass departure can have other causes, so this warns of a possible crash. Alerts have a 30-second cooldown.</div>
+            <button class="btn" id="massLeaveAlertTest">Test lobby crash warning</button>
+          </div>
+          <div class="card">
             <h3>KitsuNexus Desktop HUD <span class="pill" id="desktopHudState">off</span></h3>
             <div class="muted" style="font-size:.72rem;margin-bottom:8px">Game-attached HUD for windowed or borderless VRChat. Follows the game and hides when you switch away.</div>
             <button class="btn" id="desktopHudEdit">Open HUD controls</button><button class="btn" id="desktopHudToggle">Start desktop HUD</button>
@@ -1537,6 +1543,13 @@
           <label style="margin-top:8px">Bio Links <span class="muted" style="font-size:.72rem">(up to 3, one per line)</span></label>
           <textarea id="peBioLinks" rows="3" placeholder="https://twitch.tv/...&#10;https://twitter.com/..."></textarea>
           <div class="row" style="margin-top:8px"><button class="btn" id="peSave">Save profile</button><button class="btn ghost" id="peLoad">Reload</button></div>
+          <h4 style="margin:16px 0 8px">Profile images</h4>
+          <div class="grid cols-2">
+            <div><img id="peIconPreview" src="assets/logo.png" alt="Current profile picture" referrerpolicy="no-referrer" style="width:96px;height:96px;object-fit:cover;border-radius:50%;display:block;margin-bottom:8px"><button class="btn ghost" id="peIconChoose">Change profile picture</button></div>
+            <div><img id="peBannerPreview" src="assets/logo.png" alt="Current profile banner" referrerpolicy="no-referrer" style="width:100%;max-width:360px;aspect-ratio:3/1;object-fit:cover;border-radius:8px;display:block;margin-bottom:8px"><button class="btn ghost" id="peBannerChoose">Change banner</button></div>
+          </div>
+          <div class="muted" style="margin-top:8px;font-size:.75rem">PNG or JPEG, smaller than 10 MB. Preview the centred crop before uploading. Custom banners need VRC+. Image changes save separately from your profile text.</div>
+          <div id="peImageOut" class="muted" role="status" style="margin-top:6px"></div>
           <label style="margin-top:10px">Bio prefabs</label>
           <div class="muted" style="font-size:.72rem;margin-bottom:4px">Save the bio above as a reusable prefab; load one to drop it into the editor, then Save profile to apply.</div>
           <div class="row"><select id="peBioPreset" style="flex:1"><option value="">— bio prefabs —</option></select><button class="btn ghost" id="peBioLoad">Load</button><button class="btn ghost" id="peBioSave">Save bio as prefab</button><button class="btn ghost danger" id="peBioDel">×</button></div>
@@ -2142,6 +2155,8 @@
             <button class="mtab" data-ctab="avatars">Avatars</button>
           </div>
           <div id="myContentBody" class="muted">Log in on the VRChat tab.</div>
+          <div id="myContentOut" class="muted" role="status" style="margin-top:8px"></div>
+          <div class="muted" style="margin-top:8px;font-size:.75rem">Use Change image on your own avatar or world to upload a thumbnail without Unity. PNG or JPEG, smaller than 10 MB; preview the centred 4:3 crop before applying.</div>
         </div>
       </section>
 
@@ -2819,6 +2834,22 @@
   <div class="toast-wrap" id="toastWrap"></div>
 
   <!-- Confirm (Yes/No) modal -->
+  <div id="imageUploadModal" class="modal-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="imageUploadTitle">
+    <div class="modal-card" style="width:580px;max-width:calc(100vw - 32px)">
+      <div class="modal-body">
+        <h3 id="imageUploadTitle">Preview image</h3>
+        <div id="imageUploadTarget" style="margin-bottom:10px;overflow-wrap:anywhere"></div>
+        <img id="imageUploadPreview" alt="Image that will be uploaded" style="display:block;max-width:100%;max-height:45vh;margin:auto;border-radius:8px">
+        <div id="imageUploadInfo" class="muted" style="margin-top:10px"></div>
+        <div id="imageUploadOut" role="status" class="muted" style="margin-top:8px"></div>
+        <div class="row" style="justify-content:flex-end;margin-top:16px;gap:8px">
+          <button class="btn ghost" id="imageUploadCancel">Cancel</button>
+          <button class="btn" id="imageUploadApply">Upload &amp; apply</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="confirmModal" class="modal-overlay" style="display:none">
     <div class="modal-card" style="width:380px">
       <div class="modal-body">

@@ -63,6 +63,8 @@ function normalizePublicProfile (p = {}) {
       updatedAt: b.updatedAt ?? null
     })) : [],
     bannerColor: p.bannerColor ?? null,
+    bannerUrl: p.bannerUrl || '',
+    bannerCustomUrl: p.bannerCustomUrl || '',
     bannerType: p.bannerType ?? null,
     bio: typeof p.bio === 'string' ? p.bio : '',
     bioLinks: Array.isArray(p.bioLinks) ? p.bioLinks.filter(Boolean) : [],
@@ -107,6 +109,8 @@ function mergeUserProfile (user = {}, profile = normalizePublicProfile()) {
     backgroundType: profile.backgroundType ?? user.backgroundType,
     badges: profile.badges,
     bannerColor: profile.bannerColor ?? user.bannerColor,
+    bannerUrl: profile.bannerUrl || user.bannerUrl || '',
+    bannerCustomUrl: profile.bannerCustomUrl || user.bannerCustomUrl || '',
     bannerType: profile.bannerType ?? user.bannerType,
     bio: profile.bio || user.bio || '',
     bioLinks: profile.bioLinks.length ? profile.bioLinks : (Array.isArray(user.bioLinks) ? user.bioLinks : []),
@@ -144,6 +148,8 @@ function pickUser (u = {}) {
     bioLinks: Array.isArray(u.bioLinks) ? u.bioLinks.filter(Boolean) : [],
     userIcon: u.userIcon || u.iconUrl || u.profilePicOverride || u.currentAvatarThumbnailImageUrl || null,
     iconUrl: u.iconUrl || '', profilePicOverride: u.profilePicOverride || '',
+    bannerUrl: u.bannerUrl || '', bannerCustomUrl: u.bannerCustomUrl || '', bannerType: u.bannerType || '',
+    hasVrcPlus: u.hasVrcPlus === true || (u.tags || []).includes('system_supporter'),
     currentAvatarImageUrl: u.currentAvatarImageUrl || '',
     currentAvatarThumbnailImageUrl: u.currentAvatarThumbnailImageUrl || '',
     state: u.state, dateJoined: u.date_joined || null, date_joined: u.date_joined || null,
@@ -317,7 +323,104 @@ async function moderate (id, type) { const r = await simple('POST', '/auth/user/
 async function unmoderate (id, type) { const r = await simple('PUT', '/auth/user/unplayermoderate', { moderated: id, type }, 'Un-moderation failed'); return r.ok ? { ok: true } : r }
 async function getFavoriteFriendIds () { const r = await core.request('GET', '/favorites', { type: 'friend', n: 100 }, undefined, 'Could not load favorite friends'); if (!r.ok || !Array.isArray(r.data)) return { ok: false, error: r.error }; const groups = {}; for (const f of r.data) groups[f.favoriteId] = f.tags && f.tags[0] || 'group_0'; return { ok: true, ids: r.data.map(f => f.favoriteId), groups } }
 
-async function updateProfile (fields) { let id = core.getCurrentUserId(); if (!id) { const u = await fetchUser(); if (!u.ok) return u; id = core.getCurrentUserId() } const r = await core.request('PUT', `/users/${encodeURIComponent(id)}`, undefined, fields, 'Profile update failed'); core.invalidate('self'); core.invalidate(`user:${id}`); core.invalidate(`publicProfile:${id}`); return r.ok && r.data ? { ok: true, user: pickUser(r.data) } : { ok: false, error: r.error } }
+async function updateProfile (fields = {}) {
+  const me = await fetchUser(); if (!me.ok) return me
+  const id = me.user.id
+  if (fields.expectedUserId && fields.expectedUserId !== id) return { ok: false, error: 'Your VRChat account changed. Reload the profile before saving.' }
+  const guard = () => core.isLoggedIn() && core.getCurrentUserId() === id
+  const userFields = {}; const profileFields = {}
+  for (const key of ['status', 'statusDescription', 'pronouns']) if (Object.hasOwn(fields, key)) userFields[key] = fields[key]
+  for (const key of ['bio', 'bioLinks']) if (Object.hasOwn(fields, key)) profileFields[key] = fields[key]
+  let user = me.user
+  try {
+    if (Object.keys(userFields).length) {
+      const r = await core.request('PUT', `/users/${encodeURIComponent(id)}`, undefined, userFields, 'Status/pronouns update failed', guard)
+      if (!r.ok) return r
+      if (r.data) user = { ...user, ...pickUser(r.data) }
+    }
+    if (Object.keys(profileFields).length) {
+      const r = await core.request('PUT', `/profile/${encodeURIComponent(id)}`, undefined, profileFields, 'Bio/links update failed (status/pronouns may already be saved)', guard)
+      if (!r.ok) return r
+    }
+    return { ok: true, user: { ...user, ...userFields, ...profileFields } }
+  } finally { invalidateProfile(id) }
+}
+function invalidateProfile (id) {
+  for (const key of ['self', `user:${id}`, `userBasic:${id}`, `publicProfile:${id}`]) core.invalidate(key)
+}
+
+// Fresh ownership checks protect both the picker and the final apply operation.
+async function getImageTarget (kind, id) {
+  if (!['icon', 'banner', 'avatar', 'world'].includes(kind)) return { ok: false, error: 'Unknown image target.' }
+  if (!core.isLoggedIn()) return { ok: false, error: 'Sign into VRChat first.' }
+  const me = await fetchUser(); if (!me.ok) return me
+  const accountId = me.user.id
+  if (['icon', 'banner'].includes(kind)) {
+    const p = await getPublicProfile(accountId)
+    if (!p.ok) return p
+    const plus = p.profile.hasVrcPlus || me.user.hasVrcPlus
+    if (kind === 'banner' && !plus) return { ok: false, error: 'A custom profile banner needs an active VRChat Plus subscription.' }
+    return { ok: true, accountId, id: accountId, kind, name: me.user.displayName, image: kind === 'icon' ? p.profile.iconUrl || me.user.userIcon : p.profile.bannerUrl || p.profile.bannerCustomUrl || me.user.profilePicOverride }
+  }
+  const prefix = kind === 'avatar' ? 'avtr' : 'wrld'
+  if (!new RegExp(`^${prefix}_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`, 'i').test(id || '')) return { ok: false, error: 'Invalid content ID.' }
+  const r = await core.request('GET', `/${kind === 'avatar' ? 'avatars' : 'worlds'}/${id}`, undefined, undefined, 'Could not verify content ownership')
+  if (!r.ok) return r
+  if (r.data?.authorId !== accountId) return { ok: false, error: 'You can only change images for your own uploads.' }
+  return { ok: true, accountId, id, kind, name: r.data.name, image: r.data.imageUrl || r.data.thumbnailImageUrl }
+}
+
+async function uploadManagedImage (target, png) {
+  const guard = () => core.isLoggedIn() && core.getCurrentUserId() === target.accountId
+  // The current API has a dedicated content-thumbnail purpose, avatarimage.
+  const tag = target.kind === 'icon' ? 'icon' : target.kind === 'banner' ? 'gallery' : 'avatarimage'
+  const r = await core.call('uploadImage', { body: { file: new Blob([png], { type: 'image/png' }), tag } }, null, 'Image upload failed', guard)
+  if (!r.ok) return r
+  return resolveManagedImage(target, r.data?.id, r.data)
+}
+
+async function resolveManagedImage (target, fileId, initialFile) {
+  const guard = () => core.isLoggedIn() && core.getCurrentUserId() === target.accountId
+  if (!/^file_[0-9a-f-]{36}$/i.test(fileId || '')) return { ok: false, error: 'VRChat did not return a valid image file.' }
+  let file = initialFile
+  for (let attempt = 0; attempt < 5; attempt++) {
+    if (!guard()) return { ok: false, error: 'VRChat account changed. Reload and try again.' }
+    if (!file) {
+      const result = await core.request('GET', `/file/${fileId}`, undefined, undefined, 'Could not check uploaded image', guard)
+      if (!result.ok) return { ...result, fileId }
+      file = result.data
+    }
+    const completed = managedImageUrl(target, file)
+    if (completed.ok || !completed.processing) return completed
+    if (attempt < 4) { await new Promise(resolve => setTimeout(resolve, 1500)); file = null }
+  }
+  return { ok: false, fileId, error: 'VRChat is still processing the image. Retry to apply the same upload.' }
+}
+function managedImageUrl (target, file) {
+  if (!/^file_[0-9a-f-]{36}$/i.test(file?.id || '') || file.ownerId !== target.accountId) return { ok: false, error: 'VRChat did not return an owned image file.' }
+  const version = (file.versions || []).filter(v => v.status === 'complete' && v.file?.status === 'complete' && Number.isSafeInteger(v.version) && v.version > 0).sort((a, b) => b.version - a.version)[0]
+  if (!version) return { ok: false, processing: true }
+  return { ok: true, imageUrl: `https://api.vrchat.cloud/api/1/file/${file.id}/${version.version}/file` }
+}
+
+async function applyManagedImage (target, imageUrl) {
+  const guard = () => core.isLoggedIn() && core.getCurrentUserId() === target.accountId
+  if (!guard()) return { ok: false, error: 'VRChat account changed. Reload and try again.' }
+  if (!/^https:\/\/api\.vrchat\.cloud\/api\/1\/file\/file_[0-9a-f-]{36}\/[1-9]\d*\/file$/i.test(imageUrl)) return { ok: false, error: 'Invalid uploaded image URL.' }
+  const profile = ['icon', 'banner'].includes(target.kind)
+  const body = target.kind === 'icon' ? { userIcon: imageUrl } : target.kind === 'banner' ? { bannerCustomUrl: imageUrl, bannerType: 'customImage' } : { imageUrl }
+  const url = profile ? `/profile/${target.accountId}` : `/${target.kind === 'avatar' ? 'avatars' : 'worlds'}/${target.id}`
+  const r = await core.request('PUT', url, undefined, body, 'Image uploaded, but applying it failed. Retry to apply the same upload.', guard)
+  if (!r.ok) return r
+  if (profile) invalidateProfile(target.accountId)
+  else { core.invalidate(`${target.kind}:${target.id}`); core.invalidate('self') }
+  const checked = await core.request('GET', url, undefined, undefined, 'Image saved, but could not verify it. Reload to check.', guard)
+  if (!checked.ok) return checked
+  const saved = target.kind === 'icon' ? checked.data?.iconUrl || checked.data?.userIcon : target.kind === 'banner' ? checked.data?.bannerCustomUrl || checked.data?.bannerUrl : checked.data?.imageUrl
+  const fileId = imageUrl.match(/\/file\/(file_[^/]+)\//)[1]
+  if (!saved || !String(saved).includes(fileId)) return { ok: false, error: 'VRChat did not apply the selected image. Retry or check your account permissions.' }
+  return { ok: true, imageUrl }
+}
 async function selectAvatar (id) { const r = await simple('PUT', `/avatars/${encodeURIComponent(id)}/select`, {}, 'Select avatar failed'); return r.ok ? { ok: true } : r }
 async function deleteAvatar (id) { const r = await simple('DELETE', `/avatars/${encodeURIComponent(id)}`, undefined, 'Delete avatar failed'); return r.ok ? { ok: true } : r }
 async function createInstance (worldId, access, region) { let me = core.getCurrentUserId(); if (!me) { const u = await fetchUser(); if (!u.ok) return u; me = core.getCurrentUserId() } const b = { worldId, region: region || 'us' }; if (access === 'public') b.type = 'public'; else if (access === 'friends+') { b.type = 'hidden'; b.ownerId = me } else if (access === 'friends') { b.type = 'friends'; b.ownerId = me } else { b.type = 'private'; b.ownerId = me; if (access === 'invite+') b.canRequestInvite = true } const r = await core.request('POST', '/instances', undefined, b, 'Create instance failed'); if (!r.ok || !r.data) return { ok: false, error: r.error }; const instanceId = r.data.instanceId || String(r.data.id || '').split(':')[1]; return { ok: true, instanceId, location: r.data.location || `${worldId}:${instanceId}`, worldId } }
@@ -375,6 +478,7 @@ module.exports = {
   getMessages, updateMessage, getGroupGalleries, getGroupGalleryImages,
   getAvatar, getGroupMembers, getGroupRoles, getModerations,
   getInventory, getPrints, imageData,
+  getImageTarget, uploadManagedImage, resolveManagedImage, applyManagedImage,
   getMyGroups, getGroupEvents, getNotifications, acceptFriendRequest, hideNotification,
   normalizePublicProfile
 }

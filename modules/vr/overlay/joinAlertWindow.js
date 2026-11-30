@@ -7,6 +7,7 @@ let window = null
 let timer = null
 let queue = []
 let gameReader = null
+let activeAlert = null
 
 function next () {
   if (window) return
@@ -15,6 +16,7 @@ function next () {
     if (!alert.isCurrent || alert.isCurrent()) break
   }
   if (!alert) return
+  activeAlert = alert
   let area
   try {
     if (process.platform === 'win32') {
@@ -33,6 +35,8 @@ function next () {
     webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true,
       backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required', preload: path.join(__dirname, 'joinAlertPreload.js') }
   })
+  let closing = false
+  win.on('close', () => { closing = true })
   win.setAlwaysOnTop(true, 'screen-saver')
   win.setIgnoreMouseEvents(true)
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -47,14 +51,26 @@ function next () {
   win.on('closed', () => {
     clearTimeout(timer); timer = null
     window = null
+    activeAlert = null
     next()
   })
   win.loadFile(path.join(__dirname, 'joinAlert.html')).catch(error => {
+    if (closing || win.isDestroyed()) return // A priority alert can replace a loading notice.
     console.warn('[Join alert] Load failed:', error.message)
-    if (!win.isDestroyed()) win.close()
+    win.close()
   })
 }
 
-function show (alert) { if (queue.length < 80) queue.push(alert); next() }
+function show (alert) {
+  if (alert.priority) {
+    queue.unshift(alert); queue = queue.slice(0, 80)
+    if (window && !window.isDestroyed()) { window.close(); return }
+  } else if (queue.length < 80) queue.push(alert)
+  next()
+}
+function dismiss (kind) {
+  queue = queue.filter(alert => alert.kind !== kind)
+  if (activeAlert?.kind === kind && window && !window.isDestroyed()) window.close()
+}
 function clear () { queue = []; clearTimeout(timer); timer = null; if (window && !window.isDestroyed()) window.close() }
-module.exports = { show, clear, DURATION_MS }
+module.exports = { show, clear, dismiss, DURATION_MS }

@@ -2785,6 +2785,9 @@ for (const [id, format] of [['hudExportJson', 'json'], ['hudExportCsv', 'csv']])
 api.getSetting('joinAlertsEnabled', true).then(on => { $('joinAlertsEnabled').checked = !!on })
 $('joinAlertsEnabled').addEventListener('change', () => api.saveSetting('joinAlertsEnabled', $('joinAlertsEnabled').checked))
 $('joinAlertTest').addEventListener('click', () => api.testJoinAlert())
+api.getSetting('massLeaveAlertsEnabled', true).then(on => { $('massLeaveAlertsEnabled').checked = !!on })
+$('massLeaveAlertsEnabled').addEventListener('change', () => api.saveSetting('massLeaveAlertsEnabled', $('massLeaveAlertsEnabled').checked))
+$('massLeaveAlertTest').addEventListener('click', () => api.testMassLeaveAlert())
 /* ---------------- VR overlay (experimental) ---------------- */
 function renderVrOverlayState (running, error) {
   setPill('vrOverlayState', running, 'on')
@@ -4022,16 +4025,21 @@ async function loadMyGroups () {
 $('myGroupsRefresh').addEventListener('click', loadMyGroups)
 document.querySelector('[data-tab="groups"]').addEventListener('click', loadMyGroups)
 
+let myContentLoad = 0
 async function loadMyContent (kind) {
+  const request = ++myContentLoad
+  document.querySelectorAll('[data-ctab]').forEach(button => button.classList.toggle('active', button.dataset.ctab === kind))
   const el = $('myContentBody'); el.textContent = 'Loading…'
   if (kind === 'avatars') {
     const r = await api.vrchatMyAvatars()
+    if (request !== myContentLoad) return
     if (!r.ok) { el.textContent = (r.error || 'Could not load') + ' — log in on the VRChat tab.'; return }
-    el.innerHTML = r.avatars.length ? `<div class="card-grid">${r.avatars.map(a => `<div class="mini-card" data-kind="avatar" data-id="${esc(a.id)}" style="cursor:pointer;flex-direction:column;align-items:stretch"><div style="display:flex;gap:9px;align-items:center"><img src="${imgAttr(a.image || 'assets/logo.png')}" referrerpolicy="no-referrer" loading="lazy" decoding="async" /><div style="min-width:0"><div class="nm">${esc(a.name)}</div><div class="muted" style="font-size:.72rem">${esc(a.releaseStatus || '')}</div></div></div><div class="row" style="margin-top:6px;gap:6px"><button class="btn av-switch" data-id="${esc(a.id)}" style="padding:3px 10px;font-size:.72rem">Wear</button><button class="btn danger av-del" data-id="${esc(a.id)}" data-name="${esc(a.name)}" style="padding:3px 10px;font-size:.72rem">Delete</button></div></div>`).join('')}</div>` : 'No avatars.'
+    el.innerHTML = r.avatars.length ? `<div class="card-grid">${r.avatars.map(a => `<div class="mini-card" data-kind="avatar" data-id="${esc(a.id)}" style="cursor:pointer;flex-direction:column;align-items:stretch"><div style="display:flex;gap:9px;align-items:center"><img src="${imgAttr(a.image || 'assets/logo.png')}" referrerpolicy="no-referrer" loading="lazy" decoding="async" /><div style="min-width:0"><div class="nm">${esc(a.name)}</div><div class="muted" style="font-size:.72rem">${esc(a.releaseStatus || '')}</div></div></div><div class="row" style="margin-top:6px;gap:6px"><button class="btn av-switch" data-id="${esc(a.id)}" style="padding:3px 10px;font-size:.72rem">Wear</button><button class="btn ghost content-image" data-image-kind="avatar" data-id="${esc(a.id)}" style="padding:3px 10px;font-size:.72rem">Change image</button><button class="btn danger av-del" data-id="${esc(a.id)}" data-name="${esc(a.name)}" style="padding:3px 10px;font-size:.72rem">Delete</button></div></div>`).join('')}</div>` : 'No avatars.'
   } else {
     const r = await api.vrchatMyWorlds()
+    if (request !== myContentLoad) return
     if (!r.ok) { el.textContent = (r.error || 'Could not load') + ' — log in on the VRChat tab.'; return }
-    el.innerHTML = r.worlds.length ? `<div class="card-grid">${r.worlds.map(worldCard).join('')}</div>` : 'No worlds uploaded.'
+    el.innerHTML = r.worlds.length ? `<div class="card-grid">${r.worlds.map(w => `<div>${worldCard(w)}<button class="btn ghost content-image" data-image-kind="world" data-id="${esc(w.id)}" style="margin-top:6px">Change image</button></div>`).join('')}</div>` : 'No worlds uploaded.'
   }
 }
 document.querySelectorAll('[data-ctab]').forEach(b => b.addEventListener('click', () => {
@@ -4041,6 +4049,8 @@ document.querySelectorAll('[data-ctab]').forEach(b => b.addEventListener('click'
 document.querySelector('[data-tab="content"]').addEventListener('click', () => loadMyContent('worlds'))
 // Avatar Wear / Delete actions
 $('myContentBody').addEventListener('click', async e => {
+  const imageButton = e.target.closest('.content-image')
+  if (imageButton) { e.stopPropagation(); await chooseManagedImage({ kind: imageButton.dataset.imageKind, id: imageButton.dataset.id }, imageButton, 'myContentOut'); return }
   const sw = e.target.closest('.av-switch'); const del = e.target.closest('.av-del')
   if (sw) { sw.textContent = '…'; const r = await api.vrchatSelectAvatar(sw.dataset.id); sw.textContent = r.ok ? '✓ Worn' : '✗'; if (!r.ok) console.warn(r.error) }
   if (del) {
@@ -5274,14 +5284,25 @@ $('pickerModal').addEventListener('click', e => { if (e.target === $('pickerModa
 
 /* ---------------- profile editor (own) ---------------- */
 let _bioLoaded = false // true once the bio has been fetched from VRChat
+let _profileEditorId = ''
+let _profileEditorLoad = 0
+function renderOwnProfileImages (user) {
+  $('peIconPreview').src = safeHttpUrl(user.iconUrl || user.userIcon) || 'assets/logo.png'
+  $('peBannerPreview').src = safeHttpUrl(user.bannerUrl || user.bannerCustomUrl || user.profilePicOverride || user.currentAvatarImageUrl) || 'assets/logo.png'
+}
 async function loadProfileEditor () {
-  const me = await api.vrchatStatus()
+  const load = ++_profileEditorLoad
+  _bioLoaded = false; _profileEditorId = ''
+  const me = await api.vrchatOwnProfile().catch(error => ({ ok: false, error: error.message }))
+  if (load !== _profileEditorLoad) return
   if (!me.ok) { setText('peOut', me.error || 'Log in on the VRChat tab.'); return }
+  _profileEditorId = me.user.id
   $('peStatus').value = me.user.status || 'active'
   $('peStatusDesc').value = me.user.statusDescription || ''
   if (me.user.bio != null) { $('peBio').value = me.user.bio; _bioLoaded = true }
   if (me.user.pronouns != null) $('pePronouns').value = me.user.pronouns
-  if (me.user.bioLinks && me.user.bioLinks.length) $('peBioLinks').value = me.user.bioLinks.join('\n')
+  $('peBioLinks').value = (me.user.bioLinks || []).join('\n')
+  renderOwnProfileImages(me.user)
   setText('peOut', '')
 }
 $('peLoad').addEventListener('click', loadProfileEditor)
@@ -5293,8 +5314,70 @@ $('peSave').addEventListener('click', async () => {
   }
   setText('peOut', 'Saving…')
   const bioLinks = $('peBioLinks').value.split('\n').map(s => s.trim()).filter(Boolean).slice(0, 3)
-  const r = await api.vrchatUpdateProfile({ status: $('peStatus').value, statusDescription: $('peStatusDesc').value, bio: $('peBio').value, pronouns: $('pePronouns').value, bioLinks })
+  const r = await api.vrchatUpdateProfile({ expectedUserId: _profileEditorId, status: $('peStatus').value, statusDescription: $('peStatusDesc').value, bio: $('peBio').value, pronouns: $('pePronouns').value, bioLinks })
   setText('peOut', r.ok ? '✅ Profile updated' : 'Error: ' + (r.error || 'failed'))
+})
+
+/* ---------------- Managed image uploads (preview before applying) ---------------- */
+let managedImagePreview = null
+let managedImageBusy = false
+async function closeManagedImagePreview () {
+  if (managedImageBusy) return
+  const old = managedImagePreview; managedImagePreview = null
+  $('imageUploadModal').style.display = 'none'
+  $('imageUploadPreview').removeAttribute('src')
+  if (old) await api.vrchatImageDiscard(old.token)
+}
+async function chooseManagedImage (target, button, output) {
+  if (managedImageBusy) return
+  button.disabled = true
+  try {
+    await closeManagedImagePreview()
+    setText(output, 'Choose an image to preview…')
+    const result = await api.vrchatImageChoose(target)
+    if (!result.ok) { setText(output, result.canceled ? '' : result.error || 'Could not prepare image.'); return }
+    managedImagePreview = { ...result, output }
+    const label = { icon: 'Profile picture', banner: 'Profile banner', avatar: 'Avatar thumbnail', world: 'World thumbnail' }[result.kind]
+    setText('imageUploadTitle', `Preview ${label.toLowerCase()}`)
+    setText('imageUploadTarget', `${label} for ${result.name}`)
+    $('imageUploadPreview').src = result.preview
+    setText('imageUploadInfo', `${result.width} × ${result.height} PNG · ${Math.ceil(result.bytes / 1024)} KB · Centred crop`)
+    setText('imageUploadOut', 'Upload & apply saves this image to your VRChat account.')
+    $('imageUploadApply').textContent = 'Upload & apply'
+    $('imageUploadModal').style.display = 'flex'
+    $('imageUploadApply').focus()
+    setText(output, '')
+  } catch (error) { setText(output, error.message) }
+  finally { button.disabled = false }
+}
+$('peIconChoose').addEventListener('click', () => chooseManagedImage({ kind: 'icon' }, $('peIconChoose'), 'peImageOut'))
+$('peBannerChoose').addEventListener('click', () => chooseManagedImage({ kind: 'banner' }, $('peBannerChoose'), 'peImageOut'))
+$('peIconPreview').addEventListener('error', () => { if (!$('peIconPreview').src.endsWith('/assets/logo.png')) $('peIconPreview').src = 'assets/logo.png' })
+$('peBannerPreview').addEventListener('error', () => { if (!$('peBannerPreview').src.endsWith('/assets/logo.png')) $('peBannerPreview').src = 'assets/logo.png' })
+$('imageUploadCancel').addEventListener('click', closeManagedImagePreview)
+$('imageUploadModal').addEventListener('click', event => { if (event.target === $('imageUploadModal')) closeManagedImagePreview() })
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && managedImagePreview) closeManagedImagePreview() })
+$('imageUploadApply').addEventListener('click', async () => {
+  if (!managedImagePreview || managedImageBusy) return
+  const preview = managedImagePreview
+  managedImageBusy = true
+  $('imageUploadApply').disabled = $('imageUploadCancel').disabled = true
+  setText('imageUploadOut', 'Uploading and applying image…')
+  try {
+    const result = await api.vrchatImageApply(preview.token)
+    if (!result.ok) { setText('imageUploadOut', result.error || 'Upload failed.'); $('imageUploadApply').textContent = 'Retry'; return }
+    managedImageBusy = false
+    await closeManagedImagePreview()
+    setText(preview.output, 'Image updated.')
+    if (['icon', 'banner'].includes(preview.kind)) {
+      const me = await api.vrchatOwnProfile()
+      if (me.ok) renderOwnProfileImages(me.user)
+    } else {
+      const kind = preview.kind === 'avatar' ? 'avatars' : 'worlds'
+      if (document.querySelector('[data-ctab].active')?.dataset.ctab === kind) await loadMyContent(kind)
+    }
+  } catch (error) { setText('imageUploadOut', error.message) }
+  finally { managedImageBusy = false; $('imageUploadApply').disabled = $('imageUploadCancel').disabled = false }
 })
 
 /* ---------------- bio prefabs ---------------- */

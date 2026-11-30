@@ -1,5 +1,8 @@
 ## Independent KitsuNexus HUD work
 
+- [x] Add a priority 20-second possible-lobby-crash overlay for more than five distinct players leaving in one second, with disconnect audio, cooldown, replay/own-exit suppression and Overlay controls.
+- [ ] Verify mass-departure detection against a live VRChat incident; departures alone cannot confirm the cause.
+
 - [x] Add centred 20-second desktop notifications with a one-shot disconnect sound for VRChat staff and users on your block list, plus Overlay controls and a test button.
 - [x] Keep staff-joined and named blocked-player notices separate, including two queued notices when a player matches both.
 - [ ] Verify staff/block-list join alerts with a live signed-in VRChat session (including blocked-player log visibility); desktop notifications do not appear inside a VR headset.
@@ -529,7 +532,9 @@ all feed into.
 
 - [x] **Screenshot metadata** — embed world/instance/players into the PNG (VRChat picture metadata), and read it back in a gallery (Tools → Screenshot Gallery: reads KitsuNexus/VRCX Description + VRChat's own XMP + file name, search by world/player, thumbnails, persistent cache)
 - [x] **Media Library** — VRChat screenshot gallery (open on click); date/world + folders/metadata filters todo
-- [ ] **Avatar/world image upload** management (without Unity) — advanced, optional
+- [x] **Avatar/world image upload** management (without Unity) — My Content image pickers, local PNG/JPEG previews and centred thumbnail crops, ownership/account checks, paced uploads and retry without re-uploading a completed file.
+- [ ] Verify profile picture/banner and avatar/world image uploads against a live VRChat account, including VRC+ banner permissions and the current content-thumbnail upload purpose. Automated transport, ownership, retry and account-change checks cover the implementation; live server acceptance still needs checking.
+- [ ] Paginate the existing My Content lists: they currently show only the first 50 avatars / 100 worlds, so older uploads on larger accounts are not available for image management yet.
 
 ---
 
@@ -540,7 +545,8 @@ all feed into.
 - [x] **Last-seen / time-together** — shown on the profile Info tab (from History)
 - [x] **Block / mute** — toggle on profiles + a Blocked/Muted list (Settings) with Remove
 - [x] **Trust/feedback view** — visual trust ladder (Visitor → New User → User → Known User → Trusted User) with current level highlighted, shown in the profile modal info tab
-- [~] **Profile editor (your own)** — status/status-text/bio/pronouns/bio-links done; pfp &amp; banner upload todo
+- [x] **Profile editor (your own)** — status/status-text/bio/pronouns/bio-links, profile picture and banner upload with preview; current profile API fields, stale-account protection and separate image saves that preserve unsaved text.
+- [x] Fix stale bio links after reload and out-of-order My Content tab responses; display current profile banner/icon URLs before legacy fallbacks.
 - [x] **Messenger / message-slot editor** — edit invite & response message slots (Messenger tab)
 - [x] **Multi-Invite** — friend-picker multi-select invite to instance/group
 - [x] **Right panel: Favorites section** — favorited friends shown at top of the rail

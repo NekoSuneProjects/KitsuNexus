@@ -18,6 +18,7 @@ window.addEventListener('unhandledrejection', event => {
 // contextIsolation is off (matches OSCAudiolink), so expose directly on window.
 window.electronAPI = {
   testJoinAlert: () => ipcRenderer.invoke('join-alert:test'),
+  testMassLeaveAlert: () => ipcRenderer.invoke('mass-leave:test'),
   // generic
   getSetting: (key, def) => ipcRenderer.invoke('getSetting', key, def),
   saveSetting: (key, value) => ipcRenderer.invoke('saveSetting', key, value),
@@ -260,6 +261,10 @@ window.electronAPI = {
   vrchatWorldName: id => ipcRenderer.invoke('vrchat:worldName', id),
   vrchatGroup: id => ipcRenderer.invoke('vrchat:group', id),
   vrchatUpdateProfile: fields => ipcRenderer.invoke('vrchat:updateProfile', fields),
+  vrchatOwnProfile: () => ipcRenderer.invoke('vrchat:ownProfile'),
+  vrchatImageChoose: target => ipcRenderer.invoke('vrchat:imageChoose', target),
+  vrchatImageApply: token => ipcRenderer.invoke('vrchat:imageApply', token),
+  vrchatImageDiscard: token => ipcRenderer.invoke('vrchat:imageDiscard', token),
   vrchatSelectAvatar: id => ipcRenderer.invoke('vrchat:selectAvatar', id),
   vrchatDeleteAvatar: id => ipcRenderer.invoke('vrchat:deleteAvatar', id),
   vrchatCreateInstance: (worldId, access, region) => ipcRenderer.invoke('vrchat:createInstance', { worldId, access, region }),

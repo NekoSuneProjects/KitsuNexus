@@ -78,6 +78,28 @@ const crypto = require('crypto')
 const vrchatApi = require('./modules/vrchat/api/vrchatApi')
 const { detectVrMode } = require('./modules/vrchat/tools/vrMode')
 const vrchatClient = require('./modules/vrchat/api/vrchatClient')
+const { createImageUploadManager } = require('./modules/vrchat/api/imageUploadManager')
+const imageUploads = createImageUploadManager({
+  api: vrchatApi,
+  nativeImage: require('electron').nativeImage,
+  chooseFile: async () => {
+    const result = await dialog.showOpenDialog(mainWindow, { title: 'Choose a VRChat image', properties: ['openFile'], filters: [{ name: 'Images (PNG / JPEG)', extensions: ['png', 'jpg', 'jpeg'] }] })
+    return result.canceled ? null : result.filePaths[0]
+  }
+})
+function imageUploadSender (event) {
+  if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) throw new Error('Image management is only available in the main app.')
+  return event.sender.id
+}
+ipcMain.handle('vrchat:imageChoose', (event, { kind, id } = {}) => imageUploads.choose(imageUploadSender(event), kind, id))
+ipcMain.handle('vrchat:imageApply', (event, token) => imageUploads.apply(imageUploadSender(event), token))
+ipcMain.handle('vrchat:imageDiscard', (event, token) => { imageUploads.discard(imageUploadSender(event), token); return { ok: true } })
+ipcMain.handle('vrchat:ownProfile', async () => {
+  const me = await vrchatApi.fetchUser()
+  if (!me.ok) return me
+  const profile = await vrchatApi.getPublicProfile(me.user.id)
+  return profile.ok ? { ok: true, user: { ...me.user, ...profile.profile, id: me.user.id, pronouns: me.user.pronouns ?? profile.profile.pronouns } } : profile
+})
 const { createPipeline } = require('./modules/vrchat/api/pipeline')
 const { createFriendFeed } = require('./modules/vrchat/friends/friendFeed')
 const { createAutoLauncher } = require('./modules/vrchat/launcher/autoLaunch')
@@ -108,15 +130,24 @@ const hudWindow = require('./modules/vr/overlay/hudWindow')
 const translateOverlay = require('./modules/vr/overlay/translateOverlay')
 const joinAlertWindow = require('./modules/vr/overlay/joinAlertWindow')
 const { createJoinSafetyAlerts } = require('./modules/vrchat/world/joinSafetyAlerts')
+const { createMassLeaveAlerts } = require('./modules/vrchat/world/massLeaveAlerts')
+const massLeaveAlerts = createMassLeaveAlerts({
+  enabled: () => settings.get('massLeaveAlertsEnabled', true),
+  notify: alert => joinAlertWindow.show(alert)
+})
+ipcMain.handle('mass-leave:test', () => {
+  joinAlertWindow.show({ kind: 'mass-leave', priority: true, title: 'Possible lobby crash (test)', name: '6 players left at once', detail: 'More than 5 left within 1 second. Cause unconfirmed.' })
+  return { ok: true }
+})
 const joinSafetyAlerts = createJoinSafetyAlerts({
   api: vrchatApi,
   getAccount: () => vrchatClient.getCurrentUserId(),
   enabled: () => settings.get('joinAlertsEnabled', true),
-  notify: alert => joinAlertWindow.show(alert)
+  notify: alert => joinAlertWindow.show({ ...alert, kind: 'join-safety' })
 })
 let joinAlertPoll = null
 ipcMain.handle('join-alert:test', () => {
-  joinAlertWindow.show({ title: 'Test join notification', name: 'Example player', detail: 'Staff / blocked-player alerts appear here.' })
+  joinAlertWindow.show({ kind: 'join-safety', title: 'Test join notification', name: 'Example player', detail: 'Staff / blocked-player alerts appear here.' })
   return { ok: true }
 })
 const { createFriendAlerts } = require('./modules/vrchat/friends/friendAlerts')
@@ -328,6 +359,9 @@ function createWindow () {
   })
 
   mainWindow.loadFile('index.html')
+  const imageSenderId = mainWindow.webContents.id
+  mainWindow.webContents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => { if (isMainFrame && !isInPlace) imageUploads.discard(imageSenderId) })
+  mainWindow.webContents.once('destroyed', () => imageUploads.discard(imageSenderId))
 
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     writeRuntimeError(app.getPath('userData'), 'render-process-gone',
@@ -468,7 +502,11 @@ app.whenReady().then(async () => {
   // world tracker replays the current log right away), so queue until ready.
   const pendingInstanceEvents = []
   let gamelogReady = false
-  setVrcWorldEventListener(e => { if (gamelogReady) gamelog.instanceEvent(e); else if (pendingInstanceEvents.length < 20000) pendingInstanceEvents.push(e) })
+  setVrcWorldEventListener(e => {
+    massLeaveAlerts.handle(e)
+    if (e.type === 'instance' || e.type === 'left') joinAlertWindow.dismiss('mass-leave')
+    if (gamelogReady) gamelog.instanceEvent(e); else if (pendingInstanceEvents.length < 20000) pendingInstanceEvents.push(e)
+  })
   gamelog.init(app.getPath('userData'))
     .then(ok => { if (ok) { gamelogReady = true; pendingInstanceEvents.splice(0).forEach(e => gamelog.instanceEvent(e)) } })
     .catch(err => console.warn('gamelog init:', err.message))
@@ -522,6 +560,7 @@ app.whenReady().then(async () => {
   if (settings.get('tonAutoManager', false)) tonManager.ensureRunning().then(r => { if (r && r.ok) push('tonmgr:status', { installed: true, running: true }) }).catch(() => {})
   if (settings.get('screenshotMetadata', false)) screenshotMetadata.start()
   startVrcWorld(w => {
+    massLeaveAlerts.update(w)
     joinSafetyAlerts.update(w)
     recordWorldHistory(w)
     push('vrc:world', w)
@@ -585,6 +624,7 @@ app.on('activate', () => {
 app.on('before-quit', () => {
   clearInterval(joinAlertPoll)
   joinSafetyAlerts.stop()
+  massLeaveAlerts.stop()
   joinAlertWindow.clear()
   if (bleSelectCallback) { const callback = bleSelectCallback; bleSelectCallback = null; callback('') }
   if (blePairingCallback) { const callback = blePairingCallback; blePairingCallback = null; callback({ confirmed: false }) }
@@ -609,7 +649,8 @@ ipcMain.handle('saveSetting', (e, key, value) => {
   // The website owns Twitch credentials for paired installs.
   if (key === 'oauth.twitch' && cloudSync.isPaired()) return { serverManaged: true }
   settings.set(key, value)
-  if (key === 'joinAlertsEnabled') { joinSafetyAlerts.reset(); joinAlertWindow.clear(); joinSafetyAlerts.update(getVrcWorld()) }
+  if (key === 'joinAlertsEnabled') { joinSafetyAlerts.reset(); joinAlertWindow.dismiss('join-safety'); joinSafetyAlerts.update(getVrcWorld()) }
+  if (key === 'massLeaveAlertsEnabled') { massLeaveAlerts.reset(); joinAlertWindow.dismiss('mass-leave'); massLeaveAlerts.update(getVrcWorld()) }
   if (key === 'clock.overrideTimeZone') {
     const tz = clockSync.setOverrideTimeZone(value)
     for (const w of BrowserWindow.getAllWindows()) { try { if (!w.isDestroyed()) w.webContents.send('time:override', tz) } catch (_) {} }
@@ -1789,7 +1830,7 @@ ipcMain.handle('vrchat:login', async (e, { username, password }) => { const r = 
 ipcMain.handle('vrchat:verify2fa', async (e, { code, method }) => { const r = await vrchatApi.verify2fa(code, method); if (r && r.ok) pipeline.start(); return r })
 ipcMain.handle('vrchat:status', () => vrchatApi.fetchUser())
 ipcMain.handle('vrchat:isLoggedIn', () => vrchatApi.isLoggedIn())
-ipcMain.handle('vrchat:logout', () => { pipeline.stop(); vrchatApi.logout(); stopVrcStatusPoll(); return true })
+ipcMain.handle('vrchat:logout', () => { if (mainWindow && !mainWindow.isDestroyed()) imageUploads.discard(mainWindow.webContents.id); pipeline.stop(); vrchatApi.logout(); stopVrcStatusPoll(); return true })
 ipcMain.handle('feed:list', (e, opts) => gamelog.listFeed(opts || {}))
 
 /* VRChat server status (status.vrchat.com): banner on Home + an alert when it

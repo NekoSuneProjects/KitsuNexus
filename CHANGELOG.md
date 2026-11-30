@@ -6,6 +6,19 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## Unreleased
 
 ### Added
+- **Possible lobby crash overlay when more than five players leave within one second.**
+  Counts distinct, currently present players using live VRChat log timestamps,
+  including bursts split across log polls. The priority warning appears centrally
+  for 20 seconds, plays the disconnect sound once, and has a 30-second cooldown.
+  Historical log replay, duplicate leave lines and your own instance exit do not
+  trigger it. Overlay settings include a separate toggle and a test button. The
+  wording says "possible" because mass departures do not prove a lobby crash.
+- **Upload profile pictures, profile banners and owned avatar/world thumbnails without Unity.**
+  The Profile Editor and My Content pages now have image pickers with a local PNG/JPEG
+  preview and centred crop before Upload & apply. Uploads use the authenticated, paced
+  VRChat SDK; ownership and account identity are checked again before applying, and
+  a failed apply can retry the same uploaded file. Custom banners require VRC+.
+  New image URLs refresh in the editor and profile dialogs.
 - **Centre-screen alerts for VRChat staff and players on your block list.**
   With VRChat signed in, the current instance roster is checked by user ID against
   your block list and the account's `admin_moderator` tag. A separate click-through
@@ -23,6 +36,15 @@ This project follows [Semantic Versioning](https://semver.org/).
   (`./build.sh linux-dir` gives a quick unpacked folder). Each script installs dependencies on first
   run, builds the updater helper the same way CI does if it's missing, skips code signing, never
   publishes, and opens or prints the `dist` folder when it's done.
+
+### Fixed
+- **Profile editing uses the current profile endpoint and preserves empty link lists.**
+  Bio and bio links now save through `/profile/:id`, while status, status text and
+  pronouns use `/users/:id`. Reload clears old links and invalidates previously loaded
+  form state before fetching, and saves reject a changed account. My Content also
+  ignores responses from an older tab selection so a slow request cannot replace
+  the currently selected list. Finishing an image upload also preserves a content
+  tab selected while the upload was completing.
 
 ## [1.0.85] - 2026-11-27
 

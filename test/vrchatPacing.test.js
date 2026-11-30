@@ -40,6 +40,17 @@ function loadClient (handler) {
   return { core, restore }
 }
 
+test('queued writes check their account guard at dispatch time', async () => {
+  let sends = 0; let authorized = true
+  const { core, restore } = loadClient(async () => { sends++; return { data: {} } })
+  try {
+    await core.request('GET', '/auth/user')
+    const write = core.request('PUT', '/profile/me', undefined, { bio: 'old account' }, 'save', () => authorized)
+    authorized = false
+    assert.equal((await write).ok, false)
+    assert.equal(sends, 1)
+  } finally { restore() }
+})
 test('VRChat requests are paced: max 2 in flight, starts >= 350 ms apart', async () => {
   let inFlight = 0; let maxInFlight = 0; const starts = []
   const { core, restore } = loadClient(async () => {

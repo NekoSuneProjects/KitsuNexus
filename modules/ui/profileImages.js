@@ -8,7 +8,7 @@ function uniqueUrls (values) {
 
 function avatarUrls (user = {}) {
   return uniqueUrls([
-    user.userIcon, user.iconUrl, user.profilePicOverride,
+    user.iconUrl, user.userIcon, user.profilePicOverride,
     user.currentAvatarThumbnailImageUrl, user.currentAvatarImageUrl
   ])
 }
@@ -16,6 +16,7 @@ function avatarUrls (user = {}) {
 function bannerUrls (user = {}) {
   const isPlus = user.hasVrcPlus || (user.tags || []).includes('system_supporter')
   return uniqueUrls([
+    user.bannerUrl, user.bannerCustomUrl,
     ...(isPlus ? [user.profilePicOverride] : []),
     user.currentAvatarImageUrl, user.profilePicOverride,
     user.currentAvatarThumbnailImageUrl, user.userIcon, user.iconUrl
