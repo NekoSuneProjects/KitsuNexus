@@ -321,7 +321,18 @@ async function getGroupGalleryImages (groupId, galleryId) { const r = await core
 async function setNote (id, note) { const r = await simple('POST', '/userNotes', { targetUserId: id, note }, 'Save note failed'); return r.ok ? { ok: true } : r }
 async function moderate (id, type) { const r = await simple('POST', '/auth/user/playermoderations', { moderated: id, type }, 'Moderation failed'); return r.ok ? { ok: true } : r }
 async function unmoderate (id, type) { const r = await simple('PUT', '/auth/user/unplayermoderate', { moderated: id, type }, 'Un-moderation failed'); return r.ok ? { ok: true } : r }
-async function getFavoriteFriendIds () { const r = await core.request('GET', '/favorites', { type: 'friend', n: 100 }, undefined, 'Could not load favorite friends'); if (!r.ok || !Array.isArray(r.data)) return { ok: false, error: r.error }; const groups = {}; for (const f of r.data) groups[f.favoriteId] = f.tags && f.tags[0] || 'group_0'; return { ok: true, ids: r.data.map(f => f.favoriteId), groups } }
+async function getFavoriteFriendIds () {
+  const favorites = new Map()
+  for (let offset = 0; offset < 5000; offset += 100) {
+    const r = await core.request('GET', '/favorites', { type: 'friend', n: 100, offset }, undefined, 'Could not load favorite friends')
+    if (!r.ok || !Array.isArray(r.data)) return { ok: false, error: r.error || 'Could not load favorite friends' }
+    const before = favorites.size
+    for (const item of r.data) if (item.favoriteId) favorites.set(item.favoriteId, item.tags?.[0] || 'group_0')
+    if (r.data.length < 100) return { ok: true, ids: [...favorites.keys()], groups: Object.fromEntries(favorites) }
+    if (favorites.size === before) return { ok: false, error: 'VRChat repeated a favorite-friend page. Try refreshing later.' }
+  }
+  return { ok: false, error: 'Favorite-friend list exceeded the paging limit.' }
+}
 
 async function updateProfile (fields = {}) {
   const me = await fetchUser(); if (!me.ok) return me
@@ -421,7 +432,7 @@ async function applyManagedImage (target, imageUrl) {
   if (!saved || !String(saved).includes(fileId)) return { ok: false, error: 'VRChat did not apply the selected image. Retry or check your account permissions.' }
   return { ok: true, imageUrl }
 }
-async function selectAvatar (id) { const r = await simple('PUT', `/avatars/${encodeURIComponent(id)}/select`, {}, 'Select avatar failed'); return r.ok ? { ok: true } : r }
+async function selectAvatar (id, guard) { const r = await core.request('PUT', `/avatars/${encodeURIComponent(id)}/select`, undefined, {}, 'Select avatar failed', guard); return r.ok ? { ok: true } : r }
 async function deleteAvatar (id) { const r = await simple('DELETE', `/avatars/${encodeURIComponent(id)}`, undefined, 'Delete avatar failed'); return r.ok ? { ok: true } : r }
 async function createInstance (worldId, access, region) { let me = core.getCurrentUserId(); if (!me) { const u = await fetchUser(); if (!u.ok) return u; me = core.getCurrentUserId() } const b = { worldId, region: region || 'us' }; if (access === 'public') b.type = 'public'; else if (access === 'friends+') { b.type = 'hidden'; b.ownerId = me } else if (access === 'friends') { b.type = 'friends'; b.ownerId = me } else { b.type = 'private'; b.ownerId = me; if (access === 'invite+') b.canRequestInvite = true } const r = await core.request('POST', '/instances', undefined, b, 'Create instance failed'); if (!r.ok || !r.data) return { ok: false, error: r.error }; const instanceId = r.data.instanceId || String(r.data.id || '').split(':')[1]; return { ok: true, instanceId, location: r.data.location || `${worldId}:${instanceId}`, worldId } }
 async function createGroupInstance (worldId, groupId, access, region) { const b = { worldId, type: 'group', region: region || 'us', ownerId: groupId, groupAccessType: access || 'members', roleIds: [] }; const r = await core.request('POST', '/instances', undefined, b, 'Create group instance failed'); if (!r.ok || !r.data) return { ok: false, error: r.error }; const instanceId = r.data.instanceId || String(r.data.id || '').split(':')[1]; return { ok: true, instanceId, location: r.data.location || `${worldId}:${instanceId}`, worldId } }

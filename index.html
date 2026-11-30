@@ -2518,6 +2518,10 @@
             </div>
             <div class="row" style="margin-top:8px"><button class="btn ghost" id="cloudSyncHistoryNowBtn">Sync history now</button></div>
             <div class="muted" id="cloudSyncHistoryOut" style="margin-top:6px;font-size:.75rem"></div>
+            <hr style="border-color:var(--border);margin:12px 0" />
+            <label class="switch"><input type="checkbox" id="avatarRelayEnabled"> Allow avatar switching from my paired website</label>
+            <div class="muted" style="font-size:.75rem;margin-top:6px">Sign into VRChat here, then choose this desktop under Dashboard → Devices on your website. VRChat credentials stay on this desktop.</div>
+            <div class="muted" id="avatarRelayState" role="status" style="margin-top:6px"></div>
           </div>
         </div>
         <div class="card">
@@ -2757,6 +2761,7 @@
         <div class="muted" id="rbInstCount" style="font-size:.74rem;margin-top:2px">—</div>
       </div>
       <input type="text" id="rbSearch" class="rb-search" placeholder="Search friends..." />
+      <div class="row" style="justify-content:space-between;margin:4px 0 8px"><strong>Friends</strong><span class="pill" id="rbOnlineBadge">— online</span></div>
       <div id="rbFriends" class="muted" style="font-size:.82rem">Log in to see friends.</div>
     </aside>
   </div>

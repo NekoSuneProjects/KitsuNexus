@@ -556,7 +556,7 @@ all feed into.
 - [x] **VRC+ gate on avatar Local Favorites** — Local Favorites for avatars requires an active VRC+ subscription on the VRChat account (checked via the `system_supporter` tag), except the project owner's own paired device (`kitsunexus-server` `GET /api/me` exposes the paired KitsuNexus account `role`; cached client-side as `cloudSync.role`). See `canLocalFavAvatars()` in [renderer.js](renderer.js) and `isOwner()`/`refreshMe()` in `modules/favorites/cloudSync.js`.
 - [x] **Profile modal action-bar redesign** — replaced the long row of same-size buttons with a tidy icon-button bar (Official Favorite / Local Favorite toggles) + a "⋯" overflow dropdown (Invite, Request Invite, Boop, Mute, Block, Add Friend/Unfriend), VRCX-style.
 - [ ] Favorites page: friend "Open" cards resolve names/avatars only for current friends (via `vrchatAllFriends()`); a favorited-then-unfriended user still falls back to showing the raw ID. Not fixed this round — would need a per-ID `vrchatUser()` lookup, which risks rate-limiting for large favorite lists.
-- [~] Friends panel: avatars for **offline** friends now show with logo.png fallback; group-by-favorite and online count badge todo.
+- [x] Friends panel: offline avatars with a one-shot logo.png fallback, favourite groups across online/website/offline friends, same-world priority, and an unfiltered online-count badge; stale loads are ignored after logout/refresh.
 
 ---
 
@@ -649,8 +649,9 @@ opt-in cloud sync on top, not a replacement for local-first Favorites.
   favorited and/or visited (deduped, `?since=` for incremental pulls). Meant for an external
   service the owner controls (e.g. an avatar/world search site) to pull new worlds from —
   not a public API, but not tied to the website login session either.
-- [ ] Avatar-switch relay over WebSocket (backend never touches VRChat credentials — always
-  relayed through the paired desktop app, which already holds the real VRChat session).
+- [x] Avatar-switch relay over WebSocket: an opt-in paired desktop channel, website Dashboard → Devices controls, owner/session-bound requests and acknowledgements, revocation/expiry/duplicate protection, and sanitized results. Only the desktop uses the VRChat session; no VRChat credentials go to the backend.
+- [ ] Deploy the paired server/desktop relay changes and verify a real VRChat avatar switch over production HTTPS/WebSocket proxying. Local WebSocket round trips use a simulated VRChat selection; server authorization/CSRF and desktop lifecycle checks are automated.
+- [ ] Repair the existing kitsunexus-server Community Booster test fixtures: role-tier tests configure `fixture-role-5` / `fixture-role-3` but add numeric role IDs to mocked members, so the expected Constellation/Nova upgrades fail. The full server run passes 17/19 tests, including all six relay/CSRF tests; this fixture mismatch is outside the avatar-relay changes.
 - [ ] Android/iOS apps — not started; this backend is the API surface they'll eventually use.
 - [ ] Once `kitsunexus-server` has its own GitHub repo, retire the old
   `NekoSuneAPPS/server` project (its Discord bot is fully absorbed) and remove its
@@ -717,11 +718,7 @@ opt-in cloud sync on top, not a replacement for local-first Favorites.
   JS stack. Now loaded lazily on first VR Overlay use. Also added `node_modules/@koromix/**/*`
   to `asarUnpack` — koffi 3.x keeps its real native binary there, and it was only being unpacked
   by electron-builder's automatic `.node` detection rather than explicitly.
-- [ ] **Audit the remaining eager native/heavy requires at boot.** `tesseract.js` is required at
-  the top of `renderer.js` (line 20, via `ocrTranslateModule`) even when OCR is never used, and
-  `gamelog.init()` loads `sql.js` unconditionally in `main.js`. Neither is a native `.node`
-  addon (both are WASM, so far lower crash risk than koffi was), but both cost startup time for
-  users who never touch those features — worth deferring the same way.
+- [x] **Audit the remaining eager native/heavy requires at boot.** Tesseract now loads only when a local OCR worker is requested. History and Local Favorites defer SQLite/WASM until real activity, existing data access, or a write/import; queued history retains event order and timestamps and shutdown waits for initialization. Community Ranks remains opt-in; koffi, Sharp/Hugging Face, Discord bot and ffmpeg entry points were checked. Cold Electron startup verifies none of SQLite, Tesseract, koffi, Sharp or Hugging Face is loaded, and first-use history/favourite writes still work. Pure-JS systeminformation remains available for the existing system-stat features.
 - [x] **VRChat server status** — online-user count in the top bar (poll /visits)
 - [x] **Configured Start** — launch companion apps (SlimeVR, VRCFaceTracking, …) + optional VRChat
 - [x] **Crash recovery / auto-rejoin** — opt-in; relaunches last instance if VRChat closes

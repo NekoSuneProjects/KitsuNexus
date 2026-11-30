@@ -6,6 +6,23 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## Unreleased
 
 ### Added
+- **Paired-desktop avatar switching from the website over WebSocket.**
+  Enable avatar relay in Cloud Sync, then select a connected desktop and avatar ID
+  under the website Dashboard's Devices tab. The desktop performs the VRChat API
+  call and acknowledges the result; the backend never receives VRChat credentials.
+  Requests are owner-scoped and session/CSRF protected, expire quickly, reject
+  replays, and stop when pairing is revoked or the desktop opts out. The server
+  and desktop changes must be deployed together.
+- **Defer optional OCR and SQLite startup costs until use.**
+  Tesseract is loaded when a local OCR worker is needed. History and Local Favorites
+  open their WASM databases on activity or data access, with ordered buffered history
+  writes, initialization deduplication and shutdown flushing. Passive empty reads
+  on a new setup no longer open SQLite. Existing cached data still loads when read.
+- **Friends sidebar favourite groups and online-count badge.**
+  Favourite categories now include offline and website-only friends, with people
+  in your instance shown first. The badge counts the full loaded list even while
+  searching. Logout invalidates in-flight loads and cached favourite groups, and
+  failed avatar images fall back to the logo without an error loop.
 - **Possible lobby crash overlay when more than five players leave within one second.**
   Counts distinct, currently present players using live VRChat log timestamps,
   including bursts split across log polls. The priority warning appears centrally

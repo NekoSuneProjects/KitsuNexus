@@ -17,6 +17,7 @@ const { seasonalTheme } = require('./modules/ui/seasonalTheme')
 const { mergeSidebarOrder } = require('./modules/ui/sidebarOrder')
 const { createHalloweenSpeech } = require('./modules/ui/halloweenPhrases')
 const { avatarUrls, loadProfileImages } = require('./modules/ui/profileImages')
+const { friendSections, friendState } = require('./modules/ui/friendSections')
 const { RealisticOscLeashController } = require('./modules/integrations/osc/leash/realisticOscLeash')
 const { OscDigitalClock } = require('./modules/integrations/osc/clock/oscDigitalClock')
 const { OscQrController } = require('./modules/integrations/osc/qr/oscQrModule')
@@ -4689,6 +4690,7 @@ api.on('notif:update', () => loadNotifications())
 const RB_COLOR = { 'join me': '#3b82f6', active: '#22c55e', 'ask me': '#f59e0b', busy: '#ef4444', offline: '#6b7280' }
 let rbFriendsCache = { online: [], offline: [] }
 let rbFriendsLoaded = false
+let rbFriendsRequest = 0
 let favFriendIds = new Set()
 let favFriendGroups = {} // friend id -> favorite group name
 let favGroupNames = {} // group name -> display name
@@ -4699,27 +4701,26 @@ function renderHomeFriendsOnline () {
     ? rbFriendsCache.online.length
     : null
   setText('homeFriendsOnline', count == null ? '—' : String(count))
+  setText('rbOnlineBadge', count == null ? '— online' : `${count} online`)
+  if ($('rbOnlineBadge')) $('rbOnlineBadge').title = count == null ? 'Sign into VRChat to load friends' : `${count} online / ${count + rbFriendsCache.offline.length} friends (including website users)`
 }
 function resetFriendsCache () {
   rbFriendsCache = { online: [], offline: [] }
   rbFriendsLoaded = false
+  rbFriendsRequest++
+  favFriendIds = new Set(); favFriendGroups = {}; favGroupNames = {}; myUserId = ''
   renderHomeFriendsOnline()
 }
 // VRCX-style state, derived from the API bucket (f.online) + location, NOT the
 // unreliable `state` field: online = in a world, active = on the website, offline.
-function friendState (f) {
-  if (!f.online) return 'offline'
-  if (!f.location || f.location === 'offline') return 'active' // online account, on the website
-  return 'online' // in a world / instance (incl. private / traveling)
-}
 function rbFriendRow (f) {
   const st = friendState(f)
   const color = st === 'offline' ? '#6b7280' : (st === 'active' ? '#f59e0b' : (RB_COLOR[String(f.status || '').toLowerCase()] || '#22c55e'))
-  const name = String(f.displayName || '?').replace(/</g, '&lt;')
+  const name = esc(f.displayName || '?')
   // fmtLocation returns safe HTML (the .wn world-name span, with its own escaping) —
   // do NOT re-escape it or the span shows up as literal text.
   const loc = st === 'active' ? '🌐 On the website' : (st === 'offline' ? '⚫ Offline' : fmtLocation(f.location))
-  const ava = `<img class="ava" src="${imgAttr(f.image || 'assets/logo.png')}" referrerpolicy="no-referrer" loading="lazy" decoding="async" onerror="this.src='assets/logo.png'" />`
+  const ava = `<img class="ava" src="${imgAttr(f.image || 'assets/logo.png')}" referrerpolicy="no-referrer" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='assets/logo.png'" />`
   return `<div class="rb-friend" data-id="${esc(f.id)}">${ava}<span class="dot" style="background:${color}"></span><div class="meta grow"><div class="nm">${name} ${langBadges(f.languages)} ${rankPill(f.communityRank, { minTier: 5 })}</div><div class="lo">${loc}</div></div></div>`
 }
 function rbSection (key, title, friends) {
@@ -4730,42 +4731,30 @@ function rbSection (key, title, friends) {
   const rows = collapsed
     ? ''
     : (friends.map(rbFriendRow).join('') || '<div class="muted" style="padding:4px 6px;font-size:.78rem">None</div>')
-  return `<div class="rb-group rb-toggle" data-grp="${key}">${collapsed ? '▸' : '▾'} ${title} — ${friends.length}</div>${rows}`
+  return `<div class="rb-group rb-toggle" data-grp="${esc(key)}">${collapsed ? '▸' : '▾'} ${esc(title)} — ${friends.length}</div>${rows}`
 }
 function renderRightbar () {
-  const q = ($('rbSearch').value || '').toLowerCase()
-  const myLoc = window.__myLocation || ''
-  const match = f => !q || String(f.displayName || '').toLowerCase().includes(q)
-  const online = (rbFriendsCache.online || []).filter(match)
-  const offline = (rbFriendsCache.offline || []).filter(match)
-  // VRCX-style buckets. Precedence for online-account friends: same world → your
-  // favorite categories → in-game (Online) → website-only (Active).
-  const same = []; const inGame = []; const web = []; const favBuckets = {}
-  for (const f of online) {
-    const st = friendState(f)
-    if (st === 'active') { web.push(f); continue } // on the website, not in a world
-    if (myLoc && f.location === myLoc) { same.push(f); continue }
-    if (favFriendIds.has(f.id)) { const g = favFriendGroups[f.id] || 'group_0'; (favBuckets[g] = favBuckets[g] || []).push(f) } else inGame.push(f)
-  }
-  let html = rbSection('same', '🏠 Same World', same)
-  // Your favorite-friend categories (the groups you set up in VRChat).
-  for (const g of Object.keys(favBuckets).sort()) html += rbSection('fav:' + g, '⭐ ' + (favGroupNames[g] || 'Favorites'), favBuckets[g])
-  html += rbSection('online', '🟢 Online — in a world', inGame)
-  html += rbSection('web', '🌐 Active — on the website', web)
-  html += rbSection('offline', '⚫ Offline', offline)
-  $('rbFriends').innerHTML = html
+  const sections = friendSections({ ...rbFriendsCache, favorites: favFriendIds, groups: favFriendGroups, groupNames: favGroupNames, location: window.__myLocation || '', query: $('rbSearch').value || '' })
+  $('rbFriends').innerHTML = sections.map(section => rbSection(section.key, section.title, section.friends)).join('')
   resolveWorldNames($('rbFriends'))
 }
 async function loadRightbar () {
-  if (!await api.vrchatIsLoggedIn()) {
+  const request = ++rbFriendsRequest
+  const loggedIn = await api.vrchatIsLoggedIn().catch(() => false)
+  if (request !== rbFriendsRequest) return
+  if (!loggedIn) {
     resetFriendsCache()
     $('rbFriends').textContent = 'Log in on the VRChat tab.'
     return
   }
   // One reconciled call gets the WHOLE friend list (including the stragglers the
   // paginated buckets drop), then we split it online/offline ourselves.
-  const [all, me] = await Promise.all([api.vrchatAllFriends(), api.vrchatStatus()])
+  const [all, me, fav, favoriteGroups] = await Promise.all([
+    api.vrchatAllFriends().catch(error => ({ ok: false, error: error.message })), api.vrchatStatus().catch(() => ({ ok: false })), api.vrchatFavFriendIds().catch(() => ({ ok: false })), api.vrchatFavGroups('friend').catch(() => ({ ok: false }))
+  ])
+  if (request !== rbFriendsRequest) return
   if (me && me.ok && me.user) {
+    if (myUserId && myUserId !== me.user.id) { favFriendIds = new Set(); favFriendGroups = {}; favGroupNames = {}; rbFriendsCache = { online: [], offline: [] }; rbFriendsLoaded = false; renderHomeFriendsOnline() }
     myUserId = me.user.id || ''
     setText('rbName', me.user.displayName || '—')
     setText('rbStatus', me.user.statusDescription || me.user.status || '')
@@ -4788,8 +4777,8 @@ async function loadRightbar () {
     // soon as the cache is populated, including a valid zero-friends result.
     renderHomeFriendsOnline()
   }
-  try { const fav = await api.vrchatFavFriendIds(); if (fav.ok) { favFriendIds = new Set(fav.ids); favFriendGroups = fav.groups || {} } } catch (_) {}
-  try { const fg = await api.vrchatFavGroups('friend'); if (fg.ok) { favGroupNames = {}; fg.groups.forEach(g => { favGroupNames[g.name] = g.displayName || g.name }) } } catch (_) {}
+  if (fav.ok) { favFriendIds = new Set(fav.ids); favFriendGroups = fav.groups || {} }
+  if (favoriteGroups.ok) favGroupNames = Object.fromEntries(favoriteGroups.groups.map(g => [g.name, g.displayName || g.name]))
   if (all && all.ok) renderRightbar()
   else $('rbFriends').textContent = (all && all.error) || 'Could not load friends.'
 }
@@ -5827,6 +5816,7 @@ $('localFavImportVrcx').addEventListener('click', async () => {
 let cloudSyncPollTimer = null
 async function refreshCloudSyncUi () {
   const s = await api.cloudSyncStatus()
+  $('avatarRelayEnabled').checked = !!await api.getSetting('cloudSync.avatarRelayEnabled', false)
   clearInterval(cloudSyncPollTimer); cloudSyncPollTimer = null
   $('cloudSyncPairing').style.display = 'none'
   if (s.paired) {
@@ -5843,6 +5833,10 @@ async function refreshCloudSyncUi () {
   }
 }
 refreshCloudSyncUi()
+api.getSetting('cloudSync.avatarRelayEnabled', false).then(value => { $('avatarRelayEnabled').checked = !!value })
+api.avatarRelayStatus().then(state => setText('avatarRelayState', state.message))
+api.on('avatarRelay:status', state => setText('avatarRelayState', state.message))
+$('avatarRelayEnabled').addEventListener('change', event => api.saveSetting('cloudSync.avatarRelayEnabled', event.target.checked))
 $('cloudSyncConnect').addEventListener('click', async () => {
   const url = $('cloudSyncUrl').value.trim()
   if (!url) return

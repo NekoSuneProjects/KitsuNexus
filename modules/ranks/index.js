@@ -115,6 +115,7 @@ async function syncSelf () {
   } catch (_) {}
 
   // Record the active-years proxy by stashing it on the user via recompute input.
+  await gamelog.ensure?.()
   user._activeYears = activeYearsFromHistory(gamelog)
   // Auto-detected event participation (§4.3-adjacent, but automatic rather than host-token
   // verified): a real VRChat Group instance visit, deduped per world+group+day — see

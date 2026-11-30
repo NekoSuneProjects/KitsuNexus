@@ -17,6 +17,7 @@ window.addEventListener('unhandledrejection', event => {
 
 // contextIsolation is off (matches OSCAudiolink), so expose directly on window.
 window.electronAPI = {
+  avatarRelayStatus: () => ipcRenderer.invoke('avatarRelay:status'),
   testJoinAlert: () => ipcRenderer.invoke('join-alert:test'),
   testMassLeaveAlert: () => ipcRenderer.invoke('mass-leave:test'),
   // generic

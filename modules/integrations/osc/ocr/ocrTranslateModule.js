@@ -6,7 +6,6 @@
 // canvas -> pixel-data capture scaffolding as OscQrController, swapping
 // jsQR for Tesseract's recognize(). Runs in the RENDERER process.
 
-const { createWorker } = require('tesseract.js')
 const { parseGiftScreenText, describe: describeGift } = require('../../../vrchat/world/giftEvents')
 
 // tesseract.js computes its worker script path internally via its own
@@ -237,6 +236,7 @@ class OcrTranslateController {
     if (this.worker && this.workerLang === lang) return this.worker
     if (this.worker) { try { await this.worker.terminate() } catch (_) {} }
     const workerPath = getWorkerPath()
+    const { createWorker } = require('tesseract.js')
     this.worker = await createWorker(lang, undefined, workerPath ? { workerPath } : {})
     this.workerLang = lang
     return this.worker

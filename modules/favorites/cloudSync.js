@@ -33,6 +33,7 @@ function status () {
   const c = cfg()
   return { paired: isPaired(), baseUrl: c.baseUrl, enabled: c.enabled, lastSyncAt: c.lastSyncAt, historyEnabled: c.historyEnabled, historyLastSyncAt: c.historyLastSyncAt, role: settings.get('cloudSync.role', ''), overlayUrl: c.overlayUrl }
 }
+function relayConfig () { return { ...cfg(), key: pairingKey(), enabled: !!settings.get('cloudSync.avatarRelayEnabled', false) } }
 
 // The KitsuNexus account role (owner/user) of whoever this device is paired to — cached from
 // GET /api/me so app features that check "is this the project owner" (e.g. the VRC+ gate on
@@ -85,6 +86,7 @@ async function pollPairing () {
 }
 
 function disconnect () {
+  settings.set('cloudSync.avatarRelayEnabled', false)
   settings.set('cloudSync.token', '')
   settings.set('cloudSync.deviceId', '')
   settings.set('cloudSync.enabled', false)
@@ -145,6 +147,7 @@ async function syncNow () {
   if (syncing) return { ok: false, error: 'Sync already in progress' }
   syncing = true
   try {
+    await localFavoritesDb.ensure?.()
     const headers = { Authorization: `Bearer ${c.token}`, 'Content-Type': 'application/json' }
     const changed = localFavoritesDb.listChangedSince(c.lastSyncAt).map(toRemote)
     if (changed.length) {
@@ -172,6 +175,7 @@ async function syncWorldHistory () {
   if (syncingHistory) return { ok: false, error: 'History sync already in progress' }
   syncingHistory = true
   try {
+    await gamelog.ensure?.()
     const headers = { Authorization: `Bearer ${c.token}`, 'Content-Type': 'application/json' }
     const changed = gamelog.listWorldVisitsSince(c.historyLastSyncAt).map(e => ({ worldId: e.world_id, worldName: e.name, visitedAt: e.ts }))
     if (changed.length) {
@@ -264,4 +268,4 @@ async function getLeaderboard (limit) {
   } catch (err) { return { ok: false, error: 'Could not reach server: ' + err.message } }
 }
 
-module.exports = { status, startPairing, pollPairing, disconnect, pairingKey, setEnabled, setHistoryEnabled, syncNow, syncWorldHistory, isPaired, refreshMe, isOwner, pushOverlay, getOverlayUrl, pushRank, getLeaderboard, twitchCredentials, unlinkTwitch }
+module.exports = { status, startPairing, pollPairing, disconnect, pairingKey, setEnabled, setHistoryEnabled, syncNow, syncWorldHistory, isPaired, refreshMe, isOwner, pushOverlay, getOverlayUrl, pushRank, getLeaderboard, twitchCredentials, unlinkTwitch, relayConfig }

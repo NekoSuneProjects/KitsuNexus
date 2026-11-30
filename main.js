@@ -190,7 +190,40 @@ const tonManager = require('./modules/integrations/ton/tonManager')
 const vrNotify = require('./modules/integrations/maintenance/vrNotify')
 const ranks = require('./modules/ranks')
 const localFavoritesDb = require('./modules/favorites/localFavoritesDb')
+const { installLazyStore } = require('./modules/diagnostics/lazyStore')
+const pendingInstanceEvents = []
+installLazyStore(gamelog, () => gamelog.init(app.getPath('userData')), {
+  writes: ['log', 'logFeed'],
+  onReady: () => pendingInstanceEvents.splice(0).forEach(event => gamelog.instanceEvent(event))
+})
+installLazyStore(localFavoritesDb, () => localFavoritesDb.init(settings.get('favorites.dbPath') || localFavoritesDb.defaultPath(app.getPath('userData'))))
+function historyHandle (channel, handler, passive = false) {
+  ipcMain.handle(channel, async (...args) => {
+    const file = path.join(app.getPath('userData'), 'KitsuNexus-history.sqlite')
+    if (!passive || gamelog.isLoading() || fs.existsSync(file) || fs.existsSync(file + '.bak')) await gamelog.ensure()
+    return handler(...args)
+  })
+}
+function favoritesHandle (channel, handler, passive = false) {
+  ipcMain.handle(channel, async (...args) => {
+    const file = settings.get('favorites.dbPath') || localFavoritesDb.defaultPath(app.getPath('userData'))
+    if (!passive || localFavoritesDb.isLoading() || fs.existsSync(file) || fs.existsSync(file + '.bak')) await localFavoritesDb.ensure()
+    return handler(...args)
+  })
+}
+let waitingForLazyStores = false
+app.on('before-quit', event => {
+  if (waitingForLazyStores || (!gamelog.isLoading() && !localFavoritesDb.isLoading())) return
+  event.preventDefault(); waitingForLazyStores = true
+  Promise.allSettled([gamelog.flushPending(), localFavoritesDb.flushPending()]).finally(() => { gamelog.close(); localFavoritesDb.close(); app.quit() })
+})
 const cloudSync = require('./modules/favorites/cloudSync')
+const avatarRelay = require('./modules/favorites/avatarRelay').createAvatarRelay({
+  getConfig: () => cloudSync.relayConfig(),
+  api: { isLoggedIn: () => vrchatApi.isLoggedIn(), fetchUser: () => vrchatApi.fetchUser(), currentUserId: () => vrchatClient.getCurrentUserId(), selectAvatar: (id, guard) => vrchatApi.selectAvatar(id, guard) },
+  onStatus: state => push('avatarRelay:status', state)
+})
+ipcMain.handle('avatarRelay:status', () => avatarRelay.status())
 const avatarLocker = require('./modules/avatarlocker/avatarLockerModule')
 const ruskLaserdome = require('./modules/integrations/osc/laserdome/ruskLaserdome')
 const { recognizeAudio, getProviderStatus } = require('./modules/integrations/osc/recognition/songRecognition')
@@ -484,6 +517,7 @@ app.whenReady().then(async () => {
     const tr = migrateTranslatorConfig(settings.get('translator', null)); if (tr.changed) settings.set('translator', tr.cfg)
   } catch (err) { console.warn('settings migration:', err.message) }
   createWindow()
+  avatarRelay.start()
   // Keep every clock in step with Windows' own timezone/DST rules (Electron's
   // bundled tzdata predates the 2026 Canadian changes - see clockSync.js).
   clockSync.setOverrideTimeZone(settings.get('clock.overrideTimeZone', ''))
@@ -500,20 +534,18 @@ app.whenReady().then(async () => {
   // (when connected) into the Discord presence.
   // Instance-history events can arrive before the history DB has loaded (the
   // world tracker replays the current log right away), so queue until ready.
-  const pendingInstanceEvents = []
-  let gamelogReady = false
   setVrcWorldEventListener(e => {
     massLeaveAlerts.handle(e)
     if (e.type === 'instance' || e.type === 'left') joinAlertWindow.dismiss('mass-leave')
-    if (gamelogReady) gamelog.instanceEvent(e); else if (pendingInstanceEvents.length < 20000) pendingInstanceEvents.push(e)
+    if (gamelog.isReady()) gamelog.instanceEvent(e)
+    else {
+      if (pendingInstanceEvents.length < 20000) pendingInstanceEvents.push(e)
+      if (!e.replay) gamelog.ensure().catch(error => console.warn('history:', error.message))
+    }
   })
-  gamelog.init(app.getPath('userData'))
-    .then(ok => { if (ok) { gamelogReady = true; pendingInstanceEvents.splice(0).forEach(e => gamelog.instanceEvent(e)) } })
-    .catch(err => console.warn('gamelog init:', err.message))
   // Local Favorites — independent of VRChat's own /favorites API; path is user-configurable
   // (Settings > Favorites), defaulting next to the other local DBs.
-  localFavoritesDb.init(settings.get('favorites.dbPath') || localFavoritesDb.defaultPath(app.getPath('userData')))
-    .catch(err => console.warn('local favorites init:', err.message))
+  // History and Local Favorites open on meaningful activity or feature access.
   // Cloud Sync — no-ops unless the user has paired a device and enabled it in Settings.
   // refreshMe() keeps the cached KitsuNexus account role (cloudSync.role) current — it's what
   // canLocalFavAvatars() in renderer.js checks to let the project owner's own device skip the
@@ -622,6 +654,7 @@ app.on('activate', () => {
 })
 
 app.on('before-quit', () => {
+  avatarRelay.stop()
   clearInterval(joinAlertPoll)
   joinSafetyAlerts.stop()
   massLeaveAlerts.stop()
@@ -649,6 +682,7 @@ ipcMain.handle('saveSetting', (e, key, value) => {
   // The website owns Twitch credentials for paired installs.
   if (key === 'oauth.twitch' && cloudSync.isPaired()) return { serverManaged: true }
   settings.set(key, value)
+  if (key === 'cloudSync.avatarRelayEnabled') avatarRelay.reconcile()
   if (key === 'joinAlertsEnabled') { joinSafetyAlerts.reset(); joinAlertWindow.dismiss('join-safety'); joinSafetyAlerts.update(getVrcWorld()) }
   if (key === 'massLeaveAlertsEnabled') { massLeaveAlerts.reset(); joinAlertWindow.dismiss('mass-leave'); massLeaveAlerts.update(getVrcWorld()) }
   if (key === 'clock.overrideTimeZone') {
@@ -1057,10 +1091,10 @@ ipcMain.handle('tonOsc:set', (e, on) => {
 ipcMain.handle('tonOsc:resync', () => { osc.setOscPort(settings.get('oscPort', 9000)); tonOsc.resync(); return tonOsc.apply(getTonState()) })
 // Raw recent WebSocket messages — for verifying the id mappings in-game.
 ipcMain.handle('tonOsc:raw', () => getTonRaw())
-ipcMain.handle('ton:history', (e, limit) => gamelog.list({ type: 'ton_round', limit: limit || 200 }).map(r => {
+historyHandle('ton:history', (e, limit) => gamelog.list({ type: 'ton_round', limit: limit || 200 }).map(r => {
   let d = {}; try { d = JSON.parse(r.detail || '{}') } catch (_) {}
   return { ts: r.ts, roundType: r.name, terror: d.terror || '', map: d.map || r.world || '', result: d.result || '', durationSec: d.dur || 0 }
-}))
+}), true)
 
 // Offline ToN reference cache (achievements + terrors, scraped from terror.moe).
 ipcMain.handle('ton:data', () => tonData.get())
@@ -1275,7 +1309,7 @@ ipcMain.handle('ton:savesClear', () => { tonSaves = []; try { fs.writeFileSync(t
 // terrors/maps seen, and round history. Optionally also the save-code backups.
 // Note: lifetime stats (rounds/deaths/…) live in ToNSaveManager + the game and
 // repopulate from the WS on connect — the app can't wipe those.
-ipcMain.handle('ton:resetAll', (e, opts = {}) => {
+historyHandle('ton:resetAll', (e, opts = {}) => {
   for (const s of [tonUnlockAch, tonUnlockItems, tonUnlockRounds, tonSeenTerrors, tonSeenMaps]) s.clear()
   settings.set('tonUnlockAch', []); settings.set('tonUnlockItems', []); settings.set('tonUnlockRounds', [])
   settings.set('tonSeenTerrors', []); settings.set('tonSeenMaps', [])
@@ -1362,7 +1396,7 @@ ipcMain.handle('tonNotify:test', () => {
 ipcMain.handle('tonNotify:detect', () => vrNotify.detect())
 
 // Export / import the player's ToN data (stats + encounters + round history).
-ipcMain.handle('ton:export', async () => {
+historyHandle('ton:export', async () => {
   const r = await dialog.showSaveDialog({ defaultPath: 'ton-player-data.json', filters: [{ name: 'JSON', extensions: ['json'] }] })
   if (r.canceled || !r.filePath) return { ok: false, error: 'cancelled' }
   try {
@@ -1379,7 +1413,7 @@ ipcMain.handle('ton:export', async () => {
     return { ok: true, path: r.filePath }
   } catch (err) { return { ok: false, error: err.message } }
 })
-ipcMain.handle('ton:import', async () => {
+historyHandle('ton:import', async () => {
   const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] })
   if (r.canceled || !r.filePaths[0]) return { ok: false, error: 'cancelled' }
   try {
@@ -1831,7 +1865,7 @@ ipcMain.handle('vrchat:verify2fa', async (e, { code, method }) => { const r = aw
 ipcMain.handle('vrchat:status', () => vrchatApi.fetchUser())
 ipcMain.handle('vrchat:isLoggedIn', () => vrchatApi.isLoggedIn())
 ipcMain.handle('vrchat:logout', () => { if (mainWindow && !mainWindow.isDestroyed()) imageUploads.discard(mainWindow.webContents.id); pipeline.stop(); vrchatApi.logout(); stopVrcStatusPoll(); return true })
-ipcMain.handle('feed:list', (e, opts) => gamelog.listFeed(opts || {}))
+historyHandle('feed:list', (e, opts) => gamelog.listFeed(opts || {}), true)
 
 /* VRChat server status (status.vrchat.com): banner on Home + an alert when it
    degrades / recovers (not on the first check, unless it's already degraded). */
@@ -2021,11 +2055,11 @@ ipcMain.handle('autolaunch:update', (e, id, patch = {}) => {
 })
 ipcMain.handle('autolaunch:remove', (e, id) => { const apps = getAutoLaunchApps().filter(a => a.id !== id); settings.set('autoLaunchApps', apps); return apps })
 ipcMain.handle('autolaunch:test', (e, id) => { const a = getAutoLaunchApps().find(x => x.id === id); if (a) autoLauncher.launchNow(a.mode === 'always' ? '' : a.mode); return !!a })
-ipcMain.handle('instances:list', (e, opts) => gamelog.listInstances(opts || {}))
-ipcMain.handle('instances:timeline', (e, id) => gamelog.instanceTimeline(id))
+historyHandle('instances:list', (e, opts) => gamelog.listInstances(opts || {}), true)
+historyHandle('instances:timeline', (e, id) => gamelog.instanceTimeline(id), true)
 // Players you've shared instances with (yourself excluded).
-ipcMain.handle('instances:playersMet', (e, opts) => gamelog.playersMet({ ...(opts || {}), excludeName: getVrcWorld().userDisplayName || undefined }))
-ipcMain.handle('feed:clear', () => { gamelog.clearFeed(); return true })
+historyHandle('instances:playersMet', (e, opts) => gamelog.playersMet({ ...(opts || {}), excludeName: getVrcWorld().userDisplayName || undefined }), true)
+historyHandle('feed:clear', () => { gamelog.clearFeed(); return true })
 ipcMain.handle('feed:pipelineStatus', () => pipeline.status())
 ipcMain.handle('vrchat:autostatus', (e, on) => { if (on) startVrcStatusPoll(); else stopVrcStatusPoll(); return true })
 
@@ -2078,13 +2112,13 @@ ipcMain.handle('vrchat:favAvatars', () => vrchatApi.getFavoriteAvatars())
 
 // Local Favorites — app-local, independent of VRChat's own favorites API. Can hold
 // non-friends and arbitrary notes; see modules/favorites/localFavoritesDb.js.
-ipcMain.handle('localfav:list', (e, opts) => localFavoritesDb.list(opts || {}))
-ipcMain.handle('localfav:add', (e, entry) => localFavoritesDb.add(entry || {}))
-ipcMain.handle('localfav:update', (e, { id, ...fields } = {}) => localFavoritesDb.update(id, fields))
-ipcMain.handle('localfav:remove', (e, id) => localFavoritesDb.remove(id))
-ipcMain.handle('localfav:isFavorited', (e, { type, vrchatId } = {}) => localFavoritesDb.isFavorited(type, vrchatId))
-ipcMain.handle('localfav:getPath', () => localFavoritesDb.getPath())
-ipcMain.handle('localfav:export', async () => {
+favoritesHandle('localfav:list', (e, opts) => localFavoritesDb.list(opts || {}), true)
+favoritesHandle('localfav:add', (e, entry) => localFavoritesDb.add(entry || {}))
+favoritesHandle('localfav:update', (e, { id, ...fields } = {}) => localFavoritesDb.update(id, fields))
+favoritesHandle('localfav:remove', (e, id) => localFavoritesDb.remove(id))
+favoritesHandle('localfav:isFavorited', (e, { type, vrchatId } = {}) => localFavoritesDb.isFavorited(type, vrchatId), true)
+ipcMain.handle('localfav:getPath', () => localFavoritesDb.getPath() || settings.get('favorites.dbPath') || localFavoritesDb.defaultPath(app.getPath('userData')))
+favoritesHandle('localfav:export', async () => {
   const r = await dialog.showSaveDialog({ defaultPath: 'KitsuNexus-local-favorites.json', filters: [{ name: 'JSON', extensions: ['json'] }] })
   if (r.canceled || !r.filePath) return { ok: false, error: 'cancelled' }
   try {
@@ -2094,7 +2128,7 @@ ipcMain.handle('localfav:export', async () => {
 })
 // Import VRCX's local favourites: uses the default VRCX database if it exists,
 // otherwise asks for VRCX.sqlite3.
-ipcMain.handle('localfav:importVrcx', async () => {
+favoritesHandle('localfav:importVrcx', async () => {
   let p = path.join(app.getPath('appData'), 'VRCX', 'VRCX.sqlite3')
   if (!fs.existsSync(p)) {
     const r = await dialog.showOpenDialog(mainWindow, { title: 'Find VRCX.sqlite3 (usually %AppData%\\VRCX)', properties: ['openFile'], filters: [{ name: 'VRCX database', extensions: ['sqlite3', 'sqlite', 'db'] }] })
@@ -2103,7 +2137,7 @@ ipcMain.handle('localfav:importVrcx', async () => {
   }
   try { return localFavoritesDb.importVrcx(fs.readFileSync(p)) } catch (err) { return { ok: false, error: err.message } }
 })
-ipcMain.handle('localfav:import', async () => {
+favoritesHandle('localfav:import', async () => {
   const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] })
   if (r.canceled || !r.filePaths[0]) return { ok: false, error: 'cancelled' }
   try {
@@ -2118,6 +2152,7 @@ ipcMain.handle('cloudsync:startPairing', (e, { baseUrl, deviceName } = {}) => cl
 ipcMain.handle('cloudsync:pollPairing', async () => {
   const result = await cloudSync.pollPairing()
   if (result.paired) {
+    avatarRelay.reconcile()
     stopTwitch()
     twitchInteractive.stop(false)
     await syncTwitchFromServer()
@@ -2126,6 +2161,7 @@ ipcMain.handle('cloudsync:pollPairing', async () => {
 })
 ipcMain.handle('cloudsync:disconnect', () => {
   const result = cloudSync.disconnect()
+  avatarRelay.reconcile()
   clearServerTwitch()
   return result
 })
@@ -2227,7 +2263,7 @@ ipcMain.handle('cloudsync:twitchUnlink', async () => {
 })
 
 // Let the user relocate the local-favorites DB file (e.g. onto a synced drive).
-ipcMain.handle('localfav:choosePath', async () => {
+favoritesHandle('localfav:choosePath', async () => {
   const r = await dialog.showSaveDialog({ defaultPath: localFavoritesDb.getPath() || 'KitsuNexus-favorites.sqlite', filters: [{ name: 'SQLite DB', extensions: ['sqlite'] }] })
   if (r.canceled || !r.filePath) return { ok: false, error: 'cancelled' }
   try {
@@ -2380,10 +2416,10 @@ function startFriendDiff () { stopFriendDiff(); pollFriendDiff(); friendDiffTime
 function stopFriendDiff () { if (friendDiffTimer) { clearInterval(friendDiffTimer); friendDiffTimer = null } }
 
 ipcMain.handle('vrchat:apiStats', () => vrchatApi.getApiStats())
-ipcMain.handle('history:list', (e, opts) => gamelog.list(opts || {}))
-ipcMain.handle('history:clear', () => { gamelog.clear(); return true })
-ipcMain.handle('history:log', (e, { type, name, detail, world } = {}) => { gamelog.log(type, name, detail, world); return true })
-ipcMain.handle('history:importVrcx', (e, customPath) => {
+historyHandle('history:list', (e, opts) => gamelog.list(opts || {}), true)
+historyHandle('history:clear', () => { gamelog.clear(); return true })
+historyHandle('history:log', (e, { type, name, detail, world } = {}) => { gamelog.log(type, name, detail, world); return true })
+historyHandle('history:importVrcx', (e, customPath) => {
   const p = customPath || path.join(app.getPath('appData'), 'VRCX', 'VRCX.sqlite3')
   return gamelog.importVrcx(p)
 })
@@ -2585,7 +2621,7 @@ ipcMain.handle('apps:launch', (e, { paths, withVrchat } = {}) => {
 })
 
 // Data export / import (settings + history) via file dialogs.
-ipcMain.handle('data:export', async () => {
+historyHandle('data:export', async () => {
   const r = await dialog.showSaveDialog({ defaultPath: 'KitsuNexus-backup.json', filters: [{ name: 'JSON', extensions: ['json'] }] })
   if (r.canceled || !r.filePath) return { ok: false, error: 'cancelled' }
   try {
@@ -2619,6 +2655,7 @@ async function pollGroupAlerts () {
     if (r.ok && r.posts.length) {
       const newest = r.posts[0]
       if (lastPostByGroup[gid] && lastPostByGroup[gid] !== newest.id) {
+        await gamelog.ensure()
         gamelog.log('group', newest.title || 'Group post', newest.text || '', gid)
         gamelog.upsertNotif({ id: 'grouppost_' + newest.id, ts: Date.now(), type: 'group', sender: newest.title || 'Group post', message: newest.text || '' })
         push('alert:group', { groupId: gid, title: '📣 ' + (newest.title || 'Group post'), text: newest.text })
@@ -2630,6 +2667,7 @@ async function pollGroupAlerts () {
     if (ev.ok && ev.events.length) {
       const ne = ev.events[0]
       if (lastEventByGroup[gid] && lastEventByGroup[gid] !== ne.id) {
+        await gamelog.ensure()
         gamelog.log('group', ne.title || 'Group event', 'New event', gid)
         gamelog.upsertNotif({ id: 'groupevent_' + ne.id, ts: Date.now(), type: 'group', sender: '📅 ' + (ne.title || 'Event'), message: ne.description || 'New event' })
         push('alert:group', { groupId: gid, title: '📅 New event: ' + (ne.title || ''), text: ne.description || '' })
@@ -2668,6 +2706,9 @@ async function pollNotifications () {
   if (!vrchatApi.isLoggedIn() || vrchatApi.isRateLimited()) return
   const r = await vrchatApi.getNotifications()
   if (!r.ok) return
+  const historyFile = path.join(app.getPath('userData'), 'KitsuNexus-history.sqlite')
+  if (!r.notifications.length && !gamelog.isReady() && !fs.existsSync(historyFile) && !fs.existsSync(historyFile + '.bak')) return
+  await gamelog.ensure()
   const activeIds = []
   for (const n of r.notifications) {
     const p = parseNotif(n)
@@ -2679,12 +2720,12 @@ async function pollNotifications () {
 }
 function startNotifPoll () { stopNotifPoll(); pollNotifications(); notifTimer = setInterval(pollNotifications, 60000) }
 function stopNotifPoll () { if (notifTimer) { clearInterval(notifTimer); notifTimer = null } }
-ipcMain.handle('notif:list', () => gamelog.listNotifs())
-ipcMain.handle('notif:dismiss', async (e, id) => { await vrchatApi.hideNotification(id); gamelog.removeNotif(id, 'dismissed'); return true })
-ipcMain.handle('notif:accept', async (e, id) => { const r = await vrchatApi.acceptFriendRequest(id); if (r.ok) gamelog.removeNotif(id, 'accepted'); return r })
-ipcMain.handle('notif:clear', () => { gamelog.clearNotifs(); return true })
-ipcMain.handle('notif:unreadCount', () => gamelog.unreadNotifCount())
-ipcMain.handle('notif:markAllRead', () => { gamelog.markAllNotifsRead(); return true })
+historyHandle('notif:list', () => gamelog.listNotifs(), true)
+historyHandle('notif:dismiss', async (e, id) => { await vrchatApi.hideNotification(id); gamelog.removeNotif(id, 'dismissed'); return true })
+historyHandle('notif:accept', async (e, id) => { const r = await vrchatApi.acceptFriendRequest(id); if (r.ok) gamelog.removeNotif(id, 'accepted'); return r })
+historyHandle('notif:clear', () => { gamelog.clearNotifs(); return true })
+historyHandle('notif:unreadCount', () => gamelog.unreadNotifCount(), true)
+historyHandle('notif:markAllRead', () => { gamelog.markAllNotifsRead(); return true })
 
 /* ------------------------------------------------------------------ */
 /* Weather                                                             */
