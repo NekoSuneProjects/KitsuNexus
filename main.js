@@ -106,6 +106,19 @@ const quickLaunch = require('./modules/vrchat/launcher/quickLaunch')
 const vrOverlay = require('./modules/vr/overlay/vrOverlayController')
 const hudWindow = require('./modules/vr/overlay/hudWindow')
 const translateOverlay = require('./modules/vr/overlay/translateOverlay')
+const joinAlertWindow = require('./modules/vr/overlay/joinAlertWindow')
+const { createJoinSafetyAlerts } = require('./modules/vrchat/world/joinSafetyAlerts')
+const joinSafetyAlerts = createJoinSafetyAlerts({
+  api: vrchatApi,
+  getAccount: () => vrchatClient.getCurrentUserId(),
+  enabled: () => settings.get('joinAlertsEnabled', true),
+  notify: alert => joinAlertWindow.show(alert)
+})
+let joinAlertPoll = null
+ipcMain.handle('join-alert:test', () => {
+  joinAlertWindow.show({ title: 'Test join notification', name: 'Example player', detail: 'Staff / blocked-player alerts appear here.' })
+  return { ok: true }
+})
 const { createFriendAlerts } = require('./modules/vrchat/friends/friendAlerts')
 const osClock = require('./modules/time/osClock')
 const clockSync = require('./modules/time/clockSync')
@@ -509,6 +522,7 @@ app.whenReady().then(async () => {
   if (settings.get('tonAutoManager', false)) tonManager.ensureRunning().then(r => { if (r && r.ok) push('tonmgr:status', { installed: true, running: true }) }).catch(() => {})
   if (settings.get('screenshotMetadata', false)) screenshotMetadata.start()
   startVrcWorld(w => {
+    joinSafetyAlerts.update(w)
     recordWorldHistory(w)
     push('vrc:world', w)
     hudWindow.broadcast({
@@ -524,6 +538,9 @@ app.whenReady().then(async () => {
     if (w.portalSeq && w.portalSeq !== lastPortalSeq) { lastPortalSeq = w.portalSeq; gamelog.log('portal', w.lastPortal || 'Portal', w.lastPortalDetail || 'Portal activity', w.worldName) }
   })
   autoLauncher.start()
+  // Also catch login after entering a world, and retry transient API failures.
+  joinAlertPoll = setInterval(() => joinSafetyAlerts.update(getVrcWorld()), 3000)
+  joinAlertPoll.unref?.()
   vrcServerStatus.start()
   if (settings.get('faceTracking.camera.autoStart', false)) startTracking().catch(() => {})
   crashGuard.start({ enabled: settings.get('autoRejoin', false), getLocation: () => { const w = getVrcWorld(); return (w.inWorld && w.worldId && w.instanceId) ? `${w.worldId}:${w.instanceId}` : '' } })
@@ -566,6 +583,9 @@ app.on('activate', () => {
 })
 
 app.on('before-quit', () => {
+  clearInterval(joinAlertPoll)
+  joinSafetyAlerts.stop()
+  joinAlertWindow.clear()
   if (bleSelectCallback) { const callback = bleSelectCallback; bleSelectCallback = null; callback('') }
   if (blePairingCallback) { const callback = blePairingCallback; blePairingCallback = null; callback({ confirmed: false }) }
   stopComponentStats(); stopNetworkStats(); stopPulsoid(); stopHyperate(); stopDeviceBridge(); stopWindowActivity(); stopTon()
@@ -589,6 +609,7 @@ ipcMain.handle('saveSetting', (e, key, value) => {
   // The website owns Twitch credentials for paired installs.
   if (key === 'oauth.twitch' && cloudSync.isPaired()) return { serverManaged: true }
   settings.set(key, value)
+  if (key === 'joinAlertsEnabled') { joinSafetyAlerts.reset(); joinAlertWindow.clear(); joinSafetyAlerts.update(getVrcWorld()) }
   if (key === 'clock.overrideTimeZone') {
     const tz = clockSync.setOverrideTimeZone(value)
     for (const w of BrowserWindow.getAllWindows()) { try { if (!w.isDestroyed()) w.webContents.send('time:override', tz) } catch (_) {} }

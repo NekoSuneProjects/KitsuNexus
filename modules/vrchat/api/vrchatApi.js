@@ -367,7 +367,7 @@ function logout () { imageCache.clear(); core.logout() }
 
 module.exports = {
   login, verify2fa, fetchUser, mapStatus, isLoggedIn: core.isLoggedIn, logout, invalidate: core.invalidate,
-  getFriends, getAllFriends, getUser, getPublicProfile, sendFriendRequest, requestInvite, unfriend, inviteUser, getUserGroups, getUserWorlds,
+  getFriends, getAllFriends, getUser, getUserBasic, getPublicProfile, sendFriendRequest, requestInvite, unfriend, inviteUser, getUserGroups, getUserWorlds,
   getMutualFriends, getFavoriteWorlds, getFavoriteAvatars, getFavoriteGroups, sendBoop, getMyAvatars, getMyWorlds, addFavorite, removeFavorite,
   searchUsers, searchWorlds, searchGroups, getWorld, getWorldName, getGroup, parseInstance,
   updateProfile, selectAvatar, deleteAvatar, createInstance, createGroupInstance, inviteSelf, groupInvite, isRateLimited: core.isRateLimited, getApiStats: core.getStats,

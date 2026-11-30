@@ -1,5 +1,9 @@
 ## Independent KitsuNexus HUD work
 
+- [x] Add centred 20-second desktop notifications with a one-shot disconnect sound for VRChat staff and users on your block list, plus Overlay controls and a test button.
+- [x] Keep staff-joined and named blocked-player notices separate, including two queued notices when a player matches both.
+- [ ] Verify staff/block-list join alerts with a live signed-in VRChat session (including blocked-player log visibility); desktop notifications do not appear inside a VR headset.
+
 - [x] Persist HUD overlay interaction settings.
 - [x] Save current world snapshot as JSON or CSV.
 - [ ] Verify with Windows Electron and physical SteamVR headset.
@@ -67,6 +71,7 @@
 - [x] Switch desktop and Docker workflows to manual dispatch with a GitHub-hosted / self-hosted runner choice and optional publishing.
 - [x] Support targeted desktop builds to avoid waiting for an unregistered self-hosted Windows runner.
 - [x] Keep build-only runs free of GitHub Actions artifact uploads / GHCR pushes by default.
+- [~] One-click local build scripts: `build-portable.bat`, `build-windows.bat` (installer + portable + zip) and `build.sh` (Linux AppImage/tar.gz, or Windows via Git Bash). Windows builds tested locally; the Linux path still needs a run on a real Linux machine.
 
 ## Updater
 - [x] Store the standalone Windows updater under `%LOCALAPPDATA%\KitsuNexus-updater\Update.exe`, refresh by MD5 and recover from locked helper executables.

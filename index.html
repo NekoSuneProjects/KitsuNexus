@@ -1451,6 +1451,13 @@
       <section id="overlay" class="tabpanel">
         <div class="grid cols-2">
           <div class="card">
+            <h3>Staff &amp; blocked-player join alerts</h3>
+            <label><input type="checkbox" id="joinAlertsEnabled" checked> Show centre-screen notifications</label>
+            <div class="muted" style="margin:8px 0">Shows separate notices for VRChat staff joining and players on your own block list. Sign into VRChat in KitsuNexus. Each desktop notice lasts 20 seconds and plays the VRChat disconnect sound once. Multiple notices appear in order.</div>
+            <div class="muted" style="margin:8px 0">Needs player IDs from local VRChat logs and visible staff tags. Cannot detect who blocked you.</div>
+            <button class="btn" id="joinAlertTest">Test notification &amp; sound</button>
+          </div>
+          <div class="card">
             <h3>KitsuNexus Desktop HUD <span class="pill" id="desktopHudState">off</span></h3>
             <div class="muted" style="font-size:.72rem;margin-bottom:8px">Game-attached HUD for windowed or borderless VRChat. Follows the game and hides when you switch away.</div>
             <button class="btn" id="desktopHudEdit">Open HUD controls</button><button class="btn" id="desktopHudToggle">Start desktop HUD</button>

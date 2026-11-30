@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; media-src 'self'">
+  <title>KitsuNexus join alert</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; padding: 10px; color: #fff; font: 16px/1.4 'Segoe UI', sans-serif; background: transparent; visibility: hidden }
+    body.shown { visibility: visible }
+    article { height: 190px; padding: 22px 26px; background: #201831f5; border: 2px solid #f6b650; border-radius: 18px; overflow: hidden; position: relative; box-shadow: 0 4px 8px #0008 }
+    #title { color: #ffc96b; font-size: 18px; font-weight: 700 }
+    #name { font-size: 25px; font-weight: 700; margin: 8px 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+    #detail, small { color: #ddd3ed }
+    small { font-size: 12px }
+    .bar { position: absolute; bottom: 0; left: 0; height: 4px; width: 100%; background: #ffc96b; transform-origin: left }
+    .shown .bar { animation: countdown 20s linear forwards }
+    @keyframes countdown { to { transform: scaleX(0) } }
+  </style>
+</head>
+<body>
+  <article role="alert"><div id="title"></div><div id="name"></div><div id="detail"></div><small>KitsuNexus · Closes automatically after 20 seconds</small><div class="bar"></div></article>
+  <audio id="sound" preload="auto" src="../../../assets/audio/vrchat-disconnect.mp3"></audio>
+</body>
+</html>

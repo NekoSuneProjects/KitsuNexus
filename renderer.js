@@ -2781,6 +2781,10 @@ for (const [id, format] of [['hudExportJson', 'json'], ['hudExportCsv', 'csv']])
   })
 }
 
+/* ---------------- Staff / blocked-player join alerts ---------------- */
+api.getSetting('joinAlertsEnabled', true).then(on => { $('joinAlertsEnabled').checked = !!on })
+$('joinAlertsEnabled').addEventListener('change', () => api.saveSetting('joinAlertsEnabled', $('joinAlertsEnabled').checked))
+$('joinAlertTest').addEventListener('click', () => api.testJoinAlert())
 /* ---------------- VR overlay (experimental) ---------------- */
 function renderVrOverlayState (running, error) {
   setPill('vrOverlayState', running, 'on')

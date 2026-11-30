@@ -17,6 +17,7 @@ window.addEventListener('unhandledrejection', event => {
 
 // contextIsolation is off (matches OSCAudiolink), so expose directly on window.
 window.electronAPI = {
+  testJoinAlert: () => ipcRenderer.invoke('join-alert:test'),
   // generic
   getSetting: (key, def) => ipcRenderer.invoke('getSetting', key, def),
   saveSetting: (key, value) => ipcRenderer.invoke('saveSetting', key, value),

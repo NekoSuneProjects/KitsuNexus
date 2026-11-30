@@ -5,6 +5,25 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Added
+- **Centre-screen alerts for VRChat staff and players on your block list.**
+  With VRChat signed in, the current instance roster is checked by user ID against
+  your block list and the account's `admin_moderator` tag. A separate click-through
+  desktop notification stays for 20 seconds and plays the supplied VRChat disconnect
+  MP3 once. Notices queue in order, skip departed players, and suppress duplicate
+  joins and historical log entries. The Overlay tab includes an on/off switch and
+  a notification/sound test. This cannot identify people who blocked you or staff
+  whose account does not expose the staff tag.
+  Staff use a separate "VRChat Staff joined" notice; blocked players use a
+  "Blocked player joined" notice stating that the named player is on your block
+  list. Players matching both receive two separate queued notifications.
+- **One-click local build scripts for testing builds without GitHub Actions.**
+  Double-click `build-portable.bat` to get just the portable `.exe`, or `build-windows.bat` for the
+  installer, portable and zip together. On Linux, run `./build.sh` for the AppImage and `.tar.gz`
+  (`./build.sh linux-dir` gives a quick unpacked folder). Each script installs dependencies on first
+  run, builds the updater helper the same way CI does if it's missing, skips code signing, never
+  publishes, and opens or prints the `dist` folder when it's done.
+
 ## [1.0.85] - 2026-11-27
 
 ### Changed
