@@ -5,6 +5,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Fixed
+- **ToN lifetime-stat CI fixture.** Replace the ignored local `ton_re/save2.txt` dependency with a tracked synthetic save fixture; retain end-to-end decoding and checksum assertions.
+
 ## [1.0.85] - 2026-12-01
 
 ### Added

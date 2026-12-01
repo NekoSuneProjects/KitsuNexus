@@ -17,13 +17,19 @@ test('stats stored as value*K with 32-bit wraparound are recovered exactly', () 
   assert.equal(recoverStat(5, 0), null)
 })
 
-test('the edited sample save decodes to its round-number stats', () => {
-  const dec = reader.decode(fs.readFileSync(path.join(__dirname, '../ton_re/save2.txt'), 'utf8').trim())
+test('the synthetic save fixture decodes to its round-number stats', () => {
+  const dec = reader.decode(fs.readFileSync(path.join(__dirname, 'fixtures/ton-lifetime-save.txt'), 'utf8').trim())
+  assert.equal(dec.ok, true)
+  assert.equal(dec.checksumOk, true)
+  assert.equal(dec.nameKey, 19)
   const lt = lifetimeFromDecode(dec, 1000)
   assert.equal(lt.deaths, 44444444)
   assert.equal(lt.survivals, 999999999)
   assert.equal(lt.rounds, 44444444 + 999999999)
   assert.equal(lt.playtime, 99999999)
+  assert.equal(lt.stunsAll, 123)
+  assert.equal(lt.damageTaken, 456)
+  assert.equal(lt.at, 1000)
   assert.equal(lifetimeFromDecode({ ok: false }), null)
 })
 

@@ -1,5 +1,7 @@
 ## Independent KitsuNexus HUD work
 
+- [x] Make the ToN lifetime-stat regression test independent of the ignored local research folder by tracking a synthetic fixture.
+
 - [x] Add a priority 20-second possible-lobby-crash overlay for more than five distinct players leaving in one second, with disconnect audio, cooldown, replay/own-exit suppression and Overlay controls.
 - [ ] Verify mass-departure detection against a live VRChat incident; departures alone cannot confirm the cause.
 
