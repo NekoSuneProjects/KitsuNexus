@@ -60,7 +60,7 @@ const i18n = require('./modules/i18n/i18n')
 const { loginTwitch, TWITCH_REDIRECT } = require('./modules/oauth/providers/twitch')
 const { loginDiscordIdentity } = require('./modules/oauth/providers/discordIdentity')
 const twitchInteractive = require('./modules/live/twitch/interactive')
-const { startDiscord, stopDiscord, updateActivity, setVrcContext, setExtraOscTargets: setDiscordExtraOscTargets, getVrcContextSnapshot } = require('./modules/integrations/discord/discord')
+const { startDiscord, stopDiscord, updateActivity, setVrcContext, setExtraOscTargets: setDiscordExtraOscTargets, getVrcContextSnapshot, getDiscordUserId } = require('./modules/integrations/discord/discord')
 const { startStatusPush, stopStatusPush } = require('./modules/integrations/discord/statusPush')
 // KitsuNexus backend (feature/discord-backend-server, deployed separately)
 // for the Discord Activity panel + official shared bot — holds the bot
@@ -172,14 +172,34 @@ const kitsunexusSafety = createKitsuNexusSafety({
     push('safety:alert', alert)
   }
 })
-setVrcWorldLineListener((line, meta) => kitsunexusSafety.scanLine(line, meta))
+// Optional (off by default) avatar-ID contributor for public avatar search databases, same
+// providers as VRC-LOG. See modules/vrchat/avatars/avatarUploader.js.
+const { createAvatarUploader } = require('./modules/vrchat/avatars/avatarUploader')
+const avatarUploader = createAvatarUploader({
+  getOptions: () => settings.get('avatarUpload', {}),
+  getRpcUserId: () => getDiscordUserId(),
+  userAgent: `KitsuNexus/${app.getVersion()} (+https://github.com/NekoSuneProjects/KitsuNexus)`,
+  cachePath: path.join(app.getPath('userData'), 'KitsuNexus-avatar-upload-cache.json')
+})
+setVrcWorldLineListener((line, meta) => {
+  kitsunexusSafety.scanLine(line, meta)
+  if (line.includes('avtr_')) avatarUploader.add(line)
+})
 // Avatar ids other players wear aren't in VRChat's log; its analytics queue
-// (%TEMP%\VRChat\VRChatmplitude.cache) pairs some with the wearer. Checked locally only.
+// (%TEMP%\VRChat\VRChatmplitude.cache) pairs some with the wearer. Safety checks it
+// locally; the optional uploader sends only the avatar ids it contains.
 const { createAmplitudeWatcher } = require('./modules/security/amplitudeWatcher')
 const amplitudeWatcher = createAmplitudeWatcher({
-  enabled: () => settings.get('safetyAlertsEnabled', true) && settings.get('safetyListAlertsEnabled', true),
-  onEvents: events => kitsunexusSafety.scanAmplitudeEvents(events)
+  enabled: () => (settings.get('safetyAlertsEnabled', true) && settings.get('safetyListAlertsEnabled', true)) || settings.get('avatarUpload', {}).enabled === true,
+  onEvents: events => {
+    kitsunexusSafety.scanAmplitudeEvents(events)
+    avatarUploader.add(JSON.stringify(events))
+  }
 })
+setInterval(() => { avatarUploader.tick().catch(() => {}) }, 30000).unref?.()
+app.on('before-quit', () => { avatarUploader.flushAll().catch(() => {}) })
+ipcMain.handle('avatarUpload:status', () => avatarUploader.status())
+ipcMain.handle('avatarUpload:flush', async () => { await avatarUploader.flushAll(); return avatarUploader.status() })
 ipcMain.handle('safety:status', () => kitsunexusSafety.status())
 ipcMain.handle('safety:refresh', async () => { await kitsunexusSafety.refresh({ force: true }); return kitsunexusSafety.status() })
 ipcMain.handle('safety:profile', (e, { userId, displayName } = {}) => kitsunexusSafety.profile(userId, displayName).catch(err => ({ safety: null, jbc: null, error: err.message })))

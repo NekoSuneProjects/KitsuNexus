@@ -249,12 +249,12 @@ function createKitsuNexusSafety ({
     const me = String(getAccountId() || '').toLowerCase()
     const out = []
     for (const ev of events) {
-      const props = ev && ev.event_properties
-      if (!props || typeof props !== 'object') continue
+      if (!ev || typeof ev !== 'object') continue
+      const props = (ev.event_properties && typeof ev.event_properties === 'object') ? ev.event_properties : {}
+      // Avatar ids can sit anywhere in an event (nested objects/arrays), so search all of it —
+      // the same approach as VRC-LOG.
       const ids = new Set()
-      for (const v of Object.values(props)) {
-        if (typeof v === 'string') for (const m of v.matchAll(ID_RE)) if (m[1].toLowerCase() === 'avtr') ids.add(m[0].toLowerCase())
-      }
+      for (const m of JSON.stringify(ev).matchAll(ID_RE)) if (m[1].toLowerCase() === 'avtr') ids.add(m[0].toLowerCase())
       if (!ids.size) continue
       const target = String(props.targetUserId || '').toLowerCase()
       if (target && target === me) continue

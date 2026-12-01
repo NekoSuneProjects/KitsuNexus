@@ -2763,6 +2763,55 @@ $('joinAlertTest').addEventListener('click', () => api.testJoinAlert())
 api.getSetting('massLeaveAlertsEnabled', true).then(on => { $('massLeaveAlertsEnabled').checked = !!on })
 $('massLeaveAlertsEnabled').addEventListener('change', () => api.saveSetting('massLeaveAlertsEnabled', $('massLeaveAlertsEnabled').checked))
 $('massLeaveAlertTest').addEventListener('click', () => api.testMassLeaveAlert())
+/* ---------------- Avatar ID uploader (modules/vrchat/avatars/avatarUploader.js) ---------------- */
+let avUpCfg = { enabled: false, attribution: 'bot', discordId: '', providers: {} }
+async function saveAvUp () { await api.saveSetting('avatarUpload', avUpCfg); refreshAvUp() }
+function renderAvUp (st) {
+  if (!st) return
+  setPill('avUpState', st.enabled, 'on', 'off')
+  $('avUpDiscordId').style.display = avUpCfg.attribution === 'manual' ? '' : 'none'
+  const holder = $('avUpProviders')
+  if (!holder.childElementCount) {
+    for (const p of st.providers) {
+      const label = document.createElement('label')
+      const box = document.createElement('input'); box.type = 'checkbox'; box.dataset.provider = p.key; box.checked = p.enabled
+      box.addEventListener('change', () => { avUpCfg.providers = { ...avUpCfg.providers, [p.key]: box.checked }; saveAvUp() })
+      const text = document.createElement('span'); text.dataset.providerStat = p.key
+      label.append(box, document.createTextNode(' ' + p.name + ' '), text)
+      holder.append(label)
+    }
+  }
+  for (const p of st.providers) {
+    const el = holder.querySelector(`[data-provider-stat="${p.key}"]`)
+    if (!el) continue
+    const parts = []
+    if (p.sent) parts.push(`${p.sent} sent, ${p.new} new`)
+    if (p.pending) parts.push(`${p.pending} waiting`)
+    if (p.lastError) parts.push(`⚠ ${p.lastError}`)
+    el.className = 'muted'; el.textContent = parts.length ? `(${parts.join(' · ')})` : ''
+  }
+  const a = st.attribution
+  const who = a.source === 'bot' ? 'anonymous KitsuNexus ID' : a.source === 'rpc' ? `your Discord account (${a.id})` : `Discord ID ${a.id}`
+  setText('avUpOut', [st.enabled ? `${st.uniqueSent} avatar IDs shared · ${st.queued} queued` : 'Off — nothing is uploaded.', `Credited to: ${who}`, a.note].filter(Boolean).join(' · '))
+}
+function refreshAvUp () { api.avatarUploadStatus().then(renderAvUp).catch(() => {}) }
+api.getSetting('avatarUpload', {}).then(cfg => {
+  avUpCfg = { ...avUpCfg, ...(cfg && typeof cfg === 'object' ? cfg : {}) }
+  $('avUpEnabled').checked = avUpCfg.enabled === true
+  $('avUpAttribution').value = ['bot', 'rpc', 'manual'].includes(avUpCfg.attribution) ? avUpCfg.attribution : 'bot'
+  $('avUpDiscordId').value = avUpCfg.discordId || ''
+  refreshAvUp()
+})
+$('avUpEnabled').addEventListener('change', () => { avUpCfg.enabled = $('avUpEnabled').checked; saveAvUp() })
+$('avUpAttribution').addEventListener('change', () => { avUpCfg.attribution = $('avUpAttribution').value; saveAvUp() })
+$('avUpDiscordId').addEventListener('change', () => {
+  const id = $('avUpDiscordId').value.trim()
+  if (id && !/^\d{17,20}$/.test(id)) { setText('avUpOut', 'A Discord user ID is 17–20 digits (Discord: Settings › Advanced › Developer Mode, then right-click your name › Copy User ID).'); return }
+  avUpCfg.discordId = id; saveAvUp()
+})
+$('avUpFlush').addEventListener('click', async () => { setText('avUpOut', 'Sending…'); try { renderAvUp(await api.avatarUploadFlush()) } catch (err) { setText('avUpOut', String(err.message || err)) } })
+setInterval(() => { if ($('vrctools') && $('vrctools').classList.contains('active')) refreshAvUp() }, 5000)
+
 /* ---------------- KitsuNexus safety alerts + Just B Club tags ---------------- */
 function renderSafetyStatus (st) {
   if (!st) return

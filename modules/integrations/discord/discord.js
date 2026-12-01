@@ -490,7 +490,14 @@ function getVrcContextSnapshot () {
   }
 }
 
+// The Discord user signed in to the running desktop client, as reported by the RPC handshake
+// (also for plain Rich Presence logins, where selfId isn't set). '' when RPC isn't connected.
+function getDiscordUserId () {
+  const id = (client && client.user && client.user.id) || selfId || ''
+  return /^\d{17,20}$/.test(String(id)) ? String(id) : ''
+}
+
 module.exports = {
   startDiscord, stopDiscord, updateActivity, setVrcContext, getDiscordState,
-  setExtraOscTargets, getVrcContextSnapshot
+  setExtraOscTargets, getVrcContextSnapshot, getDiscordUserId
 }

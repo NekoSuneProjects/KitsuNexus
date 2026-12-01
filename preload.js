@@ -25,6 +25,9 @@ window.electronAPI = {
   safetyRefresh: () => ipcRenderer.invoke('safety:refresh'),
   safetyProfile: (userId, displayName) => ipcRenderer.invoke('safety:profile', { userId, displayName }),
   testSafetyAlert: () => ipcRenderer.invoke('safety:test'),
+  // Optional avatar-ID uploader (modules/vrchat/avatars/avatarUploader.js)
+  avatarUploadStatus: () => ipcRenderer.invoke('avatarUpload:status'),
+  avatarUploadFlush: () => ipcRenderer.invoke('avatarUpload:flush'),
   // generic
   getSetting: (key, def) => ipcRenderer.invoke('getSetting', key, def),
   saveSetting: (key, value) => ipcRenderer.invoke('saveSetting', key, value),

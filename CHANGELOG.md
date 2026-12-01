@@ -32,6 +32,16 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **Just B Club rank tag on profiles.** Profiles show "JBC VIP", "JBC Executive",
   "JBC Elite", "JBC Legend", "JBC Mod" or "JBC Group Supporter" for Just B Club
   members, looked up on kitsunexus.nekosunevr.co.uk by display name.
+- **Optional avatar ID uploader (VRChat Tools tab, off by default).** Shares the avatar
+  IDs VRChat records on this PC (its log and `amplitude.cache`) with public avatar search
+  databases, using the same providers and request formats as
+  [VRC-LOG](https://github.com/ShayBox/VRC-LOG): NSVR (NekoSune Community), avtrDB, VRCDB,
+  VRCWB (World Balancer), PAW, avtr.zip, KitsuneDB and CuteDB, each switchable. Uploads are
+  credited to the anonymous KitsuNexus bot ID by default, or to your own Discord account
+  (read from Discord RPC) or a Discord ID you enter. Only avatar IDs and that credit ID are
+  sent. Each ID is sent once (remembered across restarts); batch providers get up to 100
+  IDs every 2 minutes, and rate limits are respected. Per-provider counts and errors are
+  shown in the card.
 - **Overlay › KitsuNexus safety alerts settings card.** Switches for the whole feature,
   IP grabbers, the lists, JBC tags and the centre-screen popup, plus a status line,
   "Test safety alert" and "Refresh lists". The lists and JBC tags talk only to

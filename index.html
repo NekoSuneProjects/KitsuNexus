@@ -2000,6 +2000,22 @@
           <div class="muted" id="vrcRegOut" style="margin-top:6px;font-size:.78rem"></div>
           <div id="vrcRegList" style="margin-top:8px;max-height:260px;overflow:auto;font-size:.8rem"></div>
         </div>
+        <div class="card">
+          <h3>📤 Avatar ID uploader <span class="pill" id="avUpState">off</span></h3>
+          <div class="muted" style="font-size:.75rem;margin-bottom:8px">Shares the avatar IDs VRChat records on this PC (its log and <code>amplitude.cache</code>) with public avatar search databases — the same providers as <a href="https://github.com/ShayBox/VRC-LOG" target="_blank">VRC-LOG</a>. Only avatar IDs and the credit ID below are sent; nothing else from those files leaves your PC. It does not rip or download avatars. Creators can ask each provider to blacklist their avatars.</div>
+          <label><input type="checkbox" id="avUpEnabled"> Upload avatar IDs</label>
+          <label style="margin-top:8px">Credit uploads to</label>
+          <select id="avUpAttribution">
+            <option value="bot">Anonymous (KitsuNexus bot ID)</option>
+            <option value="rpc">My Discord account (via Discord RPC)</option>
+            <option value="manual">A Discord user ID I enter</option>
+          </select>
+          <input type="text" id="avUpDiscordId" placeholder="Discord user ID (17–20 digits)" maxlength="20" style="margin-top:6px;display:none">
+          <label style="margin-top:8px">Providers</label>
+          <div id="avUpProviders" style="display:grid;grid-template-columns:1fr;gap:2px;font-size:.82rem"></div>
+          <div class="muted" id="avUpOut" style="margin-top:8px;font-size:.78rem"></div>
+          <div class="row" style="margin-top:8px"><button class="btn ghost" id="avUpFlush">Send pending now</button></div>
+        </div>
       </section>
 
       <!-- FRIEND DEN -->
