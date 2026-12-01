@@ -72,8 +72,61 @@ This project follows [Semantic Versioning](https://semver.org/).
   (at most 40 per visit, paced, cached for 15 min, misses cached for 6 h), then
   redraws, instead of leaving a raw `usr_…` ID. A slower earlier page load also can
   no longer overwrite a newer one.
+- **VRChat settings backup and restore (VRChat Tools).**
+  Backs up VRChat's local settings (graphics, audio, mic, comfort, menu options),
+  which it keeps in the Windows registry under `HKCU\Software\VRChat\VRChat`, to a
+  `.reg` file using Windows' own `reg.exe`, and restores them later. Restore refuses
+  any file that touches another registry key or deletes keys, refuses while VRChat is
+  running (it rewrites its settings on exit), and backs up the current settings first
+  so a restore can be undone.
+- **Customizable Home dashboards.**
+  Home → ✎ Customize: show, hide and reorder the Home widgets, and keep several named
+  dashboards to switch between. There are nine new live widgets: Now Playing, Heart
+  Rate, PC, Network, Current World, Weather, Terrors of Nowhere, Discord Voice and
+  Streams. They show the same live data as the chatbox and refresh only while Home is
+  open.
+- **VoxBoard: a voice-triggered soundboard (Tools).**
+  Say a trigger phrase and its sound plays: a sound file on the output you choose
+  (for example a virtual cable into VRChat), or a Soundpad sound. Speech is recognised
+  offline with the same Whisper model as Speech-to-Text, downloaded the first time.
+  Silent clips are skipped, phrases match whole words, longer phrases win over shorter
+  ones inside them, and each sound has a cooldown.
+- **Terrors of Nowhere lifetime stats without ToNSaveManager.**
+  Deaths, rounds survived, stuns, damage and play time are now read from your newest
+  save code. The save stores each value multiplied by a per-player key, wrapping at
+  32 bits; multiplying by the key's modular inverse recovers the exact value, which
+  an edited test save with round-number stats confirms. VRChat's log counters now
+  fill the "this session" figures instead.
+- **ToN save codes already in the VRChat log are backed up when the app starts.**
+  The first read of a log used to skip them, so starting KitsuNexus partway through a
+  session lost those backups. They are now added with their log time (no duplicates),
+  and the newest one is decoded for achievements and stats.
+- **Quick Launch: MIDI device per profile and window auto-layout.**
+  Each profile can pick a MIDI input (VRChat's `--midi=<device>` launch option, with
+  device suggestions). A new Window layout card tiles every open VRChat window in a
+  grid on the screen you choose, either on demand or automatically once the windows
+  from "Launch selected" have opened. VRChat has to run in a window, not exclusive
+  fullscreen.
+- **Opt-in accent colour (Settings → Theme).**
+  Pick your own highlight colour for buttons, highlights and the ▶ launch button. It's
+  off by default, so the shipped colours stay, and holiday themes still take over
+  while they run.
+- **About page credits co-authors and `@author` markers.**
+  Besides GitHub contributors, About now lists people from `Co-Authored-By:` commit
+  trailers (read from the GitHub commits API, so it works in installed builds) and
+  from `// @author Name` comments in the code. AI assistants and bots are left out,
+  and only names are shown. How to use both is documented in CONTRIBUTING.md.
+- **Synced lyrics in the desktop HUD.**
+  The HUD's lyrics widget now shows the line being sung, plus the next one, from
+  LRCLIB (a free public lyrics database). Lyrics are only looked up while the widget
+  is on, and only the track's artist, title and length are sent (see PRIVACY.md).
+- **"Move HUD to this screen" (Overlay tab).** Places the desktop HUD on the monitor
+  you choose. While attached to VRChat it keeps that spot relative to the game.
 
 ### Fixed
+- **The chatbox "World" line and `{world}` token were always empty.**
+  Nothing ever passed the current world name to the chatbox, so both stayed blank
+  even when enabled. They now show the world you're in.
 - **Linux: startup no longer aborts at the tray icon.**
   `createTray()` loaded `assets/icon.ico`, which Electron can't load outside Windows,
   so `new Tray()` threw and the rest of startup (world tracker, Discord, history…)
@@ -116,7 +169,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **Sidebar group headings can now be translated.**
   Added `navGroup.*` keys and the missing `nav.home`, `nav.quicklaunch`,
   `nav.favorites`, `nav.feed`, `nav.ai` and `nav.facetracking` keys to `en.json`.
-  Other languages show these in English until they are translated.
+  They are translated for 20 widely used languages (German, Japanese, Spanish,
+  French, Russian, Polish, Dutch, Korean, Chinese, Portuguese, Italian, Turkish,
+  Ukrainian, Swedish, Arabic, Hindi, Indonesian, Vietnamese, Thai and Czech); the
+  other languages show them in English for now.
 
 ### Removed
 - **Unused `discordRpc.js` module.** Nothing required it; `discord.js` is the live
