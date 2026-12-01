@@ -14,7 +14,8 @@ const { escapeHtml, safeHttpUrl, safeImageUrl, releaseNotesHtml } = require('./m
 const { LiveTypingSender } = require('./modules/vrchat/chatbox/liveTyping')
 const { DEFAULT_PRESETS } = require('./modules/vrchat/status/statusModule')
 const { seasonalTheme } = require('./modules/ui/seasonalTheme')
-const { mergeSidebarOrder } = require('./modules/ui/sidebarOrder')
+const { mergeSidebarOrder, orderWithinGroups } = require('./modules/ui/sidebarOrder')
+const { normalizeDashboards, activeBoard, addBoard, removeBoard, updateBoard, moveWidget } = require('./modules/ui/dashboards')
 const { createHalloweenSpeech } = require('./modules/ui/halloweenPhrases')
 const { avatarUrls, loadProfileImages } = require('./modules/ui/profileImages')
 const { friendSections, friendState } = require('./modules/ui/friendSections')
@@ -23,6 +24,7 @@ const { OscDigitalClock } = require('./modules/integrations/osc/clock/oscDigital
 const { OscQrController } = require('./modules/integrations/osc/qr/oscQrModule')
 const { ShazamOscController } = require('./modules/integrations/osc/recognition/shazamOscModule')
 const { DesktopSttController } = require('./modules/integrations/osc/stt/desktopSttModule')
+const { VoxBoardController } = require('./modules/integrations/media/voxBoard')
 const { OcrTranslateController } = require('./modules/integrations/osc/ocr/ocrTranslateModule')
 const { JarvisAssistant } = require('./modules/vrchat/assistant/jarvisAssistant')
 const {
@@ -93,7 +95,9 @@ const clockSync = require('./modules/time/clockSync')
 ;(function moveTonToolCards () {
   const target = $('tonToolsCards')
   if (!target) return
-  ;['tonOscEnable', 'essAudio'].forEach(id => {
+  // The ToN connection card (enable + port + stats) used to live on the Stats tab,
+  // away from the Terrors page that uses it; it now leads the Terrors tool cards.
+  ;['enableTon', 'tonOscEnable', 'essAudio'].forEach(id => {
     const el = $(id)
     const card = el && el.closest('.card')
     if (card) target.appendChild(card)
@@ -155,9 +159,20 @@ document.querySelectorAll('.navbtn').forEach(btn => {
   })
 })
 
-// Sidebar drag-to-reorder — lets users rearrange nav buttons top-to-bottom.
-// Non-button elements (labels, brand, clock) stay fixed; only .navbtn elements move.
-// Order is persisted in settings under 'sidebarOrder'.
+// The sidebar heading (.navlabel) a nav button sits under; '' for buttons above the
+// first heading (Home). Drag-reorder and the saved-order restore both stay inside it.
+function sidebarGroupOf (btn) {
+  for (let el = btn && btn.previousElementSibling; el; el = el.previousElementSibling) {
+    // data-i18n is stable across languages; the visible text is translated.
+    if (el.classList.contains('navlabel')) return el.dataset.i18n || el.textContent.trim()
+  }
+  return ''
+}
+
+// Sidebar drag-to-reorder — lets users rearrange nav buttons top-to-bottom within
+// their group. Non-button elements (labels, brand, clock) stay fixed; only .navbtn
+// elements move, and never under a different heading. Order is persisted in
+// settings under 'sidebarOrder'.
 ;(function initSidebarDrag () {
   const sidebar = document.querySelector('.sidebar')
   let dragging = null
@@ -178,12 +193,13 @@ document.querySelectorAll('.navbtn').forEach(btn => {
     e.preventDefault()
     const target = e.target.closest('.navbtn')
     sidebar.querySelectorAll('.drag-over').forEach(b => b.classList.remove('drag-over'))
-    if (target && target !== dragging) target.classList.add('drag-over')
+    if (target && dragging && target !== dragging && sidebarGroupOf(target) === sidebarGroupOf(dragging)) target.classList.add('drag-over')
   })
   sidebar.addEventListener('drop', e => {
     e.preventDefault()
     const target = e.target.closest('.navbtn')
     if (!target || !dragging || target === dragging) return
+    if (sidebarGroupOf(target) !== sidebarGroupOf(dragging)) return
     const btns = [...sidebar.querySelectorAll('.navbtn')]
     const di = btns.indexOf(dragging); const ti = btns.indexOf(target)
     if (di < ti) target.after(dragging); else target.before(dragging)
@@ -229,8 +245,17 @@ document.querySelectorAll('.navbtn').forEach(btn => {
 
 // Event themes always override the saved theme until their calendar window ends.
 const halloweenSpeech = createHalloweenSpeech(document.querySelectorAll('.halloween-ghostface-bubble'))
+// Opt-in accent colour (Settings → Theme). Off by default so the shipped colours stay;
+// holiday themes still win while they run, like they do over the saved theme.
+let customAccent = { enabled: false, color: '#22c55e' }
+function applyCustomAccent (isEvent) {
+  const root = document.documentElement.style
+  const ok = customAccent.enabled && /^#[0-9a-f]{6}$/i.test(customAccent.color || '')
+  if (ok && !isEvent) { root.setProperty('--accent', customAccent.color); root.setProperty('--accent2', customAccent.color) } else { root.removeProperty('--accent'); root.removeProperty('--accent2') }
+}
 function applyTheme (uiTheme) {
   const season = seasonalTheme(new Date())
+  applyCustomAccent(season.isEvent)
   if (season.isEvent) {
     document.documentElement.setAttribute('data-theme', season.theme)
     if ($('seasonBadge')) $('seasonBadge').textContent = season.label
@@ -247,6 +272,20 @@ api.getSetting('uiTheme', 'auto').then(saved => {
   applyTheme(saved)
   if ($('themeSelect')) $('themeSelect').value = saved || 'auto'
 })
+api.getSetting('customAccent', null).then(saved => {
+  if (saved && typeof saved === 'object') customAccent = { ...customAccent, ...saved }
+  if ($('accentEnable')) $('accentEnable').checked = !!customAccent.enabled
+  if ($('accentColor')) $('accentColor').value = customAccent.color
+  api.getSetting('uiTheme', 'auto').then(applyTheme)
+})
+for (const id of ['accentEnable', 'accentColor']) {
+  if (!$(id)) continue
+  $(id).addEventListener(id === 'accentColor' ? 'input' : 'change', () => {
+    customAccent = { enabled: $('accentEnable').checked, color: $('accentColor').value }
+    api.saveSetting('customAccent', customAccent)
+    api.getSetting('uiTheme', 'auto').then(applyTheme)
+  })
+}
 if ($('themeSelect')) {
   $('themeSelect').addEventListener('change', async e => {
     await api.saveSetting('uiTheme', e.target.value)
@@ -2553,19 +2592,10 @@ async function loadTonSaves () {
   const list = await api.tonSaves()
   const el = $('tonSavesList'); if (!el) return
   setPill('tonSaveState', list.length > 0, `${list.length} saved`)
-  tonFillDiffSelects(list)
   if (!list.length) { el.textContent = 'No saves captured yet — they appear when the game saves, or paste one above to import.'; return }
   el.innerHTML = list.map(s => `<div class="tonSaveRow" data-ts="${s.ts}" title="Tap anywhere to copy this code" style="display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px;margin:4px 0;border:1px solid var(--line,#333);border-radius:8px;cursor:pointer">
       <span>💾 ${clockSync.formatDateTime(new Date(s.ts))} <span class="muted">· ${s.length} chars</span></span>
       <button class="btn tonSaveCopy" style="padding:4px 14px;font-size:.74rem;flex:none">Copy</button></div>`).join('')
-}
-// Populate the A/B decode/diff pickers. Default A = newest, B = next-newest
-// (so "Diff A → B" reads newest vs the one before it).
-function tonFillDiffSelects (list) {
-  const opts = (list || []).map(s => `<option value="${s.ts}">${clockSync.formatDateTime(new Date(s.ts))} · ${s.length}c</option>`).join('')
-  const a = $('tonDiffA'); const b = $('tonDiffB')
-  if (a) { a.innerHTML = opts; if (list && list[0]) a.value = String(list[0].ts) }
-  if (b) { b.innerHTML = opts; if (list && list[1]) b.value = String(list[1].ts) }
 }
 // Tap anywhere on a backup row to copy its code to the clipboard (VR-friendly — no
 // need to highlight the text).
@@ -2578,7 +2608,7 @@ if ($('tonSavesList')) $('tonSavesList').addEventListener('click', async ev => {
   if (btn) { btn.textContent = 'Copied ✓'; setTimeout(() => { btn.textContent = 'Copy' }, 1500) }
 })
 if ($('tonSavesClear')) $('tonSavesClear').addEventListener('click', async () => { await api.tonSavesClear(); loadTonSaves() })
-api.on('ton:save', s => { loadTonSaves(); setText('tonCacheInfo', `💾 Save backed up · ${clockSync.formatTime(new Date(s.ts), { hour: 'numeric', minute: '2-digit', second: '2-digit' })}`) })
+api.on('ton:save', s => { loadTonSaves(); setText('tonCacheInfo', s.caughtUp ? `💾 Backed up ${s.caughtUp} earlier save code(s) from this session's VRChat log` : `💾 Save backed up · ${clockSync.formatTime(new Date(s.ts), { hour: 'numeric', minute: '2-digit', second: '2-digit' })}`) })
 
 // Switch the board to the achievements view so freshly-applied unlocks are visible.
 function tonShowAchievements () {
@@ -2615,82 +2645,6 @@ if ($('tonSaveImportBtn')) $('tonSaveImportBtn').addEventListener('click', async
   if (msg) msg.textContent = `✓ Imported${who} — ${dec.unlockedCount}/${dec.total} achievements, ${added} newly added to your board.`
 })
 
-// Structural decode of save A — exact records → fields, values kept as strings.
-if ($('tonDecodeBtn')) $('tonDecodeBtn').addEventListener('click', async () => {
-  const out = $('tonDecodeOut'); if (!out) return
-  const ts = Number($('tonDiffA') ? $('tonDiffA').value : 0)
-  if (!ts) { out.textContent = 'No save selected.'; return }
-  const d = await api.tonSaveDecode({ ts })
-  if (!d || !d.ok) { out.textContent = `Could not decode (${(d && d.error) || 'error'}).`; return }
-  const CAP = 200
-  const shown = d.records.slice(0, CAP)
-  out.textContent =
-    `${d.recordCount} records · ${d.fieldCount} fields · ${d.length} chars\n` +
-    `kinds: ${Object.entries(d.counts).map(([k, v]) => `${k}=${v}`).join(' · ')}\n` +
-    '(fields are UNLABELED — proprietary format, no public schema)\n\n' +
-    JSON.stringify(shown) +
-    (d.records.length > CAP ? `\n\n… showing first ${CAP} of ${d.records.length} records` : '')
-})
-
-// Diff save A → B: which fields changed (the route to mapping fields to meaning).
-if ($('tonDiffBtn')) $('tonDiffBtn').addEventListener('click', async () => {
-  const out = $('tonDecodeOut'); if (!out) return
-  const tsA = Number($('tonDiffA') ? $('tonDiffA').value : 0)
-  const tsB = Number($('tonDiffB') ? $('tonDiffB').value : 0)
-  if (!tsA || !tsB) { out.textContent = 'Pick two saves.'; return }
-  if (tsA === tsB) { out.textContent = 'Pick two different saves for A and B.'; return }
-  const r = await api.tonSaveDiff({ tsA, tsB })
-  if (!r || !r.ok) { out.textContent = `Could not diff (${(r && r.error) || 'error'}).`; return }
-  const CAP = 400
-  const head = `${r.changeCount} field(s) changed  (A: ${r.fieldsA} fields → B: ${r.fieldsB} fields)` +
-    `${r.structureChanged ? '  · ⚠ structure differs' : ''}\n\n`
-  const lines = r.changes.slice(0, CAP)
-    .map(c => `[rec ${c.record}, field ${c.field}]  ${c.a === null ? '∅' : c.a}  →  ${c.b === null ? '∅' : c.b}`)
-    .join('\n')
-  out.textContent = head + (lines || 'No differences.') +
-    (r.changes.length > CAP ? `\n\n… +${r.changes.length - CAP} more` : '')
-})
-
-// Decode achievement unlocks from a save (full real decode) → preview → apply to board.
-let tonDecodedMatched = null // canonical board names from the last decode, ready to apply
-if ($('tonDecodeUnlockBtn')) $('tonDecodeUnlockBtn').addEventListener('click', async () => {
-  const sum = $('tonUnlockSummary'); const prev = $('tonUnlockPreview')
-  const ts = Number($('tonDiffA') ? $('tonDiffA').value : 0)
-  if (!ts) { if (sum) sum.textContent = 'No save selected (pick save A above).'; return }
-  const r = await api.tonDecodeUnlocks({ ts })
-  tonDecodedMatched = null
-  if ($('tonApplyUnlockBtn')) $('tonApplyUnlockBtn').disabled = true
-  if (!r || !r.ok) { if (sum) sum.textContent = `Could not decode (${(r && r.error) || 'error'}).`; if (prev) prev.innerHTML = ''; return }
-  tonDecodedMatched = r.matched
-  if (sum) {
-    const who = r.name ? ` · save owner: <b>${tonEsc(r.name)}</b>` : ''
-    const chk = r.checksumOk ? '' : ' <span style="color:var(--bad,#e66)">⚠ checksum failed</span>'
-    sum.innerHTML = `<b>${r.unlockedCount}/${r.total}</b> achievements unlocked${who}${chk} · ` +
-      `${r.matched.length} match the board${r.unmatched.length ? ` · ${r.unmatched.length} name mismatch` : ''}.`
-  }
-  if (prev) {
-    prev.innerHTML = r.preview.map(p =>
-      `<div style="padding:2px 0;${p.onBoard ? '' : 'opacity:.5'}">${p.onBoard ? '✓' : '·'} ${tonEsc(p.name)}${p.onBoard ? '' : ' <span class="muted">(not on board)</span>'}</div>`
-    ).join('')
-  }
-  if ($('tonApplyUnlockBtn')) $('tonApplyUnlockBtn').disabled = !r.matched.length
-})
-if ($('tonApplyUnlockBtn')) $('tonApplyUnlockBtn').addEventListener('click', async () => {
-  if (!tonDecodedMatched || !tonDecodedMatched.length) return
-  const r = await api.tonApplyUnlocks({ names: tonDecodedMatched })
-  const sum = $('tonUnlockSummary')
-  if (r && r.ok) {
-    await loadTonUnlocks()
-    // jump to the achievements board so the user sees the result light up
-    document.querySelectorAll('#tonref .tonCat').forEach(x => x.classList.toggle('active', x.dataset.toncat === 'achievements'))
-    tonCat = 'achievements'
-    renderTonBoard()
-    if (sum) sum.innerHTML += `<br><b>✓ Applied — ${r.added} newly marked on the board.</b>`
-  } else if (sum) {
-    sum.innerHTML += `<br>✗ ${(r && r.error) || 'apply failed'}`
-  }
-})
-
 // Catch up the lifetime-stat milestone achievements from the latest ToNSaveManager stats.
 if ($('tonStatsCatchup')) $('tonStatsCatchup').addEventListener('click', async () => {
   const s = await api.tonGet()
@@ -2701,7 +2655,7 @@ if ($('tonStatsCatchup')) $('tonStatsCatchup').addEventListener('click', async (
   if (msg) {
     msg.textContent = (s.connected || s.rounds)
       ? `✓ ${done}/${TON_ACHIEVEMENTS.length} milestones from lifetime stats`
-      : 'Connect to ToNSaveManager first to pull your stats'
+      : 'No stats yet — connect ToNSaveManager, or play a round so the game writes a save code'
   }
 })
 
@@ -2766,6 +2720,11 @@ $('desktopHudToggle').addEventListener('click', async () => {
     await refreshDesktopHud()
   } catch (err) { setText('desktopHudOut', String(err.message || err)) }
   finally { $('desktopHudToggle').disabled = false }
+})
+api.hudDisplays().then(list => { $('hudDisplaySelect').innerHTML = list.map(d => `<option value="${d.index}">${esc(d.label)}</option>`).join('') }).catch(() => {})
+$('hudMoveDisplay').addEventListener('click', async () => {
+  const r = await api.hudMoveToDisplay(Number($('hudDisplaySelect').value) || 0)
+  setText('desktopHudOut', r.ok ? 'HUD moved. It keeps that spot relative to VRChat while attached.' : r.error)
 })
 $('desktopHudClickThrough').addEventListener('change', async e => {
   try { await api.hudConfigure({ clickThrough: e.target.checked }) }
@@ -2865,7 +2824,8 @@ function applyWorld (w) {
   else setText('discordWorldOut', 'World: not in a world')
   renderRadar(w)
   if (w) {
-    composer.update({ players: (w.players || []).length })
+    // world feeds the chatbox World line / {world} token (off unless the user enables it).
+    composer.update({ players: (w.players || []).length, world: w.inWorld ? (w.worldName || '') : '' })
     const loc = (w.worldId && w.instanceId) ? `${w.worldId}:${w.instanceId}` : ''
     window.__myLocation = loc
     if ($('rbWorld')) {
@@ -3624,6 +3584,94 @@ $('soundpadRefresh').addEventListener('click', async () => {
 })
 $('soundpadList').addEventListener('click', async e => { const b = e.target.closest('.sp-play'); if (b) spOut(await api.soundpadCmd('play', parseInt(b.dataset.i, 10))) })
 
+/* ---------------- VoxBoard (voice-triggered soundboard) ---------------- */
+let voxCfg = { micId: '', outputId: '', model: 'tiny', cooldown: 3, triggers: [] }
+let voxBoard = null
+const voxAudio = new Audio()
+async function voxPlay (trigger) {
+  if (!trigger) return
+  if (trigger.kind === 'soundpad') return api.soundpadCmd('play', Number(trigger.index) || 1)
+  if (!trigger.file) return
+  voxAudio.pause()
+  if (voxCfg.outputId && voxAudio.setSinkId) { try { await voxAudio.setSinkId(voxCfg.outputId) } catch (_) {} }
+  voxAudio.src = 'file:///' + trigger.file.replace(/\\/g, '/').split('/').map(encodeURIComponent).join('/').replace(/^([A-Za-z])%3A/, '$1:')
+  voxAudio.volume = Math.max(0, Math.min(1, Number(trigger.volume ?? 1)))
+  await voxAudio.play()
+}
+function ensureVoxBoard () {
+  if (voxBoard) return voxBoard
+  voxBoard = new VoxBoardController({
+    transcribeLocal: opts => api.sttTranscribeLocal(opts),
+    playSound: voxPlay,
+    onUpdate: s => {
+      setPill('voxState', s.running, s.running ? 'listening' : 'off')
+      setText('voxOut', s.error ? `✗ ${s.error}` : `${s.status}${s.lastHeard ? ` · heard "${s.lastHeard}"` : ''}`)
+      $('voxToggle').textContent = s.running ? 'Stop listening' : 'Start listening'
+    }
+  })
+  return voxBoard
+}
+function voxConfigure () {
+  if (voxBoard) voxBoard.configure({ micId: voxCfg.micId, model: voxCfg.model, language: voxCfg.model === 'tiny' ? 'en' : 'auto', cooldownMs: (Number(voxCfg.cooldown) || 0) * 1000, triggers: voxCfg.triggers })
+}
+function voxSave () { api.saveSetting('voxBoard', voxCfg); voxConfigure() }
+function voxRenderTriggers () {
+  const el = $('voxTriggers'); if (!el) return
+  el.innerHTML = voxCfg.triggers.length
+    ? voxCfg.triggers.map((t, i) => `<div class="row vox-row" data-i="${i}" style="gap:6px;align-items:center;margin:4px 0">
+        <input type="checkbox" class="vox-on" ${t.enabled !== false ? 'checked' : ''} title="Enabled">
+        <input type="text" class="vox-phrase" value="${esc(t.phrase || '')}" placeholder="say this…" style="flex:1;min-width:110px">
+        <span class="muted" style="flex:1;min-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(t.kind === 'soundpad' ? 'Soundpad #' + t.index : t.file || '')}">${t.kind === 'soundpad' ? `Soundpad #<input type="number" class="vox-index" value="${esc(t.index || 1)}" min="1" style="width:60px">` : esc((t.file || '').split(/[\\/]/).pop())}</span>
+        <button class="btn ghost vox-test" style="padding:3px 8px;font-size:.74rem">▶</button>
+        <button class="btn danger vox-del" style="padding:3px 8px;font-size:.74rem">✖</button></div>`).join('')
+    : '<div class="muted">No triggers yet.</div>'
+}
+async function voxFillDevices () {
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices()
+    const opts = kind => '<option value="">Default</option>' + devices.filter(d => d.kind === kind && d.deviceId !== 'default').map(d => `<option value="${esc(d.deviceId)}">${esc(d.label || kind)}</option>`).join('')
+    $('voxMic').innerHTML = opts('audioinput'); $('voxMic').value = voxCfg.micId || ''
+    $('voxOutput').innerHTML = opts('audiooutput'); $('voxOutput').value = voxCfg.outputId || ''
+  } catch (_) {}
+}
+if ($('voxTriggers')) {
+  api.getSetting('voxBoard', null).then(saved => {
+    if (saved && typeof saved === 'object') voxCfg = { ...voxCfg, ...saved, triggers: Array.isArray(saved.triggers) ? saved.triggers : [] }
+    $('voxModel').value = voxCfg.model; $('voxCooldown').value = voxCfg.cooldown
+    voxRenderTriggers(); voxFillDevices()
+  })
+  $('voxMic').addEventListener('change', e => { voxCfg.micId = e.target.value; voxSave() })
+  $('voxOutput').addEventListener('change', e => { voxCfg.outputId = e.target.value; voxSave() })
+  $('voxModel').addEventListener('change', e => { voxCfg.model = e.target.value; voxSave() })
+  $('voxCooldown').addEventListener('change', e => { voxCfg.cooldown = Math.max(0, Number(e.target.value) || 0); voxSave() })
+  $('voxAddFile').addEventListener('click', async () => {
+    const file = await api.voxboardPickSound(); if (!file) return
+    voxCfg.triggers.push({ phrase: file.split(/[\\/]/).pop().replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '), kind: 'file', file, enabled: true })
+    voxSave(); voxRenderTriggers()
+  })
+  $('voxAddSoundpad').addEventListener('click', () => { voxCfg.triggers.push({ phrase: '', kind: 'soundpad', index: 1, enabled: true }); voxSave(); voxRenderTriggers() })
+  $('voxTriggers').addEventListener('change', e => {
+    const row = e.target.closest('.vox-row'); if (!row) return
+    const t = voxCfg.triggers[Number(row.dataset.i)]; if (!t) return
+    t.enabled = row.querySelector('.vox-on').checked
+    t.phrase = row.querySelector('.vox-phrase').value.trim()
+    const idx = row.querySelector('.vox-index'); if (idx) t.index = Math.max(1, parseInt(idx.value, 10) || 1)
+    voxSave()
+  })
+  $('voxTriggers').addEventListener('click', e => {
+    const row = e.target.closest('.vox-row'); if (!row) return
+    const i = Number(row.dataset.i)
+    if (e.target.closest('.vox-del')) { voxCfg.triggers.splice(i, 1); voxSave(); voxRenderTriggers() } else if (e.target.closest('.vox-test')) voxPlay(voxCfg.triggers[i]).catch(err => setText('voxOut', `✗ ${err.message}`))
+  })
+  $('voxToggle').addEventListener('click', async () => {
+    const vb = ensureVoxBoard()
+    if (vb.running) { vb.stop(); return }
+    voxConfigure()
+    setText('voxOut', 'Starting… (the first start downloads the speech model)')
+    try { await vb.start() } catch (err) { setText('voxOut', `✗ ${err.message}`) }
+  })
+}
+
 /* ---------------- SpotiOSC + DiscordOSC (OSC-in → action) ---------------- */
 const DISCORD_OSC_METADATA = '/avatar/parameters/VRCOSC/Metadata/Modules/YUCP.VIRA.yeusepesmodules.discordosc'
 const SPOTI_OSC_METADATA = '/avatar/parameters/VRCOSC/Metadata/Modules/YUCP.VIRA.yeusepesmodules.spotiosc'
@@ -3741,6 +3789,43 @@ $('cacheClear').addEventListener('click', async () => {
   setText('cacheOut', r.ok ? `✅ Cleared ${fmtBytes(r.freedBytes)}` : ('Error: ' + (r.error || 'failed')))
 })
 document.querySelectorAll('[data-folder]').forEach(b => b.addEventListener('click', () => api.vrcToolsOpenFolder(b.dataset.folder)))
+
+// VRChat settings (registry) backup / restore.
+async function loadVrcRegistry () {
+  const el = $('vrcRegList'); if (!el) return
+  let r
+  try { r = await api.vrcRegistryList() } catch (_) { return }
+  if (!r.supported) { el.textContent = 'Only available on Windows.'; $('vrcRegBackup').disabled = true; return }
+  el.innerHTML = r.backups.length
+    ? r.backups.map(b => `<div class="row" style="justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border)">
+        <span>${esc(clockSync.formatDateTime(new Date(b.mtime)))}${/before-restore/.test(b.name) ? ' <span class="muted">(automatic, before a restore)</span>' : ''} <span class="muted">· ${fmtBytes(b.size)}</span></span>
+        <span style="display:flex;gap:6px;flex:none"><button class="btn ghost vrcRegRestore" data-name="${esc(b.name)}" style="padding:3px 10px;font-size:.74rem">Restore</button><button class="btn ghost vrcRegDelete" data-name="${esc(b.name)}" style="padding:3px 10px;font-size:.74rem">Delete</button></span></div>`).join('')
+    : '<div class="muted">No backups yet.</div>'
+}
+if ($('vrcRegBackup')) $('vrcRegBackup').addEventListener('click', async () => {
+  $('vrcRegBackup').disabled = true; setText('vrcRegOut', 'Backing up…')
+  const r = await api.vrcRegistryBackup()
+  $('vrcRegBackup').disabled = false
+  setText('vrcRegOut', r.ok ? `✅ Backed up (${fmtBytes(r.size)}).` : `✗ ${r.error}`)
+  loadVrcRegistry()
+})
+if ($('vrcRegFolder')) $('vrcRegFolder').addEventListener('click', () => api.vrcRegistryOpenFolder())
+if ($('vrcRegList')) $('vrcRegList').addEventListener('click', async e => {
+  const restore = e.target.closest('.vrcRegRestore'); const del = e.target.closest('.vrcRegDelete')
+  if (restore) {
+    if (!await confirmDialog('Restore these VRChat settings? Your current settings are backed up first, so you can undo this. VRChat must be closed.')) return
+    setText('vrcRegOut', 'Restoring…')
+    const r = await api.vrcRegistryRestore(restore.dataset.name)
+    setText('vrcRegOut', r.ok ? '✅ Restored. Start VRChat to use them (your previous settings were backed up first).' : `✗ ${r.error}`)
+    loadVrcRegistry()
+  } else if (del) {
+    if (!await confirmDialog('Delete this backup? This cannot be undone.')) return
+    const r = await api.vrcRegistryDelete(del.dataset.name)
+    if (!r.ok) setText('vrcRegOut', `✗ ${r.error}`)
+    loadVrcRegistry()
+  }
+})
+document.querySelector('[data-tab="vrctools"]')?.addEventListener('click', loadVrcRegistry)
 
 /* ---------------- reusable client-side pager (less lag on big lists) ---------------- */
 const _pageState = {}
@@ -4035,12 +4120,12 @@ async function loadMyContent (kind) {
     const r = await api.vrchatMyAvatars()
     if (request !== myContentLoad) return
     if (!r.ok) { el.textContent = (r.error || 'Could not load') + ' — log in on the VRChat tab.'; return }
-    el.innerHTML = r.avatars.length ? `<div class="card-grid">${r.avatars.map(a => `<div class="mini-card" data-kind="avatar" data-id="${esc(a.id)}" style="cursor:pointer;flex-direction:column;align-items:stretch"><div style="display:flex;gap:9px;align-items:center"><img src="${imgAttr(a.image || 'assets/logo.png')}" referrerpolicy="no-referrer" loading="lazy" decoding="async" /><div style="min-width:0"><div class="nm">${esc(a.name)}</div><div class="muted" style="font-size:.72rem">${esc(a.releaseStatus || '')}</div></div></div><div class="row" style="margin-top:6px;gap:6px"><button class="btn av-switch" data-id="${esc(a.id)}" style="padding:3px 10px;font-size:.72rem">Wear</button><button class="btn ghost content-image" data-image-kind="avatar" data-id="${esc(a.id)}" style="padding:3px 10px;font-size:.72rem">Change image</button><button class="btn danger av-del" data-id="${esc(a.id)}" data-name="${esc(a.name)}" style="padding:3px 10px;font-size:.72rem">Delete</button></div></div>`).join('')}</div>` : 'No avatars.'
+    el.innerHTML = r.avatars.length ? `${r.partial ? '<div class="muted" style="font-size:.75rem;margin-bottom:8px">Only part of the list loaded (VRChat stopped answering partway) — refresh to try again.</div>' : ''}<div class="card-grid">${r.avatars.map(a => `<div class="mini-card" data-kind="avatar" data-id="${esc(a.id)}" style="cursor:pointer;flex-direction:column;align-items:stretch"><div style="display:flex;gap:9px;align-items:center"><img src="${imgAttr(a.image || 'assets/logo.png')}" referrerpolicy="no-referrer" loading="lazy" decoding="async" /><div style="min-width:0"><div class="nm">${esc(a.name)}</div><div class="muted" style="font-size:.72rem">${esc(a.releaseStatus || '')}</div></div></div><div class="row" style="margin-top:6px;gap:6px"><button class="btn av-switch" data-id="${esc(a.id)}" style="padding:3px 10px;font-size:.72rem">Wear</button><button class="btn ghost content-image" data-image-kind="avatar" data-id="${esc(a.id)}" style="padding:3px 10px;font-size:.72rem">Change image</button><button class="btn danger av-del" data-id="${esc(a.id)}" data-name="${esc(a.name)}" style="padding:3px 10px;font-size:.72rem">Delete</button></div></div>`).join('')}</div>` : 'No avatars.'
   } else {
     const r = await api.vrchatMyWorlds()
     if (request !== myContentLoad) return
     if (!r.ok) { el.textContent = (r.error || 'Could not load') + ' — log in on the VRChat tab.'; return }
-    el.innerHTML = r.worlds.length ? `<div class="card-grid">${r.worlds.map(w => `<div>${worldCard(w)}<button class="btn ghost content-image" data-image-kind="world" data-id="${esc(w.id)}" style="margin-top:6px">Change image</button></div>`).join('')}</div>` : 'No worlds uploaded.'
+    el.innerHTML = r.worlds.length ? `${r.partial ? '<div class="muted" style="font-size:.75rem;margin-bottom:8px">Only part of the list loaded (VRChat stopped answering partway) — refresh to try again.</div>' : ''}<div class="card-grid">${r.worlds.map(w => `<div>${worldCard(w)}<button class="btn ghost content-image" data-image-kind="world" data-id="${esc(w.id)}" style="margin-top:6px">Change image</button></div>`).join('')}</div>` : 'No worlds uploaded.'
   }
 }
 document.querySelectorAll('[data-ctab]').forEach(b => b.addEventListener('click', () => {
@@ -5215,6 +5300,18 @@ async function loadAbout () {
     }
   } catch (_) { if ($('aboutContributors')) setText('aboutContributors', 'Could not load contributors.') }
 
+  // Named collaborations: commit co-author trailers + @author markers in the source.
+  api.appCollaborations().then(r => {
+    const el = $('aboutCollabs'); if (!el || !r || !r.ok) return
+    const person = p => p.login
+      ? `<a href="#" data-ext="${esc(safeHttpUrl('https://github.com/' + p.login))}" style="color:var(--text)">${esc(p.name)}</a>`
+      : esc(p.name)
+    const parts = []
+    if (r.coAuthors.length) parts.push(`Co-authored commits with: ${r.coAuthors.map(p => `${person(p)} <span class="muted">(${p.commits})</span>`).join(', ')}`)
+    if (r.authors.length) parts.push(`Credited in the code: ${r.authors.map(a => `${esc(a.name)} <span class="muted">(${a.files} file${a.files === 1 ? '' : 's'})</span>`).join(', ')}`)
+    el.innerHTML = parts.join('<br>')
+  }).catch(() => {})
+
   // Supporters (Patreon/Ko-fi, via linked Discord accounts on the linkup site)
   try {
     const r = await api.appSupporters()
@@ -5546,7 +5643,11 @@ function updateFavSelectionUi () {
   setText('favSelectedCount', `${favState.selected.size} selected`)
   $('favSelectAll').checked = favState.selected.size > 0 && favState.selected.size === document.querySelectorAll('#favPageBody .fav-select').length
 }
+let favLoadSeq = 0
+const favUserCache = {} // id -> { displayName, image } for favorited non-friends
+const favUserTried = new Set()
 async function loadFavoritesPage () {
+  const request = ++favLoadSeq
   const body = $('favPageBody')
   const { source, type } = favState
   favState.selected.clear()
@@ -5608,6 +5709,19 @@ async function loadFavoritesPage () {
     if (r.ok && r.ids.length) {
       let nameMap = {}
       try { const af = await api.vrchatAllFriends(); if (af.ok) nameMap = Object.fromEntries(af.friends.map(f => [f.id, f])) } catch (_) {}
+      // Favorited users who are no longer friends: show what's cached now, and look the
+      // rest up in the background (capped, paced and cached in the main process), then
+      // re-render once so they show a name instead of a raw ID.
+      for (const id of r.ids) if (!nameMap[id] && favUserCache[id]) nameMap[id] = favUserCache[id]
+      const lookup = r.ids.filter(id => !nameMap[id] && !favUserTried.has(id)).slice(0, 40)
+      if (lookup.length) {
+        lookup.forEach(id => favUserTried.add(id))
+        api.vrchatUsersBasic(lookup).then(ub => {
+          if (!ub || !ub.ok || !Object.keys(ub.users).length) return
+          Object.assign(favUserCache, ub.users)
+          if (request === favLoadSeq && favState.source === 'official') loadFavoritesPage()
+        }).catch(() => {})
+      }
       const labels = await groupLabels('friend')
       const items = r.ids.filter(id => matches((nameMap[id] || {}).displayName || id)).map(id => { const f = nameMap[id]; return { id, name: (f && f.displayName) || id, image: f ? f.image : '', group: (r.groups && r.groups[id]) || 'group_0' } })
       if (items.length) sections.push(['Friends', renderGroupSection('friend', items, labels)])
@@ -5629,6 +5743,7 @@ async function loadFavoritesPage () {
       if (items.length) sections.push(['Avatars', renderGroupSection('avatar', items, labels)])
     }
   }
+  if (request !== favLoadSeq) return // a newer load (tab/filter change) owns the page
   if (!sections.length) {
     body.innerHTML = type === 'group'
       ? '<div class="muted">VRChat has no official "favorite group" feature — switch to Local Favorites to bookmark groups.</div>'
@@ -6015,18 +6130,23 @@ async function init () {
 
   // Restore sidebar button order (Issue #2). Uses a placeholder approach so
   // non-navbtn elements (labels, clock, brand) keep their original DOM positions.
+  // The saved order is applied inside each heading's group only: refilling slots
+  // across the whole sidebar used to leave buttons under headings that didn't
+  // describe them (and older saves from before a regrouping still would).
   const savedSidebarOrder = await api.getSetting('sidebarOrder', null)
   if (Array.isArray(savedSidebarOrder) && savedSidebarOrder.length) {
     const sidebar = document.querySelector('.sidebar')
     const allBtns = [...sidebar.querySelectorAll('.navbtn[data-tab]')]
     const mergedOrder = mergeSidebarOrder(savedSidebarOrder, allBtns.map(b => b.dataset.tab))
     if (mergedOrder.join('|') !== savedSidebarOrder.join('|')) api.saveSetting('sidebarOrder', mergedOrder)
-    const orderMap = new Map(mergedOrder.map((tab, i) => [tab, i]))
-    const sorted = allBtns.slice().sort((a, b) => {
-      const ai = orderMap.has(a.dataset.tab) ? orderMap.get(a.dataset.tab) : Infinity
-      const bi = orderMap.has(b.dataset.tab) ? orderMap.get(b.dataset.tab) : Infinity
-      return ai - bi
-    })
+    const groupKeys = []; const groups = new Map()
+    for (const btn of allBtns) {
+      const key = sidebarGroupOf(btn)
+      if (!groups.has(key)) { groups.set(key, []); groupKeys.push(key) }
+      groups.get(key).push(btn.dataset.tab)
+    }
+    const byTab = new Map(allBtns.map(b => [b.dataset.tab, b]))
+    const sorted = orderWithinGroups(groupKeys.map(k => groups.get(k)), mergedOrder).flat().map(tab => byTab.get(tab))
     // Replace each navbtn slot with a comment placeholder, then swap in sorted buttons.
     const placeholders = allBtns.map(btn => { const ph = document.createComment('nb'); btn.replaceWith(ph); return ph })
     placeholders.forEach((ph, i) => ph.replaceWith(sorted[i]))
@@ -6565,7 +6685,7 @@ async function translateWithSettings (text) {
 // touching load/save/build-options logic in four different places.
 const TTS_ENGINE_FIELDS = {
   sapi: { row: 'ttsSapiRow', fields: { voice: 'ttsSapiVoice', rate: 'ttsSapiRate' } },
-  tiktok: { row: 'ttsTiktokRow', fields: { voice: 'ttsTiktokVoice' } },
+  tiktok: { row: 'ttsTiktokRow', fields: { voice: 'ttsTiktokVoice', proxyUrl: 'ttsTiktokProxy' } },
   elevenlabs: { row: 'ttsElevenRow', fields: { apiKey: 'ttsElevenKey', voiceId: 'ttsElevenVoiceId' } },
   openai: { row: 'ttsOpenaiRow', fields: { apiKey: 'ttsOpenaiKey', model: 'ttsOpenaiModel', voice: 'ttsOpenaiVoice' } },
   google: { row: 'ttsGoogleRow', fields: { apiKey: 'ttsGoogleKey', languageCode: 'ttsGoogleLang', voiceName: 'ttsGoogleVoice' } },
@@ -7197,6 +7317,100 @@ document.addEventListener('click', e => {
   if (e.target && e.target.id === 'homeNewsRefresh') refreshHomeNews()
 })
 
+/* ---------------- Home dashboards (customizable widgets) ---------------- */
+// Built-in Home blocks are tagged data-widget in index.html; "live" widgets show one
+// of the chatbox composer's live lines (the same data the chatbox uses).
+const DASH_LIVE = {
+  nowplaying: { title: '🎵 Now Playing', key: 'nowPlaying', empty: 'Nothing playing.' },
+  heart: { title: '❤️ Heart Rate', key: 'heartRate', empty: 'Heart rate not connected (Integrations → Heart Rate).' },
+  pc: { title: '🖥 PC', key: 'stats', empty: '—' },
+  network: { title: '📶 Network', key: 'network', empty: '—' },
+  world: { title: '🌍 Current World', key: 'world', empty: 'Not in a world.' },
+  weather: { title: '🌦 Weather', key: 'weather', empty: 'Weather is off (Integrations → Weather).' },
+  ton: { title: '👻 Terrors of Nowhere', key: 'ton', empty: 'No ToN data yet.' },
+  discord: { title: '💜 Discord Voice', key: 'discord', empty: 'Not in a voice channel.' },
+  streams: { title: '📡 Streams', keys: ['twitch', 'tiktok', 'kick'], empty: 'No streaming platforms connected.' }
+}
+const DASH_TITLES = { hero: '👋 Welcome', metrics: '📊 Online counts', quick: '🚀 Quick Access', worlds: '🌍 Recently Visited Worlds', news: '📰 VRChat News' }
+for (const [id, w] of Object.entries(DASH_LIVE)) DASH_TITLES[id] = w.title
+let dashState = null
+let dashEditing = false
+;(function initDashboards () {
+  const host = $('homeWidgets'); if (!host) return
+  for (const [id, w] of Object.entries(DASH_LIVE)) {
+    const el = document.createElement('div')
+    el.className = 'card'; el.dataset.widget = id; el.hidden = true
+    el.innerHTML = `<h3>${esc(w.title)}</h3><div class="dash-live-text" style="font-size:.95rem">—</div>`
+    host.appendChild(el)
+  }
+  const widgetEl = id => host.querySelector(`:scope > [data-widget="${id}"]`)
+  const catalog = [...host.querySelectorAll(':scope > [data-widget]')].map(el => el.dataset.widget)
+  const save = () => api.saveSetting('homeDashboards', dashState)
+  function render () {
+    const board = activeBoard(dashState)
+    $('dashSelect').innerHTML = dashState.boards.map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')
+    $('dashSelect').value = dashState.active
+    // Order: the board's widgets first (in its order), hidden ones after.
+    const shown = new Set(board.widgets)
+    for (const id of [...board.widgets, ...catalog.filter(c => !shown.has(c))]) {
+      const el = widgetEl(id); if (!el) continue
+      host.appendChild(el)
+      el.hidden = !shown.has(id)
+      el.querySelector(':scope > .dash-ctl')?.remove()
+      if (dashEditing && shown.has(id)) {
+        const ctl = document.createElement('div'); ctl.className = 'dash-ctl'
+        ctl.innerHTML = `<button class="btn ghost" data-dash="up" data-w="${id}" title="Move up">↑</button><button class="btn ghost" data-dash="down" data-w="${id}" title="Move down">↓</button><button class="btn danger" data-dash="hide" data-w="${id}" title="Remove from this dashboard">✖</button>`
+        el.appendChild(ctl)
+      }
+    }
+    $('dashEditTools').style.display = dashEditing ? 'inline-flex' : 'none'
+    $('dashEdit').textContent = dashEditing ? '✓ Done' : '✎ Customize'
+    $('dashDelete').disabled = dashState.boards.length <= 1
+    $('dashAddWidget').innerHTML = '<option value="">+ Add widget…</option>' + catalog.filter(c => !shown.has(c)).map(c => `<option value="${c}">${esc(DASH_TITLES[c] || c)}</option>`).join('')
+    if (!board.widgets.length) host.setAttribute('data-empty', '1'); else host.removeAttribute('data-empty')
+    renderLive()
+  }
+  function renderLive () {
+    const board = activeBoard(dashState)
+    for (const id of board.widgets) {
+      const w = DASH_LIVE[id]; if (!w) continue
+      const text = (w.keys || [w.key]).map(k => composer.lineFor(k)).filter(Boolean).join('\n')
+      const el = widgetEl(id)?.querySelector('.dash-live-text')
+      if (el) { el.textContent = text || w.empty; el.style.whiteSpace = 'pre-line'; el.classList.toggle('muted', !text) }
+    }
+  }
+  const change = next => { dashState = next; save(); render() }
+  api.getSetting('homeDashboards', null).then(saved => { dashState = normalizeDashboards(saved, catalog); render() })
+  $('dashSelect').addEventListener('change', e => change({ ...dashState, active: e.target.value }))
+  $('dashEdit').addEventListener('click', () => { dashEditing = !dashEditing; render() })
+  $('dashNew').addEventListener('click', async () => {
+    const name = await promptDialog('Name for the new dashboard', 'Dashboard ' + (dashState.boards.length + 1))
+    if (name) change(addBoard(dashState, name, []))
+  })
+  $('dashRename').addEventListener('click', async () => {
+    const board = activeBoard(dashState)
+    const name = await promptDialog('Rename dashboard', board.name)
+    if (name) change(updateBoard(dashState, board.id, () => ({ name: name.trim().slice(0, 40) || board.name })))
+  })
+  $('dashDelete').addEventListener('click', async () => {
+    if (dashState.boards.length <= 1) return
+    if (await confirmDialog(`Delete the "${activeBoard(dashState).name}" dashboard?`)) change(removeBoard(dashState, dashState.active))
+  })
+  $('dashAddWidget').addEventListener('change', e => {
+    const id = e.target.value; if (!id) return
+    const board = activeBoard(dashState)
+    change(updateBoard(dashState, board.id, b => ({ widgets: [...b.widgets, id] })))
+  })
+  host.addEventListener('click', e => {
+    const b = e.target.closest('[data-dash]'); if (!b) return
+    const board = activeBoard(dashState); const id = b.dataset.w
+    if (b.dataset.dash === 'hide') change(updateBoard(dashState, board.id, x => ({ widgets: x.widgets.filter(w => w !== id) })))
+    else change(updateBoard(dashState, board.id, x => ({ widgets: moveWidget(x.widgets, id, b.dataset.dash === 'up' ? -1 : 1) })))
+  })
+  // Live widgets refresh every 2 s, only while Home is on screen.
+  setInterval(() => { if (dashState && $('home') && $('home').classList.contains('active')) renderLive() }, 2000)
+})()
+
 // ─────────────────────────────────────────────────────────────────────────────
 
 async function loadHome () {
@@ -7463,6 +7677,7 @@ function qlProfileRowHtml (p) {
       <label class="ql-flag"><input type="checkbox" class="ql-sdklog" ${p.sdkLog ? 'checked' : ''}> SDK log</label>
       <label class="ql-flag"><input type="checkbox" class="ql-udonlog" ${p.udonLog ? 'checked' : ''}> UDON log</label>
       <label class="ql-flag">Max FPS <input type="number" class="ql-fps" value="${esc(p.maxFps || '')}" min="0"></label>
+      <label class="ql-flag" title="MIDI input for this profile (VRChat's --midi launch option; part of the device name is enough)">MIDI <input type="text" class="ql-midi" list="qlMidiDevices" value="${esc(p.midi || '')}" placeholder="device" style="width:130px"></label>
       <input type="text" class="ql-custom" value="${esc(p.customArgs || '')}" placeholder="Custom parameters" style="flex:1;min-width:150px">
     </div>
     <div class="muted ql-row-out" style="margin-top:6px;font-size:.76rem"></div>
@@ -7491,6 +7706,7 @@ function qlReadRow (rowEl) {
   p.sdkLog = rowEl.querySelector('.ql-sdklog').checked
   p.udonLog = rowEl.querySelector('.ql-udonlog').checked
   p.maxFps = rowEl.querySelector('.ql-fps').value
+  p.midi = rowEl.querySelector('.ql-midi').value.trim()
   p.customArgs = rowEl.querySelector('.ql-custom').value
   return p
 }
@@ -7573,6 +7789,28 @@ if ($('qlProfiles')) {
 
   $('qlInstMode').addEventListener('change', qlUpdateInstFieldsVisibility)
 
+  // MIDI device suggestions for the per-profile MIDI box (Web MIDI input names).
+  if (navigator.requestMIDIAccess) {
+    navigator.requestMIDIAccess().then(access => {
+      const names = [...new Set([...access.inputs.values()].map(i => i.name).filter(Boolean))]
+      $('qlMidiDevices').innerHTML = names.map(n => `<option value="${esc(n)}"></option>`).join('')
+    }).catch(() => {})
+  }
+
+  // Window layout (auto-tile).
+  api.quickLaunchDisplays().then(async list => {
+    const sel = $('qlTileDisplay')
+    sel.innerHTML = list.map(d => `<option value="${d.index}">${esc(d.label)}</option>`).join('')
+    sel.value = String(await api.getSetting('quickLaunchTileDisplay', 0))
+    if (!sel.value && list.length) sel.value = '0'
+  }).catch(() => {})
+  api.getSetting('quickLaunchAutoTile', false).then(v => { $('qlAutoTile').checked = !!v })
+  $('qlTileDisplay').addEventListener('change', e => api.saveSetting('quickLaunchTileDisplay', Number(e.target.value) || 0))
+  $('qlAutoTile').addEventListener('change', e => api.saveSetting('quickLaunchAutoTile', e.target.checked))
+  const qlTileReport = r => setText('qlTileOut', r && r.ok ? `✅ Tiled ${r.moved} VRChat window(s).` : `✗ ${(r && r.error) || 'Could not tile'}`)
+  $('qlTileNow').addEventListener('click', async () => { setText('qlTileOut', 'Tiling…'); qlTileReport(await api.quickLaunchTile()) })
+  api.on('quickLaunch:tiled', qlTileReport)
+
   $('qlAutoDetect').addEventListener('click', async () => {
     setText('qlExeOut', 'Detecting…')
     qlRefreshExePath(await api.quickLaunchResolveExe())
@@ -7587,7 +7825,7 @@ if ($('qlProfiles')) {
     const usedIds = new Set(qlProfiles.map(p => p.id))
     let nextId = 0
     while (usedIds.has(nextId)) nextId++
-    qlProfiles.push({ id: nextId, desc: '', vr: false, debugGui: false, sdkLog: false, udonLog: false, maxFps: '', customArgs: '', selected: true })
+    qlProfiles.push({ id: nextId, desc: '', vr: false, debugGui: false, sdkLog: false, udonLog: false, maxFps: '', midi: '', customArgs: '', selected: true })
     qlSaveProfiles()
     qlRenderProfiles()
   })
@@ -7806,7 +8044,7 @@ function ftRender (s) {
           : kn.state === 'waiting' ? '⏳ ' + (kn.note || 'Waiting for the Kinect…')
             : (kn.note || 'Kinect stopped')
   setText('ftKinectOut', knText)
-  for (const [id, key] of [['ftBody', 'body'], ['ftBodyTrackers', 'bodyTrackers'], ['ftBodyParams', 'bodyParams'], ['ftJump', 'jump'], ['ftFace', 'face'], ['ftEyes', 'eyes'], ['ftHead', 'head'], ['ftHands', 'hands'], ['ftNativeEyes', 'nativeEyes'], ['ftMirror', 'mirror'], ['ftSendAll', 'sendAll']]) if ($(id) && document.activeElement !== $(id)) $(id).checked = !!c[key]
+  for (const [id, key] of [['ftBody', 'body'], ['ftBodyTrackers', 'bodyTrackers'], ['ftBodyParams', 'bodyParams'], ['ftJump', 'jump'], ['ftFace', 'face'], ['ftEyes', 'eyes'], ['ftHead', 'head'], ['ftHands', 'hands'], ['ftNativeEyes', 'nativeEyes'], ['ftLeaveStatusToggles', 'leaveStatusToggles'], ['ftMirror', 'mirror'], ['ftSendAll', 'sendAll']]) if ($(id) && document.activeElement !== $(id)) $(id).checked = !!c[key]
   if (document.activeElement !== $('ftIntensity')) { $('ftIntensity').value = c.intensity || 1; setText('ftIntensityV', Number(c.intensity || 1).toFixed(1)) }
   const smooth = FT_SMOOTH.findIndex(p => p.minCutoff === c.minCutoff && p.beta === c.beta)
   if (smooth >= 0 && document.activeElement !== $('ftSmooth')) { $('ftSmooth').value = smooth; setText('ftSmoothV', FT_SMOOTH[smooth].label) }
@@ -7852,7 +8090,7 @@ $('ftPoseN').addEventListener('input', e => setText('ftPoseNV', e.target.value))
 $('ftPoseN').addEventListener('change', e => ftCam({ poseEveryN: Number(e.target.value) }))
 async function ftRefresh () { try { ftRender(await api.trackingStatus()) } catch (_) {} }
 const ftCfg = patch => api.trackingConfig(patch).then(ftRender)
-for (const [id, key] of [['ftFace', 'face'], ['ftEyes', 'eyes'], ['ftHead', 'head'], ['ftHands', 'hands'], ['ftNativeEyes', 'nativeEyes'], ['ftMirror', 'mirror'], ['ftSendAll', 'sendAll']]) $(id).addEventListener('change', e => ftCfg({ [key]: e.target.checked }))
+for (const [id, key] of [['ftFace', 'face'], ['ftEyes', 'eyes'], ['ftHead', 'head'], ['ftHands', 'hands'], ['ftNativeEyes', 'nativeEyes'], ['ftLeaveStatusToggles', 'leaveStatusToggles'], ['ftMirror', 'mirror'], ['ftSendAll', 'sendAll']]) $(id).addEventListener('change', e => ftCfg({ [key]: e.target.checked }))
 $('ftIntensity').addEventListener('input', e => setText('ftIntensityV', Number(e.target.value).toFixed(1)))
 $('ftIntensity').addEventListener('change', e => ftCfg({ intensity: Number(e.target.value) }))
 $('ftSmooth').addEventListener('input', e => setText('ftSmoothV', FT_SMOOTH[e.target.value].label))

@@ -114,7 +114,9 @@ test('main app waits for the helper ready signal, writes acknowledgement, then q
     }, () => { quitCalled = true })
     assert.ok(childPid > 0)
     assert.equal(quitCalled, true)
-    const deadline = Date.now() + 3000
+    // Generous: the loop exits as soon as the file appears, and a spawned process can be
+    // slow to schedule while the rest of the suite is running in parallel.
+    const deadline = Date.now() + 20000
     while (!fs.existsSync(confirmed) && Date.now() < deadline) {
       await new Promise(resolve => setTimeout(resolve, 30))
     }

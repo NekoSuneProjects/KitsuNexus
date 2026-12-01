@@ -165,8 +165,10 @@ function planForAvatar (avatarParams, opts = {}) {
       if (opts.sendAll && !usedNames.has(def.name)) { floats.push({ address: PREFIX + def.name, def, generic: true }); usedNames.add(def.name) }
     }
   }
+  // opts.leaveStatusToggles: some avatars (e.g. Echo FT) use the *TrackingActive
+  // bools as expression-menu toggles; sending them would undo the user's choice.
   const status = []
-  for (const n of STATUS_PARAMS) {
+  if (!opts.leaveStatusToggles) for (const n of STATUS_PARAMS) {
     const ex = exactRe(n)
     const p = params.find(x => x.type === 'Bool' && ex.test(x.address))
     if (p) status.push({ address: p.address, name: n })

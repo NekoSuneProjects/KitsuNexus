@@ -53,8 +53,52 @@ This project follows [Semantic Versioning](https://semver.org/).
   (`./build.sh linux-dir` gives a quick unpacked folder). Each script installs dependencies on first
   run, builds the updater helper the same way CI does if it's missing, skips code signing, never
   publishes, and opens or prints the `dist` folder when it's done.
+- **Option to leave an avatar's `*TrackingActive` menu toggles alone.**
+  Face, Hands & Body → "Leave the avatar's *TrackingActive menu toggles alone". Some
+  avatars (e.g. Echo FT) use `EyeTrackingActive` / `ExpressionTrackingActive` /
+  `LipTrackingActive` as expression-menu toggles. KitsuNexus sent them as VRCFT
+  status flags on every avatar load, which turned a toggle the user had switched off
+  back on. With the option on they are never sent, not even "off" when tracking stops.
+- **Custom proxy URL for TikTok TTS.**
+  TikTok TTS relies on free community proxies that come and go. The TikTok row now
+  has an optional proxy URL field that is tried first, with the built-in proxies as
+  fallback. Only http(s) URLs are accepted.
+- **My Content lists every avatar and world, not just the first page.**
+  Own avatars (50 per page) and worlds (100 per page) are paged up to 2,000 items,
+  stopping on a short page or a page VRChat repeats. If a later page fails, the
+  pages already loaded are still shown with a note to refresh.
+- **Favorited users who are no longer friends show their name.**
+  The Favorites page now looks up favorited non-friends one by one in the background
+  (at most 40 per visit, paced, cached for 15 min, misses cached for 6 h), then
+  redraws, instead of leaving a raw `usr_…` ID. A slower earlier page load also can
+  no longer overwrite a newer one.
 
 ### Fixed
+- **Linux: startup no longer aborts at the tray icon.**
+  `createTray()` loaded `assets/icon.ico`, which Electron can't load outside Windows,
+  so `new Tray()` threw and the rest of startup (world tracker, Discord, history…)
+  never ran. Other platforms now use the PNG app icon. If no tray is available at
+  all, startup continues, "start minimized to tray" is ignored and minimize stays a
+  normal minimize, so the window can't become unreachable.
+- **A saved sidebar order no longer puts buttons under the wrong headings.**
+  The restore refilled button slots across the whole sidebar while the headings
+  stayed put. Drag-reorder now only moves a button within its own heading's group,
+  and the saved order is applied inside each group. Older scrambled saves are
+  repaired automatically, and future regrouping always wins.
+- **VR overlay: stopping it while it's still starting now cancels the start.**
+  A `stop()` during `start()`'s SteamVR wait used to be undone when the start
+  finished and set the overlay running anyway. A generation counter now cancels that
+  start and tears down what it created, without touching a newer start.
+- **Avatar Locker no longer overflows the center pane at mid window widths.**
+  Its two columns needed ~676px side by side but only stacked below an 820px window.
+  They now wrap when the pane is too narrow.
+- **Release notes and Discord announcements list the Linux `.tar.gz` downloads.**
+  Linux builds produce `.AppImage` and `.tar.gz`. The notes said `.deb`, and the
+  Discord download list had no label for the tarballs, so it left them out.
+- **Two timing-sensitive tests no longer fail under full-suite load.**
+  The updater handshake test waits up to 20 s for the helper and returns as soon as
+  the file appears. The pacing test now checks a 200 ms floor per gap plus the total
+  span, because its timestamps are taken a few async steps after dispatch.
 - **Profile editing uses the current profile endpoint and preserves empty link lists.**
   Bio and bio links now save through `/profile/:id`, while status, status text and
   pronouns use `/users/:id`. Reload clears old links and invalidates previously loaded
@@ -62,6 +106,24 @@ This project follows [Semantic Versioning](https://semver.org/).
   ignores responses from an older tab selection so a slow request cannot replace
   the currently selected list. Finishing an image upload also preserves a content
   tab selected while the upload was completing.
+
+### Changed
+- **The Terrors of Nowhere connection card moved from Stats to the Terrors page.**
+  Turning ToN on and using it now happen on the same page, at the top of the Terrors
+  tool cards.
+- **Param Lab and Avatar Scaling moved from Tools to OSC Apps.**
+  Both send OSC to VRChat, so they now sit with the other OSC tools.
+- **Sidebar group headings can now be translated.**
+  Added `navGroup.*` keys and the missing `nav.home`, `nav.quicklaunch`,
+  `nav.favorites`, `nav.feed`, `nav.ai` and `nav.facetracking` keys to `en.json`.
+  Other languages show these in English until they are translated.
+
+### Removed
+- **Unused `discordRpc.js` module.** Nothing required it; `discord.js` is the live
+  Rich Presence module.
+- **Dead ToN save decode/diff/unlock-preview code.** The panel was removed from the
+  page earlier, but its renderer handlers and the `ton:saveDecode` / `ton:saveDiff`
+  IPC were left behind. Pasting a save code still decodes and applies achievements.
 
 ## [1.0.85] - 2026-11-27
 

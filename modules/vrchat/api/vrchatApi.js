@@ -232,6 +232,23 @@ function getUserBasic (id) { return core.memo(`userBasic:${id}`, 900000, async (
   return r.ok && r.data && r.data.id ? { ok: true, user: r.data } : { ok: false, error: r.error || 'Could not load user', status: r.status }
 }, 21600000) }
 
+// Names/icons for users who are not (or no longer) friends, e.g. a favorited friend
+// who was later unfriended. Capped per call: each uncached ID is one paced request,
+// and getUserBasic caches hits for 15 min and misses for 6 h, so repeat visits are free.
+const USERS_BASIC_MAX = 40
+async function getUsersBasic (ids) {
+  const out = {}
+  const wanted = [...new Set((Array.isArray(ids) ? ids : []).filter(id => typeof id === 'string' && /^usr_[0-9a-zA-Z-]+$/.test(id)))].slice(0, USERS_BASIC_MAX)
+  for (const id of wanted) {
+    const r = await getUserBasic(id)
+    if (core.isRateLimited && core.isRateLimited()) break
+    if (!r.ok || !r.user) continue
+    const u = r.user
+    out[id] = { displayName: u.displayName || '', image: u.userIcon || u.profilePicOverride || u.currentAvatarThumbnailImageUrl || '' }
+  }
+  return { ok: true, users: out }
+}
+
 function getFriends (offline = false) { return core.memo(`friends:${!!offline}`, offline ? 300000 : 90000, async () => {
   const all = []
   for (let offset = 0; offset < 5000; offset += 100) {
@@ -448,8 +465,33 @@ function getGroup (id) { return core.memo(`group:${id}`, 300000, async () => { c
 function favTag (type) { return type === 'world' ? 'worlds1' : type === 'avatar' ? 'avatars1' : 'group_0' }
 async function addFavorite (type, id, group) { const r = await simple('POST', '/favorites', { type, favoriteId: id, tags: [group || favTag(type)] }, 'Add favorite failed'); return r.ok ? { ok: true } : r }
 async function removeFavorite (favoriteId) { const list = await core.request('GET', '/favorites', { n: 200 }, undefined, 'Could not list favorites'); const rec = list.ok && Array.isArray(list.data) ? list.data.find(f => f.favoriteId === favoriteId) : null; if (!rec) return { ok: false, error: 'Not in your favorites' }; const r = await simple('DELETE', `/favorites/${encodeURIComponent(rec.id)}`, undefined, 'Remove favorite failed'); return r.ok ? { ok: true } : r }
-async function getMyWorlds () { const r = await core.request('GET', '/worlds', { user: 'me', releaseStatus: 'all', n: 100, sort: 'updated', order: 'descending' }, undefined, 'Could not load worlds'); return r.ok && Array.isArray(r.data) ? { ok: true, worlds: r.data.map(w => ({ id: w.id, name: w.name, image: w.thumbnailImageUrl || w.imageUrl, visits: w.visits, favorites: w.favorites, releaseStatus: w.releaseStatus })) } : { ok: false, error: r.error } }
-async function getMyAvatars () { const r = await core.request('GET', '/avatars', { releaseStatus: 'all', user: 'me', n: 50, sort: 'updated', order: 'descending' }, undefined, 'Could not load avatars'); return r.ok && Array.isArray(r.data) ? { ok: true, avatars: r.data.map(a => ({ id: a.id, name: a.name, image: a.thumbnailImageUrl || a.imageUrl, releaseStatus: a.releaseStatus })) } : { ok: false, error: r.error } }
+// Page through one of the account's own content lists (/worlds or /avatars with
+// user=me). VRChat caps each page (avatars at 50); larger accounts used to see only
+// their first page. Stops on a short page, a page that adds nothing new (VRChat
+// repeating itself), or MY_CONTENT_MAX items.
+const MY_CONTENT_MAX = 2000
+async function pageMyContent (path, query, pageSize, error) {
+  const items = new Map()
+  for (let offset = 0; offset < MY_CONTENT_MAX; offset += pageSize) {
+    const r = await core.request('GET', path, { ...query, n: pageSize, offset }, undefined, error)
+    if (!r.ok || !Array.isArray(r.data)) {
+      // Keep what was already loaded rather than failing the whole list on a later page.
+      return items.size ? { ok: true, items: [...items.values()], partial: true } : { ok: false, error: r.error }
+    }
+    const before = items.size
+    for (const item of r.data) if (item && item.id && !items.has(item.id)) items.set(item.id, item)
+    if (r.data.length < pageSize || items.size === before) break
+  }
+  return { ok: true, items: [...items.values()] }
+}
+async function getMyWorlds () {
+  const r = await pageMyContent('/worlds', { user: 'me', releaseStatus: 'all', sort: 'updated', order: 'descending' }, 100, 'Could not load worlds')
+  return r.ok ? { ok: true, partial: !!r.partial, worlds: r.items.map(w => ({ id: w.id, name: w.name, image: w.thumbnailImageUrl || w.imageUrl, visits: w.visits, favorites: w.favorites, releaseStatus: w.releaseStatus })) } : { ok: false, error: r.error }
+}
+async function getMyAvatars () {
+  const r = await pageMyContent('/avatars', { releaseStatus: 'all', user: 'me', sort: 'updated', order: 'descending' }, 50, 'Could not load avatars')
+  return r.ok ? { ok: true, partial: !!r.partial, avatars: r.items.map(a => ({ id: a.id, name: a.name, image: a.thumbnailImageUrl || a.imageUrl, releaseStatus: a.releaseStatus })) } : { ok: false, error: r.error }
+}
 async function getMutualFriends (id) { const r = await core.request('GET', `/users/${encodeURIComponent(id)}/mutuals`, { n: 100 }, undefined, 'Could not load mutual friends'); if (r.status === 403) return { ok: false, off: true, error: 'This user has Shared Connections turned off.' }; return r.ok && Array.isArray(r.data) ? { ok: true, friends: r.data.map(pickFriend) } : { ok: false, error: r.error } }
 // The /worlds/favorites and /avatars/favorites endpoints return the World/Avatar objects
 // themselves, which don't carry which favorite group (tags1/2/3...) each one is filed under —
@@ -481,7 +523,7 @@ function logout () { imageCache.clear(); core.logout() }
 
 module.exports = {
   login, verify2fa, fetchUser, mapStatus, isLoggedIn: core.isLoggedIn, logout, invalidate: core.invalidate,
-  getFriends, getAllFriends, getUser, getUserBasic, getPublicProfile, sendFriendRequest, requestInvite, unfriend, inviteUser, getUserGroups, getUserWorlds,
+  getFriends, getAllFriends, getUser, getUserBasic, getUsersBasic, getPublicProfile, sendFriendRequest, requestInvite, unfriend, inviteUser, getUserGroups, getUserWorlds,
   getMutualFriends, getFavoriteWorlds, getFavoriteAvatars, getFavoriteGroups, sendBoop, getMyAvatars, getMyWorlds, addFavorite, removeFavorite,
   searchUsers, searchWorlds, searchGroups, getWorld, getWorldName, getGroup, parseInstance,
   updateProfile, selectAvatar, deleteAvatar, createInstance, createGroupInstance, inviteSelf, groupInvite, isRateLimited: core.isRateLimited, getApiStats: core.getStats,

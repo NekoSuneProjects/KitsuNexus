@@ -42,20 +42,32 @@ async function captureAndPush () {
 
 // `running` is only set after the awaits below, so a second start() (double
 // click / auto-start + click) used to get past the check and create a second
-// overlay + capture loop. `starting` closes that gap.
+// overlay + capture loop. `starting` closes that gap. `generation` is bumped by
+// every stop(), so a stop() that lands while start() is still awaiting SteamVR
+// (or the first frame) cancels that start instead of it finishing as running.
 let starting = false
+let generation = 0
 async function start ({ intervalMs = 500 } = {}) {
   if (running || starting) return
   if (!overlay.isAvailable()) throw new Error('SteamVR does not appear to be installed.')
 
+  const gen = ++generation
   starting = true
   hud.getVrSurface()
   try {
     await overlay.start({ overlayKey: 'KitsuNexus.hud', overlayName: 'KitsuNexus HUD' })
   } catch (err) {
-    starting = false
-    hud.closeVrSurface()
+    if (gen === generation) { starting = false; hud.closeVrSurface() }
     throw err
+  }
+  if (gen !== generation) {
+    // stop() already ran and reported "not running"; tear down what this start() just
+    // made, unless a newer start() has begun since and now owns the overlay.
+    if (!starting && !running) {
+      try { overlay.stop() } catch (_) {}
+      hud.closeVrSurface()
+    }
+    return
   }
   starting = false
   framePath = path.join(os.tmpdir(), `KitsuNexus-vr-frame-${process.pid}.png`)
@@ -63,10 +75,13 @@ async function start ({ intervalMs = 500 } = {}) {
   onStatus({ running: true })
 
   await captureAndPush()
+  if (gen !== generation || !running) return
   captureTimer = setInterval(captureAndPush, Math.max(200, intervalMs))
 }
 
 function stop () {
+  generation++
+  starting = false
   if (captureTimer) { clearInterval(captureTimer); captureTimer = null }
   running = false
   try { overlay.stop() } catch (_) {}

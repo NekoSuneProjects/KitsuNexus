@@ -167,3 +167,11 @@ test('"Send every parameter (testing)" still drives the avatar\'s real (prefixed
   const hands = HT.planHands(avatar, { sendAll: true })
   assert.equal(hands.find(h => h.name === 'HT/LeftIndexCurl').address, P + 'Tracking/HT/LeftIndexCurl')
 })
+
+test('leaveStatusToggles never sends the *TrackingActive bools (avatars using them as menu toggles)', () => {
+  const plan = FT.planForAvatar(AVATAR, { leaveStatusToggles: true })
+  assert.equal(plan.status.length, 0)
+  assert.equal(plan.floats.length, 3, 'face parameters are still sent')
+  const out = FT.evaluate(plan, UE.toUnified({ jawOpen: 0.5 }))
+  assert.ok(!out.some(o => /TrackingActive$/.test(o.address)))
+})

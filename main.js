@@ -183,7 +183,8 @@ const osc = require('./modules/vrchat/osc/oscModule')
 const tonData = require('./modules/integrations/ton/tonData')
 const tonSaveCodec = require('./modules/integrations/ton/tonSaveCodec')
 const tonUnlockDecoder = require('./modules/integrations/ton/tonUnlockDecoder')
-const { startTonLog, stopTonLog } = require('./modules/integrations/ton/tonLogReader')
+const { startTonLog, stopTonLog, getTonLogState } = require('./modules/integrations/ton/tonLogReader')
+const tonLifetime = require('./modules/integrations/ton/tonLifetime')
 const updater = require('./modules/integrations/maintenance/updater')
 const { getDiscordAppId } = require('./modules/integrations/maintenance/serverConfig')
 const tonManager = require('./modules/integrations/ton/tonManager')
@@ -362,8 +363,19 @@ function push (channel, payload) {
   }
 }
 
+// Electron only loads .ico tray/window icons on Windows; Linux and macOS need a PNG.
+const APP_ICON_PATH = path.join(__dirname, process.platform === 'win32' ? 'assets/icon.ico' : 'assets/app-icon/nekosuneapps-app-icon.png')
+
 function createTray () {
-  tray = new Tray(path.join(__dirname, 'assets/icon.ico'))
+  try {
+    tray = new Tray(APP_ICON_PATH)
+  } catch (err) {
+    // Some Linux desktops have no tray at all. Keep starting up without one, and
+    // stop hiding the window on minimize so it can always be brought back.
+    tray = null
+    console.warn('tray unavailable:', err.message)
+    return
+  }
   const contextMenu = Menu.buildFromTemplate([
     { label: 'Show KitsuNexus', click: () => mainWindow.show() },
     { label: 'Quit', click: () => app.quit() }
@@ -381,7 +393,7 @@ function createWindow () {
     minHeight: 600,
     backgroundColor: '#0b0b14',
     autoHideMenuBar: true,
-    icon: path.join(__dirname, 'assets/icon.ico'),
+    icon: APP_ICON_PATH,
     show: false,
     webPreferences: {
       contextIsolation: false,
@@ -482,9 +494,12 @@ function createWindow () {
 
   // Honor "Start minimized to tray": only reveal the window if not opted in.
   const startMinimized = !!settings.get('autostart', {}).autoMinimized
-  mainWindow.once('ready-to-show', () => { if (!startMinimized) mainWindow.show() })
+  // Without a tray icon there is no way to reopen a hidden window, so ignore
+  // "start minimized to tray" and leave minimize as a normal minimize.
+  mainWindow.once('ready-to-show', () => { if (!startMinimized || !tray) mainWindow.show() })
 
   mainWindow.on('minimize', event => {
+    if (!tray) return
     event.preventDefault()
     mainWindow.hide()
   })
@@ -1040,8 +1055,40 @@ function tonOnRound (rec) {
 // A captured save code (from ToNSaveManager OR the VRChat log): back it up AND
 // auto-decode the achievements it contains, marking them on the board. This is how
 // achievements stay current without ToNSaveManager — the save code is the source.
-function tonHandleSaveCode (code) {
-  const rec = tonAddSave(code)
+// Lifetime totals from the newest save code (used when ToNSaveManager isn't connected).
+let tonSaveLifetime = settings.get('tonSaveLifetime', null)
+function tonUpdateLifetime (code, at) {
+  try {
+    const lt = tonLifetime.lifetimeFromDecode(tonUnlockDecoder.decode(code), at)
+    if (!lt || (tonSaveLifetime && tonSaveLifetime.at > lt.at)) return
+    tonSaveLifetime = lt
+    settings.set('tonSaveLifetime', lt)
+  } catch (_) { /* decode is best-effort */ }
+}
+// Current ToN state for the renderer: ToNSaveManager when connected, otherwise the
+// VRChat-log state with lifetime totals from the newest save code.
+function tonCurrentState () {
+  if (tonWsConnected) return getTonState()
+  return tonLifetime.mergeLogState(getTonLogState(), tonSaveLifetime)
+}
+// Save codes the log already held when it was first read (app started mid-session,
+// or VRChat restarted): keep every one not backed up yet, then decode the newest.
+function tonCatchUpSaves (list) {
+  tonLoadSaves()
+  const known = new Set(tonSaves.map(x => x.code))
+  let added = 0
+  for (const { code, at } of list) {
+    if (!tonSaveCodec.isSaveCode(code) || known.has(code)) continue
+    if (tonAddSave(code, at)) { known.add(code); added++ }
+  }
+  const newest = list[list.length - 1]
+  if (newest) tonHandleSaveCode(newest.code, { at: newest.at, backup: false })
+  if (added) push('ton:save', { ts: tonSaves[0].ts, length: tonSaves[0].code.length, caughtUp: added })
+}
+
+function tonHandleSaveCode (code, { at, backup = true } = {}) {
+  const rec = backup ? tonAddSave(code) : null
+  tonUpdateLifetime(code, at || Date.now())
   try {
     const boardNames = (tonData.get().achievements || []).map(a => a.name)
     const dec = tonUnlockDecoder.decodeAchievements(code, { boardNames })
@@ -1069,14 +1116,15 @@ ipcMain.handle('ton:start', (e, opts) => {
   // Always read the VRChat log too (ToNSaveManager optional): captures save codes and,
   // when the WebSocket isn't connected, drives the live round/map/death state.
   startTonLog({
-    onSave: tonHandleSaveCode,
+    onSave: code => tonHandleSaveCode(code),
+    onCatchUpSaves: tonCatchUpSaves,
     onRound: rec => { if (!tonWsConnected) tonOnRound(rec) },
-    onUpdate: s => { if (!tonWsConnected) { tonRecordSeen(s); push('ton:update', s) } }
+    onUpdate: s => { if (!tonWsConnected) { tonRecordSeen(s); push('ton:update', tonLifetime.mergeLogState(s, tonSaveLifetime)) } }
   })
   return true
 })
 ipcMain.handle('ton:stop', () => { stopTon(); stopTonLog(); return true })
-ipcMain.handle('ton:get', () => getTonState())
+ipcMain.handle('ton:get', () => tonCurrentState())
 
 /* ToN Tablet avatar OSC proxy (core params → ToN_ avatar parameters) */
 ipcMain.handle('tonOsc:get', () => ({ enabled: tonOsc.isEnabled(), params: tonOsc.preview(getTonState()) }))
@@ -1120,6 +1168,24 @@ async function checkAndCacheUpdate () {
 ipcMain.handle('update:check', checkAndCacheUpdate)
 ipcMain.handle('app:version', () => app.getVersion())
 ipcMain.handle('app:contributors', () => updater.contributors())
+// Named collaborations: Co-Authored-By trailers (GitHub commits API) + `@author`
+// markers in the app's own source. Cached for the session; About loads it once.
+let collabCache = null
+ipcMain.handle('app:collaborations', async () => {
+  if (collabCache) return collabCache
+  const collab = require('./modules/integrations/maintenance/collaborators')
+  const markers = collab.scanAuthorMarkers([path.join(__dirname, 'main.js'), path.join(__dirname, 'renderer.js'), path.join(__dirname, 'modules')])
+  let coAuthors = []; let error = ''
+  try {
+    const { data } = await require('axios').get('https://api.github.com/repos/NekoSuneProjects/KitsuNexus/commits?per_page=100', {
+      timeout: 12000, headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'KitsuNexus-About' }
+    })
+    if (Array.isArray(data)) coAuthors = collab.parseCoAuthors(data.map(c => c && c.commit && c.commit.message))
+  } catch (err) { error = err.message }
+  const result = { ok: true, coAuthors, authors: markers, error }
+  if (!error) collabCache = result
+  return result
+})
 
 // Public, unauthenticated supporters list (Patreon/Ko-fi via linked Discord
 // accounts) for the About page - see NekoSuneLinkupSite's
@@ -1184,6 +1250,12 @@ ipcMain.handle('hud:edit', () => {
 ipcMain.handle('hud:hide', () => { hudWindow.hideDesktop(); return hudWindow.state() })
 ipcMain.handle('hud:config', (_event, options) => { hudWindow.configureDesktop(options); return hudWindow.state() })
 ipcMain.handle('hud:status', () => hudWindow.state())
+ipcMain.handle('hud:moveToDisplay', (_event, index) => hudWindow.moveToDisplay(index))
+ipcMain.handle('hud:displays', () => {
+  const { screen } = require('electron')
+  const primary = screen.getPrimaryDisplay().id
+  return screen.getAllDisplays().map((d, i) => ({ index: i, label: `${d.label || 'Screen ' + (i + 1)} — ${d.size.width}×${d.size.height}${d.id === primary ? ' (main)' : ''}` }))
+})
 ipcMain.handle('hud:exportWorld', async (_event, format = 'json') => {
   if (!['json', 'csv'].includes(format)) return { ok: false, error: 'Unsupported format' }
   const data = worldSnapshotExport.snapshot(getVrcWorld())
@@ -1291,12 +1363,17 @@ ipcMain.handle('ton:toggleUnlock', (e, { category, key } = {}) => {
 let tonSaves = null
 function tonSavesFile () { return path.join(app.getPath('userData'), 'ton-saves.json') }
 function tonLoadSaves () { if (tonSaves) return; try { tonSaves = JSON.parse(fs.readFileSync(tonSavesFile(), 'utf8')) } catch (_) { tonSaves = [] } }
-function tonAddSave (code) {
+function tonAddSave (code, at) {
   code = String(code || '').trim(); if (!code) return null
   tonLoadSaves()
   if (tonSaves[0] && tonSaves[0].code === code) return null // skip consecutive identical saves
-  const rec = { ts: Date.now(), code }
-  tonSaves.unshift(rec)
+  // ts doubles as the backup's id, so keep it unique; `at` (from the log line) lets
+  // caught-up backups keep their real time, and the list stays newest-first.
+  let ts = Number.isFinite(at) && at > 0 ? at : Date.now()
+  while (tonSaves.some(x => x.ts === ts)) ts++
+  const rec = { ts, code }
+  tonSaves.push(rec)
+  tonSaves.sort((a, b) => b.ts - a.ts)
   if (tonSaves.length > 200) tonSaves.length = 200 // keep the 200 most recent backups
   try { fs.writeFileSync(tonSavesFile(), JSON.stringify(tonSaves)) } catch (err) { console.warn('ton-saves write:', err.message) }
   return rec
@@ -1339,18 +1416,6 @@ function tonResolveCode (arg) {
   }
   return typeof arg === 'string' ? tonSaveCodec.sanitize(arg) : ''
 }
-// Lossless structural decode (fields are unlabeled — the format has no public schema).
-ipcMain.handle('ton:saveDecode', (e, arg) => {
-  const code = tonResolveCode(arg)
-  return code ? tonSaveCodec.decode(code) : { ok: false, error: 'not found' }
-})
-// Positional diff of two stored saves — reveals which fields changed between them.
-ipcMain.handle('ton:saveDiff', (e, { tsA, tsB } = {}) => {
-  const a = tonResolveCode({ ts: tsA })
-  const b = tonResolveCode({ ts: tsB })
-  if (!a || !b) return { ok: false, error: 'not found' }
-  return tonSaveCodec.diff(a, b)
-})
 // Decode the achievement unlocks from a save (reverse-engineered — for preview/verify).
 ipcMain.handle('ton:decodeUnlocks', (e, { ts, code } = {}) => {
   const c = tonResolveCode(code ? { code } : { ts })
@@ -2072,6 +2137,7 @@ ipcMain.handle('vrchat:groupEvents', (e, groupId) => vrchatApi.getGroupEvents(gr
 ipcMain.handle('vrchat:notifications', () => vrchatApi.getNotifications())
 ipcMain.handle('vrchat:acceptFriend', (e, id) => vrchatApi.acceptFriendRequest(id))
 ipcMain.handle('vrchat:user', (e, id) => vrchatApi.getUser(id))
+ipcMain.handle('vrchat:usersBasic', (e, ids) => vrchatApi.getUsersBasic(ids))
 ipcMain.handle('vrchat:friendRequest', (e, id) => vrchatApi.sendFriendRequest(id))
 ipcMain.handle('vrchat:requestInvite', (e, { id, slot } = {}) => vrchatApi.requestInvite(id, slot))
 ipcMain.handle('vrchat:unfriend', (e, id) => vrchatApi.unfriend(id))
@@ -2520,10 +2586,48 @@ ipcMain.handle('quickLaunch:launchAll', async (e, { profiles, instanceInfo } = {
     // instance, rather than each spawning its own fresh Create-mode instance.
     const uri = await buildQuickLaunchInstanceUri(instanceInfo)
     const results = await quickLaunch.launchAll(exePath, profiles || [], () => uri)
+    const launched = results.filter(r => r.ok).length
+    if (launched && settings.get('quickLaunchAutoTile', false)) qlAutoTileWhenReady(launched)
     return { ok: true, results }
   } catch (err) {
     return { ok: false, error: err.message }
   }
+})
+
+// Auto-layout: tile the open VRChat windows on the chosen display's work area.
+// Electron reports display areas in DIPs; SetWindowPos wants physical pixels.
+function qlTileArea () {
+  const { screen } = require('electron')
+  const displays = screen.getAllDisplays()
+  const idx = Number(settings.get('quickLaunchTileDisplay', 0)) || 0
+  const display = displays[idx] || screen.getPrimaryDisplay()
+  const area = display.workArea
+  return process.platform === 'win32' ? screen.dipToScreenRect(null, area) : area
+}
+function qlTileNow () {
+  try { return require('./modules/vrchat/launcher/windowLayout').tileVrchatWindows(qlTileArea()) } catch (err) { return { ok: false, error: err.message } }
+}
+// VRChat windows appear well after the process starts; wait (up to 2 minutes) until
+// as many as were launched are open, then tile once and report to the renderer.
+let qlTileTimer = null
+function qlAutoTileWhenReady (expected) {
+  if (qlTileTimer) clearInterval(qlTileTimer)
+  const started = Date.now()
+  const layout = require('./modules/vrchat/launcher/windowLayout')
+  qlTileTimer = setInterval(() => {
+    let count = 0
+    try { count = layout.findVrchatWindows().length } catch (_) {}
+    if (count >= expected || Date.now() - started > 120000) {
+      clearInterval(qlTileTimer); qlTileTimer = null
+      // Give the last window a moment to finish creating its swapchain before moving it.
+      setTimeout(() => push('quickLaunch:tiled', count ? qlTileNow() : { ok: false, error: 'No VRChat windows appeared.' }), 3000)
+    }
+  }, 2000)
+}
+ipcMain.handle('quickLaunch:tile', () => qlTileNow())
+ipcMain.handle('quickLaunch:displays', () => {
+  const { screen } = require('electron')
+  return screen.getAllDisplays().map((d, i) => ({ index: i, label: `${d.label || 'Display ' + (i + 1)} — ${d.size.width}×${d.size.height}${d.id === screen.getPrimaryDisplay().id ? ' (main)' : ''}` }))
 })
 
 /* ------------------------------------------------------------------ */
@@ -2774,6 +2878,11 @@ ipcMain.handle('soundpad:cmd', async (e, { action, index } = {}) => {
     return { ok: true }
   } catch (err) { return { ok: false, error: err.message } }
 })
+// VoxBoard: choose a sound file for a trigger (played by the renderer).
+ipcMain.handle('voxboard:pickSound', async () => {
+  const r = await dialog.showOpenDialog(mainWindow, { title: 'Choose a sound', properties: ['openFile'], filters: [{ name: 'Audio', extensions: ['mp3', 'wav', 'ogg', 'm4a', 'flac', 'webm'] }] })
+  return r.canceled || !r.filePaths[0] ? null : r.filePaths[0]
+})
 ipcMain.handle('soundpad:list', async () => {
   try { return { ok: true, list: await soundpad.getSoundList() } } catch (err) { return { ok: false, error: err.message } }
 })
@@ -2832,6 +2941,32 @@ ipcMain.handle('vrctools:openFolder', (e, which) => {
   const p = vrcTools.folderPath(which)
   if (p) shell.openPath(p)
   return p
+})
+
+// VRChat registry backup / restore (HKCU\Software\VRChat\VRChat only).
+let vrcRegistry = null
+function getVrcRegistry () {
+  if (!vrcRegistry) {
+    const { createVrcRegistry } = require('./modules/vrchat/tools/vrcRegistry')
+    vrcRegistry = createVrcRegistry({
+      dir: path.join(app.getPath('userData'), 'registry-backups'),
+      isVrchatRunning: () => new Promise(resolve => {
+        require('child_process').execFile('tasklist', ['/FI', 'IMAGENAME eq VRChat.exe', '/NH'], { windowsHide: true, timeout: 10000 },
+          (err, out) => resolve(!err && /VRChat\.exe/i.test(out || '')))
+      })
+    })
+  }
+  return vrcRegistry
+}
+ipcMain.handle('vrcRegistry:list', () => ({ supported: getVrcRegistry().supported(), backups: getVrcRegistry().list() }))
+ipcMain.handle('vrcRegistry:backup', () => getVrcRegistry().backup())
+ipcMain.handle('vrcRegistry:restore', (e, name) => getVrcRegistry().restore(name))
+ipcMain.handle('vrcRegistry:delete', (e, name) => getVrcRegistry().remove(name))
+ipcMain.handle('vrcRegistry:openFolder', () => {
+  const dir = getVrcRegistry().dir
+  fs.mkdirSync(dir, { recursive: true })
+  shell.openPath(dir)
+  return dir
 })
 
 /* ------------------------------------------------------------------ */

@@ -18,4 +18,18 @@ function mergeSidebarOrder (saved, defaults) {
   return merged
 }
 
-module.exports = { mergeSidebarOrder }
+// Apply a saved order inside each sidebar group. `groups` is the shipped layout:
+// one array of tab ids per heading, in authored order. A button never leaves its
+// group, so headings always describe the buttons under them, and a later version
+// that moves a button to another group wins over an old saved order. Within a
+// group, buttons follow their position in `saved`; ones missing from it keep
+// their authored order after the saved ones.
+function orderWithinGroups (groups, saved) {
+  const rank = new Map((saved || []).map((tab, i) => [tab, i]))
+  return (groups || []).map(group => group
+    .map((tab, i) => ({ tab, i, r: rank.has(tab) ? rank.get(tab) : Infinity }))
+    .sort((a, b) => (a.r - b.r) || (a.i - b.i))
+    .map(x => x.tab))
+}
+
+module.exports = { mergeSidebarOrder, orderWithinGroups }

@@ -580,7 +580,7 @@ async function speak (opts = {}) {
   switch (engine) {
     case 'sapi': return speakSapi(opts)
     case 'tiktok': {
-      const buf = await getTikTokTtsAudio(input, opts.voice)
+      const buf = await getTikTokTtsAudio(input, opts.voice, { proxyUrl: opts.proxyUrl })
       return { audio: buf ? buf.toString('base64') : null, mime: 'audio/mpeg' }
     }
     case 'elevenlabs': return speakElevenLabs(opts)

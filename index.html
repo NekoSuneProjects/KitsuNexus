@@ -213,6 +213,14 @@
     .railclock { font-size:.7rem; color:var(--muted); font-variant-numeric:tabular-nums; margin-top:4px; text-align:center; }
     .launchbtn { width:100%; height:40px; border-radius:10px; border:none; cursor:pointer; color:#fff; font-size:1rem; margin:6px 0 4px;
       background:linear-gradient(135deg,var(--accent),var(--accent2)); box-shadow:0 6px 18px -8px var(--accent); transition:.15s; }
+    .dash-bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+    .dash-bar select { width:auto; max-width:220px; }
+    #homeWidgets > [data-widget] { margin-bottom:16px; position:relative; }
+    #homeWidgets > [data-widget][hidden] { display:none !important; }
+    #homeWidgets[data-empty]::before { content:"This dashboard is empty. Click ✎ Customize, then + Add widget."; color:var(--muted); font-size:.85rem; }
+    .dash-ctl { position:absolute; top:6px; right:6px; display:flex; gap:4px; z-index:2; }
+    .dash-ctl button { padding:2px 8px; font-size:.74rem; }
+    .dash-live { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr)); gap:10px; }
     .launchbtn:hover { filter:brightness(1.12); transform:translateY(-1px); }
     /* notifications */
     .bell { position:relative; background:var(--panel2); border:1px solid var(--border); color:var(--text); width:38px; height:38px; border-radius:10px; cursor:pointer; font-size:1rem; }
@@ -253,7 +261,11 @@
     .hr-layout .muted, .hr-layout .section-note { overflow-wrap:anywhere; }
     #heartrate .row { flex-wrap:wrap; }
     .hr-device-grid { display:grid; grid-template-columns:minmax(0,1fr) 145px; gap:10px; align-items:end; }
-    .locker-layout { display:grid; grid-template-columns:minmax(280px,.8fr) minmax(380px,1.2fr); gap:16px; align-items:start; }
+    /* Flex-wrap instead of fixed grid minimums: the two columns need ~676px side by side,
+       which the center pane doesn't have at mid window widths (sidebar + right bar shown). */
+    .locker-layout { display:flex; flex-wrap:wrap; gap:16px; align-items:flex-start; }
+    .locker-layout > :first-child { flex:.8 1 280px; min-width:0; }
+    .locker-layout > :last-child { flex:1.2 1 380px; min-width:0; }
     .locker-list { display:flex; flex-direction:column; gap:8px; max-height:430px; overflow:auto; }
     .locker-avatar { width:100%; text-align:left; background:var(--panel2); border:1px solid var(--border); color:var(--text); border-radius:11px; padding:11px; cursor:pointer; }
     .locker-avatar:hover,.locker-avatar.active { border-color:var(--accent); filter:brightness(1.08); }
@@ -266,7 +278,7 @@
     /* Form cards should respond to the pane width, not just the window width. */
     #heartrate .grid.cols-2, #boosterPanel .grid.cols-2 { grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); }
     #heartrate .grid > *, #boosterPanel .grid > * { min-width:0; overflow-wrap:anywhere; }
-    @media (max-width: 820px){ .grid.cols-2,.grid.cols-3,.hr-layout,.locker-layout { grid-template-columns:1fr; } .app{ grid-template-columns:64px minmax(0,1fr); } .brand h1,.navbtn .lbl,.navlabel{display:none;} .sidebar{ padding:12px 0; align-items:center; } .navbtn{ justify-content:center; width:48px; padding:0; } }
+    @media (max-width: 820px){ .grid.cols-2,.grid.cols-3,.hr-layout { grid-template-columns:1fr; } .app{ grid-template-columns:64px minmax(0,1fr); } .brand h1,.navbtn .lbl,.navlabel{display:none;} .sidebar{ padding:12px 0; align-items:center; } .navbtn{ justify-content:center; width:48px; padding:0; } }
     @media (max-width: 620px){ .metric-row,.hr-device-grid { grid-template-columns:1fr; } }
     .btn { border:none; border-radius:10px; padding:9px 14px; font-weight:600; cursor:pointer; color:#fff; background:linear-gradient(135deg,var(--accent),var(--accent2)); transition:.15s; }
     .btn:hover { filter:brightness(1.1); }
@@ -350,14 +362,14 @@
     <aside class="sidebar">
       <div class="brand" title="KitsuNexus"><img src="assets/logo.png" alt="KitsuNexus" /><h1>KitsuNexus</h1></div>
       <button class="navbtn active" data-tab="home"><span class="ico">🏠</span><span class="lbl">Home</span></button>
-      <div class="navlabel">VRChat</div>
+      <div class="navlabel" data-i18n="navGroup.vrchat">VRChat</div>
       <button class="navbtn" data-tab="chatbox"><span class="ico">💬</span><span class="lbl">Chatbox</span></button>
       <button class="navbtn" data-tab="nowplaying"><span class="ico">🎵</span><span class="lbl">Now Playing</span></button>
       <button class="navbtn" data-tab="vrchat"><span class="ico">🦊</span><span class="lbl">VRChat</span></button>
       <button class="navbtn" data-tab="quicklaunch"><span class="ico">🚀</span><span class="lbl">Quick Launch</span></button>
       <button class="navbtn" data-tab="radar"><span class="ico">🛰</span><span class="lbl">Radar</span></button>
       <button class="navbtn" data-tab="search"><span class="ico">🔍</span><span class="lbl">Search</span></button>
-      <div class="navlabel">Friends &amp; Social</div>
+      <div class="navlabel" data-i18n="navGroup.social">Friends &amp; Social</div>
       <button class="navbtn" data-tab="friendden"><span class="ico">🫂</span><span class="lbl">Friend Den</span></button>
       <button class="navbtn" data-tab="ranks"><span class="ico">🏅</span><span class="lbl">Community Ranks</span></button>
       <button class="navbtn" data-tab="eventscout"><span class="ico">🔭</span><span class="lbl">Event Scout</span></button>
@@ -366,7 +378,7 @@
       <button class="navbtn" data-tab="messenger"><span class="ico">✉️</span><span class="lbl">Messenger</span></button>
       <button class="navbtn" data-tab="notify"><span class="ico">🔔</span><span class="lbl">Notify</span></button>
       <button class="navbtn" data-tab="favorites"><span class="ico">⭐</span><span class="lbl">Favorites</span></button>
-      <div class="navlabel">Avatars &amp; Media</div>
+      <div class="navlabel" data-i18n="navGroup.avatarsMedia">Avatars &amp; Media</div>
       <button class="navbtn" data-tab="avatars"><span class="ico">🧍</span><span class="lbl">Avatars</span></button>
       <button class="navbtn" data-tab="avatarlocker"><span class="ico">🔐</span><span class="lbl">Avatar Locker</span></button>
       <button class="navbtn" data-tab="inventory"><span class="ico">🎒</span><span class="lbl">Inventory</span></button>
@@ -374,25 +386,25 @@
       <button class="navbtn" data-tab="media"><span class="ico">🖼</span><span class="lbl">Media</span></button>
       <button class="navbtn" data-tab="history"><span class="ico">📜</span><span class="lbl">History</span></button>
       <button class="navbtn" data-tab="feed"><span class="ico">📡</span><span class="lbl">Feed</span></button>
-      <div class="navlabel">AI &amp; Speech</div>
+      <div class="navlabel" data-i18n="navGroup.aiSpeech">AI &amp; Speech</div>
       <button class="navbtn" data-tab="ai"><span class="ico">🤖</span><span class="lbl">AI</span></button>
       <button class="navbtn" data-tab="translation"><span class="ico">🌐</span><span class="lbl">Translation</span></button>
-      <div class="navlabel">Games</div>
+      <div class="navlabel" data-i18n="navGroup.games">Games</div>
       <button class="navbtn" data-tab="tonref"><span class="ico">👻</span><span class="lbl">Terrors</span></button>
-      <div class="navlabel">Tools</div>
+      <div class="navlabel" data-i18n="navGroup.tools">Tools</div>
       <button class="navbtn" data-tab="tools"><span class="ico">🧩</span><span class="lbl">Tools</span></button>
       <button class="navbtn" data-tab="vrctools"><span class="ico">🧰</span><span class="lbl">VRChat Tools</span></button>
       <button class="navbtn" data-tab="oscapps"><span class="ico">🔌</span><span class="lbl">OSC Apps</span></button>
       <button class="navbtn" data-tab="facetracking"><span class="ico">🙂</span><span class="lbl">Face, Hands &amp; Body</span></button>
       <button class="navbtn" data-tab="audio"><span class="ico">🔊</span><span class="lbl">AudioLink</span></button>
-      <div class="navlabel">Integrations</div>
+      <div class="navlabel" data-i18n="navGroup.integrations">Integrations</div>
       <button class="navbtn" data-tab="live"><span class="ico">📡</span><span class="lbl">Live</span></button>
       <button class="navbtn" data-tab="discord"><span class="ico">💜</span><span class="lbl">Discord</span></button>
       <button class="navbtn" data-tab="oauth"><span class="ico">🔑</span><span class="lbl">OAuth Accounts</span></button>
       <button class="navbtn" data-tab="heartrate"><span class="ico">❤️</span><span class="lbl">Heart Rate</span></button>
       <button class="navbtn" data-tab="weather"><span class="ico">🌦</span><span class="lbl">Weather</span></button>
       <button class="navbtn" data-tab="overlay"><span class="ico">🖥</span><span class="lbl">Overlay</span></button>
-      <div class="navlabel">General</div>
+      <div class="navlabel" data-i18n="navGroup.general">General</div>
       <button class="navbtn" data-tab="stats"><span class="ico">📊</span><span class="lbl">Stats</span></button>
       <button class="navbtn" data-tab="settings"><span class="ico">⚙️</span><span class="lbl">Settings</span></button>
       <button class="navbtn" data-tab="docs"><span class="ico">📖</span><span class="lbl">Docs / Setup</span></button>
@@ -447,7 +459,18 @@
       <!-- HOME DASHBOARD -->
       <section id="home" class="tabpanel active">
         <div id="vrcStatusBanner" class="card" style="display:none;border-left:4px solid #f59e0b;padding:10px 14px;margin-bottom:12px;cursor:pointer" title="Open status.vrchat.com"></div>
-        <div class="home-hero">
+        <div class="dash-bar">
+          <select id="dashSelect" title="Switch dashboard"></select>
+          <button class="btn ghost" id="dashEdit" title="Show, hide and reorder widgets">✎ Customize</button>
+          <span id="dashEditTools" style="display:none;gap:6px;flex-wrap:wrap">
+            <button class="btn ghost" id="dashNew">+ New dashboard</button>
+            <button class="btn ghost" id="dashRename">Rename</button>
+            <button class="btn ghost" id="dashDelete">Delete</button>
+            <select id="dashAddWidget"><option value="">+ Add widget…</option></select>
+          </span>
+        </div>
+        <div id="homeWidgets">
+        <div class="home-hero" data-widget="hero">
           <span class="halloween-specter halloween-specter-home" aria-hidden="true"></span>
           <span class="halloween-ghostface-bubble halloween-ghostface-home" aria-hidden="true"></span>
           <img id="homeAvatar" class="home-ava" src="assets/logo.png" referrerpolicy="no-referrer" />
@@ -456,12 +479,12 @@
             <div class="home-statusline" id="homeStatusLine">Log in on the VRChat tab to personalise.</div>
           </div>
         </div>
-        <div class="metric-row" style="margin-bottom:16px">
+        <div class="metric-row" style="margin-bottom:16px" data-widget="metrics">
           <div class="metric-tile"><small>🟢 Friends Online</small><b id="homeFriendsOnline">—</b></div>
           <div class="metric-tile"><small>🌐 VRChat Players</small><b id="homeVrcOnline">—</b></div>
           <div class="metric-tile"><small>🖥 · 🥽 Steam · Quest</small><b id="homeVrcPlatforms">—</b></div>
         </div>
-        <div class="card" style="margin-bottom:16px">
+        <div class="card" style="margin-bottom:16px" data-widget="quick">
           <h3>🚀 Quick Access</h3>
           <div class="home-quicknav">
             <button class="home-quickbtn" data-goto="chatbox">💬<span>Chatbox</span></button>
@@ -474,11 +497,11 @@
             <button class="home-quickbtn" data-goto="settings">⚙️<span>Settings</span></button>
           </div>
         </div>
-        <div class="card" style="margin-bottom:16px">
+        <div class="card" style="margin-bottom:16px" data-widget="worlds">
           <h3>🌍 Recently Visited Worlds</h3>
           <div id="homeRecentWorlds" class="muted" style="font-size:.84rem">Log in to see recent worlds.</div>
         </div>
-        <div class="card">
+        <div class="card" data-widget="news">
           <h3 style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
             📰 VRChat News
             <span style="display:flex;align-items:center;gap:8px;-webkit-app-region:no-drag">
@@ -488,6 +511,7 @@
             </span>
           </h3>
           <div id="homeNews" class="muted" style="font-size:.84rem">Loading news…</div>
+        </div>
         </div>
       </section>
 
@@ -851,6 +875,8 @@
           </div>
           <div id="ttsTiktokRow" style="margin-top:8px">
             <label>Voice</label><select id="ttsTiktokVoice"></select>
+            <label style="margin-top:8px">Custom proxy URL <span class="muted">(optional)</span></label><input type="text" id="ttsTiktokProxy" placeholder="https://your-proxy.example/api/generation" />
+            <div class="muted" style="font-size:.72rem;margin-top:4px">TikTok TTS goes through free community proxies that sometimes shut down. If it stops working, paste another compatible proxy (or your own) here — it's tried first, the built-in ones after.</div>
           </div>
           <div id="ttsElevenRow" style="margin-top:8px">
             <label>API key</label><input type="password" id="ttsElevenKey" placeholder="key" />
@@ -1201,7 +1227,7 @@
               <button class="btn ghost" id="tonImport">⬆ Import</button>
               <button class="btn danger" id="tonResetAll">🗑 Reset all ToN data</button>
             </div>
-            <div class="muted" style="font-size:.7rem;margin-top:6px">Reset clears board unlocks, terrors/maps seen and round history. Lifetime stats come from ToNSaveManager and repopulate on connect.</div>
+            <div class="muted" style="font-size:.7rem;margin-top:6px">Reset clears board unlocks, terrors/maps seen and round history. Lifetime stats come from ToNSaveManager when connected, otherwise from your newest save code, so they come back on their own.</div>
           </div>
           <div class="card">
             <h3>📜 Round history</h3>
@@ -1469,6 +1495,7 @@
             <button class="btn" id="desktopHudEdit">Open HUD controls</button><button class="btn" id="desktopHudToggle">Start desktop HUD</button>
             <label style="display:block;margin-top:8px"><input type="checkbox" id="desktopHudClickThrough"> Click-through (disable to move or resize)</label>
             <div style="margin-top:8px"><button class="btn" id="hudExportJson">Export world JSON</button> <button class="btn" id="hudExportCsv">Export world CSV</button></div>
+            <div class="row" style="margin-top:8px;gap:8px;align-items:center;flex-wrap:wrap"><select id="hudDisplaySelect" style="max-width:240px"></select><button class="btn ghost" id="hudMoveDisplay">Move HUD to this screen</button></div>
             <div id="desktopHudOut" class="muted" style="margin-top:8px">Stopped</div>
           </div>
           <div class="card">
@@ -1604,6 +1631,17 @@
             <button class="btn" id="qlLaunchAll">🚀 Launch selected</button>
           </div>
           <div class="muted" id="qlLaunchOut" style="margin-top:6px;font-size:.78rem"></div>
+          <datalist id="qlMidiDevices"></datalist>
+        </div>
+        <div class="card">
+          <h3>🪟 Window layout</h3>
+          <div class="muted" style="font-size:.75rem;margin-bottom:8px">Tile every open VRChat window in a grid on one screen. VRChat must be running in a window (not exclusive fullscreen) to be moved.</div>
+          <div class="row" style="flex-wrap:wrap;gap:8px;align-items:center">
+            <label style="margin:0">Screen</label><select id="qlTileDisplay" style="max-width:260px"></select>
+            <button class="btn ghost" id="qlTileNow">Tile VRChat windows now</button>
+          </div>
+          <label class="switch" style="margin-top:8px"><input type="checkbox" id="qlAutoTile"> Tile automatically after "Launch selected" (once the windows have opened)</label>
+          <div class="muted" id="qlTileOut" style="margin-top:6px;font-size:.78rem"></div>
         </div>
         <div class="card">
           <h3>🧩 Start apps with VRChat</h3>
@@ -1672,6 +1710,7 @@
               <label class="switch"><input type="checkbox" id="ftHead" checked> Head rotation / position parameters</label>
               <label class="switch"><input type="checkbox" id="ftHands" checked> Hands (finger curls + gestures)</label>
               <label class="switch"><input type="checkbox" id="ftNativeEyes" checked> VRChat native eye tracking when the avatar has no FT eye parameters</label>
+              <label class="switch" title="Some avatars (e.g. Echo FT) use EyeTrackingActive / ExpressionTrackingActive / LipTrackingActive as menu toggles. With this on, KitsuNexus never sends them, so a toggle you switched off stays off."><input type="checkbox" id="ftLeaveStatusToggles"> Leave the avatar's *TrackingActive menu toggles alone</label>
               <label class="switch"><input type="checkbox" id="ftMirror"> Camera image is already mirrored</label>
               <label class="switch" title="Tracking on your graphics card is much faster. It turns on hardware acceleration for the whole app at the next start (slightly more power use); off = fast CPU mode."><input type="checkbox" id="ftGpu"> Use graphics card for tracking (restart KitsuNexus after changing)</label>
               <div class="muted" id="ftGpuNote" style="font-size:.74rem;padding-left:22px;display:none"></div>
@@ -1865,6 +1904,41 @@
             <div class="row" style="margin-top:10px"><button class="btn ghost" id="oscClockSync">Sync now</button></div>
             <div class="section-note" id="oscClockOut" style="margin-top:8px">Not sending</div>
           </div>
+          <div class="card">
+            <h3>🎚 Param Lab <span class="muted" style="font-size:.72rem">(send any OSC avatar parameter)</span></h3>
+            <input type="text" id="paramAddr" placeholder="/avatar/parameters/MyParam" />
+            <div class="row" style="margin-top:8px">
+              <select id="paramType" style="max-width:110px"><option value="bool">Bool</option><option value="int">Int</option><option value="float">Float</option></select>
+              <input type="text" id="paramValue" placeholder="true / 1 / 0.5" />
+              <button class="btn" id="paramSend">Send</button>
+            </div>
+            <div class="muted" id="paramOut" style="margin-top:6px;font-size:.78rem"></div>
+          </div>
+
+          <div class="card">
+            <h3>📏 <span data-i18n="avatarScaling.title">Avatar Scaling</span> <span class="muted" style="font-size:.72rem" data-i18n="avatarScaling.subtitle">(VRChat's native OSC height scaling — works on any avatar)</span></h3>
+            <label class="switch"><input type="checkbox" id="avatarScalingEnable"> <span data-i18n="avatarScaling.enable">Enable avatar scaling</span></label>
+            <div class="row" style="margin-top:10px;align-items:center;gap:8px">
+              <label style="min-width:90px" data-i18n="avatarScaling.scaleLabel">Scale (m)</label>
+              <input type="range" id="avatarScalingSlider" min="0" max="1" step="0.001" value="0.333" style="flex:1" />
+              <input type="number" id="avatarScalingValue" min="0.01" max="10000" step="0.01" value="1.00" style="width:100px" />
+            </div>
+            <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:14px">
+              <label class="switch" style="margin:0"><input type="checkbox" id="avatarScalingSafety"> <span data-i18n="avatarScaling.safety">Safety limits (0.1m–100m)</span></label>
+              <label class="switch" style="margin:0"><input type="checkbox" id="avatarScalingSaveWorlds"> <span data-i18n="avatarScaling.saveWorlds">Save scale between worlds</span></label>
+            </div>
+            <div class="row" style="margin-top:10px;align-items:center;gap:8px">
+              <label style="min-width:90px" data-i18n="avatarScaling.smoothing">Smoothing</label>
+              <input type="range" id="avatarScalingSmoothing" min="0" max="100" step="1" value="50" style="flex:1" />
+              <span id="avatarScalingSmoothingVal" class="muted" style="width:36px;text-align:right">50</span>
+            </div>
+            <div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px">
+              <button class="btn ghost" id="avatarScalingRecordUp" style="padding:4px 10px;font-size:.75rem"><span data-i18n="avatarScaling.recordUp">Record scale-up key</span>: <span id="avatarScalingKeyUp">none</span></button>
+              <button class="btn ghost" id="avatarScalingRecordDown" style="padding:4px 10px;font-size:.75rem"><span data-i18n="avatarScaling.recordDown">Record scale-down key</span>: <span id="avatarScalingKeyDown">none</span></button>
+            </div>
+            <div class="muted" style="font-size:.72rem;margin-top:6px" data-i18n="avatarScaling.hotkeyHint">Hotkeys work globally (even while VRChat has focus). If a key won't record, you can still use the slider above.</div>
+            <div class="muted" id="avatarScalingOut" style="margin-top:6px;font-size:.78rem" data-i18n="avatarScaling.off">Avatar scaling is off</div>
+          </div>
         </div>
       </section>
 
@@ -1872,7 +1946,7 @@
       <section id="vrctools" class="tabpanel">
         <div class="card">
           <h3>🧰 VRChat Tools</h3>
-          <div class="muted" style="font-size:.75rem;margin-bottom:8px">External, file-based maintenance only — nothing here modifies or injects into VRChat.</div>
+          <div class="muted" style="font-size:.75rem;margin-bottom:8px">External, file-based maintenance only — nothing here injects into or modifies the running game.</div>
           <div class="row">
             <button class="btn" id="ytFix">▶️ YouTube fix (update yt-dlp)</button>
           </div>
@@ -1889,6 +1963,16 @@
             <button class="btn ghost" data-folder="tools">Tools</button>
             <button class="btn ghost" data-folder="photos">Photos</button>
           </div>
+        </div>
+        <div class="card">
+          <h3>🗄 VRChat settings backup <span class="muted" style="font-size:.72rem">(Windows registry)</span></h3>
+          <div class="muted" style="font-size:.75rem;margin-bottom:8px">VRChat keeps its local settings (graphics, audio, mic, comfort and menu options) in the Windows registry under <code>HKCU\Software\VRChat\VRChat</code>. Back them up before reinstalling Windows or experimenting, and restore them later. Only that key is ever read or written. Close VRChat before restoring — it rewrites its settings when it exits. Your current settings are backed up automatically before every restore.</div>
+          <div class="row" style="flex-wrap:wrap;gap:8px">
+            <button class="btn" id="vrcRegBackup">💾 Back up now</button>
+            <button class="btn ghost" id="vrcRegFolder">Open backups folder</button>
+          </div>
+          <div class="muted" id="vrcRegOut" style="margin-top:6px;font-size:.78rem"></div>
+          <div id="vrcRegList" style="margin-top:8px;max-height:260px;overflow:auto;font-size:.8rem"></div>
         </div>
       </section>
 
@@ -2197,42 +2281,6 @@
         </div>
 
         <div class="card">
-          <h3>🎚 Param Lab <span class="muted" style="font-size:.72rem">(send any OSC avatar parameter)</span></h3>
-          <input type="text" id="paramAddr" placeholder="/avatar/parameters/MyParam" />
-          <div class="row" style="margin-top:8px">
-            <select id="paramType" style="max-width:110px"><option value="bool">Bool</option><option value="int">Int</option><option value="float">Float</option></select>
-            <input type="text" id="paramValue" placeholder="true / 1 / 0.5" />
-            <button class="btn" id="paramSend">Send</button>
-          </div>
-          <div class="muted" id="paramOut" style="margin-top:6px;font-size:.78rem"></div>
-        </div>
-
-        <div class="card">
-          <h3>📏 <span data-i18n="avatarScaling.title">Avatar Scaling</span> <span class="muted" style="font-size:.72rem" data-i18n="avatarScaling.subtitle">(VRChat's native OSC height scaling — works on any avatar)</span></h3>
-          <label class="switch"><input type="checkbox" id="avatarScalingEnable"> <span data-i18n="avatarScaling.enable">Enable avatar scaling</span></label>
-          <div class="row" style="margin-top:10px;align-items:center;gap:8px">
-            <label style="min-width:90px" data-i18n="avatarScaling.scaleLabel">Scale (m)</label>
-            <input type="range" id="avatarScalingSlider" min="0" max="1" step="0.001" value="0.333" style="flex:1" />
-            <input type="number" id="avatarScalingValue" min="0.01" max="10000" step="0.01" value="1.00" style="width:100px" />
-          </div>
-          <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:14px">
-            <label class="switch" style="margin:0"><input type="checkbox" id="avatarScalingSafety"> <span data-i18n="avatarScaling.safety">Safety limits (0.1m–100m)</span></label>
-            <label class="switch" style="margin:0"><input type="checkbox" id="avatarScalingSaveWorlds"> <span data-i18n="avatarScaling.saveWorlds">Save scale between worlds</span></label>
-          </div>
-          <div class="row" style="margin-top:10px;align-items:center;gap:8px">
-            <label style="min-width:90px" data-i18n="avatarScaling.smoothing">Smoothing</label>
-            <input type="range" id="avatarScalingSmoothing" min="0" max="100" step="1" value="50" style="flex:1" />
-            <span id="avatarScalingSmoothingVal" class="muted" style="width:36px;text-align:right">50</span>
-          </div>
-          <div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px">
-            <button class="btn ghost" id="avatarScalingRecordUp" style="padding:4px 10px;font-size:.75rem"><span data-i18n="avatarScaling.recordUp">Record scale-up key</span>: <span id="avatarScalingKeyUp">none</span></button>
-            <button class="btn ghost" id="avatarScalingRecordDown" style="padding:4px 10px;font-size:.75rem"><span data-i18n="avatarScaling.recordDown">Record scale-down key</span>: <span id="avatarScalingKeyDown">none</span></button>
-          </div>
-          <div class="muted" style="font-size:.72rem;margin-top:6px" data-i18n="avatarScaling.hotkeyHint">Hotkeys work globally (even while VRChat has focus). If a key won't record, you can still use the slider above.</div>
-          <div class="muted" id="avatarScalingOut" style="margin-top:6px;font-size:.78rem" data-i18n="avatarScaling.off">Avatar scaling is off</div>
-        </div>
-
-        <div class="card">
           <h3>🪧 ToN Tablet OSC <span class="muted" style="font-size:.72rem">(drive Terror Tablet / Gridring from ToN tracking)</span></h3>
           <div class="muted" style="font-size:.75rem;margin-bottom:8px">Forwards the core ToN state (round type, terror, map, item, alive, started) to your avatar's <code>ToN_</code> params — drives both the Terror Tablet and Gridring. ToNSaveManager still drives the full terror-grid buffer. Needs the ToN connection on (Terrors tab).</div>
           <label class="switch"><input type="checkbox" id="tonOscEnable"> Send ToN params to avatar</label>
@@ -2305,6 +2353,25 @@
         </div>
 
         <div class="card">
+          <h3>🎙 VoxBoard <span class="pill off" id="voxState">off</span></h3>
+          <div class="muted" style="font-size:.75rem;margin-bottom:8px">Say a trigger phrase and its sound plays. Speech is recognised <b>offline</b> on this PC with the same Whisper model as Speech-to-Text (downloaded once, the first time you start it — about 40 MB for English, 75 MB for other languages). Quiet moments are skipped, so nothing is processed while you aren't talking. To play sounds into VRChat, pick a virtual cable as the output (see TTS → Route to VRChat mic) or use Soundpad sounds.</div>
+          <div class="grid cols-2">
+            <div><label>Microphone</label><select id="voxMic"></select></div>
+            <div><label>Play sounds on</label><select id="voxOutput"></select></div>
+            <div><label>Language</label><select id="voxModel"><option value="tiny">English (fastest)</option><option value="base">Any language</option></select></div>
+            <div><label>Cooldown per sound (seconds)</label><input type="number" id="voxCooldown" value="3" min="0" max="60" /></div>
+          </div>
+          <label style="margin-top:10px">Triggers</label>
+          <div id="voxTriggers" style="font-size:.82rem"></div>
+          <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:8px">
+            <button class="btn ghost" id="voxAddFile">+ Sound file…</button>
+            <button class="btn ghost" id="voxAddSoundpad">+ Soundpad sound</button>
+            <button class="btn" id="voxToggle">Start listening</button>
+          </div>
+          <div class="muted" id="voxOut" style="margin-top:6px;font-size:.78rem"></div>
+        </div>
+
+        <div class="card">
           <h3>💤 Auto-AFK <span class="pill off" id="afkState">off</span></h3>
           <label class="switch"><input type="checkbox" id="afkEnable"> Detect idle and announce AFK</label>
           <div class="grid cols-2" style="margin-top:8px">
@@ -2352,6 +2419,11 @@
             <option value="rainbow">Rainbow (Pride)</option>
             <option value="light">Light</option>
           </select>
+          <div class="row" style="margin-top:10px;align-items:center;gap:10px">
+            <label class="switch" style="margin:0"><input type="checkbox" id="accentEnable"> Use my own accent colour</label>
+            <input type="color" id="accentColor" value="#22c55e" title="Accent colour (buttons, highlights, the ▶ launch button)" style="width:46px;height:30px;padding:2px">
+          </div>
+          <div class="muted" style="font-size:.72rem;margin-top:4px">Off by default. Replaces the theme's highlight colour; holiday themes still take over while they run. For the background, see 🖼️ Background further down.</div>
           <div class="muted" style="font-size:.75rem;margin-top:6px">"Auto" defaults to Black &amp; Green. Halloween runs October 1–31; Christmas/Pride/Easter follow their seasonal dates. Event themes override even custom picks and your chosen colours return automatically when the event ends.</div>
         </div>
         <div class="card" id="clockSyncPanel">
@@ -2711,6 +2783,7 @@
             <h3>🤝 Contributors &amp; collaborators</h3>
             <div class="muted" style="font-size:.78rem;margin-bottom:6px">Auto-detected from the GitHub repository.</div>
             <div id="aboutContributors" class="muted" style="font-size:.84rem">Loading…</div>
+            <div id="aboutCollabs" class="muted" style="font-size:.8rem;margin-top:8px"></div>
           </div>
           <div class="card">
             <h3>💖 Supporters</h3>

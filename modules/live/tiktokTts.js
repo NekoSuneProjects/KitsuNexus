@@ -99,12 +99,22 @@ const TIKTOK_VOICES = [
   { label: "Italian - Male", apiName: "it_male_m18" }
 ]
 
-async function getTikTokTtsAudio (text, voice = 'en_us_001') {
+// A user-supplied proxy (same API: POST { text, voice } -> base64 audio) is tried
+// first, so TikTok TTS keeps working if the built-in community proxies go away.
+// Only plain http(s) URLs are accepted.
+function proxyList (proxyUrl) {
+  const custom = String(proxyUrl || '').trim()
+  let ok = false
+  try { const u = new URL(custom); ok = u.protocol === 'https:' || u.protocol === 'http:' } catch (_) {}
+  return ok ? [custom, ...TTS_URLS.filter(u => u !== custom)] : TTS_URLS
+}
+
+async function getTikTokTtsAudio (text, voice = 'en_us_001', { proxyUrl } = {}) {
   const clean = String(text || '').slice(0, 300)
   if (!clean.trim()) return null
 
   let lastErr = null
-  for (const url of TTS_URLS) {
+  for (const url of proxyList(proxyUrl)) {
     try {
       // Sending an object lets axios JSON-encode it safely (no manual escaping).
       const res = await axios.post(
@@ -133,5 +143,6 @@ async function getTikTokTtsAudio (text, voice = 'en_us_001') {
 
 module.exports = {
   getTikTokTtsAudio,
+  proxyList,
   TIKTOK_VOICES
 }

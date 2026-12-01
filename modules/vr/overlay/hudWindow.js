@@ -455,4 +455,21 @@ function openWidgets (names) {
   for (const name of new Set(names.slice(0, 6))) if (detachable.has(name) && !detached.has(name)) toggleDetached({ sender: desktop.webContents }, name)
 }
 function collectionState () { return { music: !!desktop && feedOptions.live && feedOptions.music, revision: feedRevision } }
-module.exports = { openWidgets, collectionState, openEditor: () => inputMode(true), ownsSender, showDesktop, configureDesktop, hideDesktop, getVrSurface, closeVrSurface, broadcast, state, setBoundsCallback, setOptionsCallback }
+// Explicit monitor choice: move the HUD to the top-right of display `index`'s work
+// area. While attached to VRChat the HUD follows the game, so this also stores the
+// new offset from the game window; otherwise the new position is simply saved.
+function moveToDisplay (index) {
+  if (!desktop || desktop.isDestroyed()) return { ok: false, error: 'Start the desktop HUD first.' }
+  const displays = screen.getAllDisplays()
+  const display = displays[Number(index)]
+  if (!display) return { ok: false, error: 'That screen is not connected.' }
+  const area = display.workArea
+  const b = desktop.getBounds()
+  const x = area.x + Math.max(0, area.width - b.width - 24); const y = area.y + 32
+  desktop.setBounds({ x, y, width: Math.min(b.width, area.width), height: Math.min(b.height, area.height) })
+  if (gameBounds) { anchor = { x: x - gameBounds.x, y: y - gameBounds.y }; persistWidgets() }
+  onBounds(desktop.getBounds())
+  return { ok: true, display: index }
+}
+
+module.exports = { moveToDisplay, openWidgets, collectionState, openEditor: () => inputMode(true), ownsSender, showDesktop, configureDesktop, hideDesktop, getVrSurface, closeVrSurface, broadcast, state, setBoundsCallback, setOptionsCallback }

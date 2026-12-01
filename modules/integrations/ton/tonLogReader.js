@@ -29,6 +29,8 @@ let timer = null
 let onUpdate = null
 let onRound = null
 let onSave = null
+let onCatchUpSaves = null
+let primedSaves = [] // save codes seen during the initial full-log read: [{ code, at }]
 let running = false
 let currentFile = null
 let readPos = 0
@@ -87,6 +89,12 @@ function finalizeRound () {
   state.roundActive = false
 }
 
+// "2026.06.13 09:56:05 …" -> epoch ms (local time), or 0.
+function lineTime (raw) {
+  const m = /^(\d{4})\.(\d{2})\.(\d{2}) (\d{2}):(\d{2}):(\d{2})/.exec(raw)
+  return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() : 0
+}
+
 function processLine (raw) {
   const line = stripPrefix(raw)
 
@@ -95,7 +103,12 @@ function processLine (raw) {
   let m = line.match(/\[START\](.+?)\[END\]/)
   if (m) {
     const code = m[1].trim()
-    if (/^[0-9_,]{20,}$/.test(code) && !priming && typeof onSave === 'function') { try { onSave(code) } catch (_) {} }
+    if (/^[0-9_,]{20,}$/.test(code)) {
+      // The first full read of a log stays quiet (no flood of live events), but its
+      // save codes are kept and handed over in one batch afterwards.
+      if (priming) primedSaves.push({ code, at: lineTime(raw) })
+      else if (typeof onSave === 'function') { try { onSave(code) } catch (_) {} }
+    }
     return true
   }
 
@@ -195,8 +208,11 @@ function poll () {
     fs.readSync(fd, buf, 0, len, readPos)
     readPos = size
     priming = initial
+    primedSaves = []
     const changed = consume(buf.toString('utf8'))
     priming = false
+    if (initial && primedSaves.length && typeof onCatchUpSaves === 'function') { try { onCatchUpSaves(primedSaves) } catch (_) {} }
+    primedSaves = []
     if (changed || initial) emit()
   } catch (_) { /* transient */ } finally { if (fd !== undefined) try { fs.closeSync(fd) } catch (_) {} }
 }
@@ -205,6 +221,7 @@ function startTonLog (opts = {}) {
   onUpdate = typeof opts.onUpdate === 'function' ? opts.onUpdate : null
   onRound = typeof opts.onRound === 'function' ? opts.onRound : null
   onSave = typeof opts.onSave === 'function' ? opts.onSave : null
+  onCatchUpSaves = typeof opts.onCatchUpSaves === 'function' ? opts.onCatchUpSaves : null
   stopTonLog()
   running = true
   poll()
@@ -220,4 +237,4 @@ function stopTonLog () {
 
 function getTonLogState () { return { ...state } }
 
-module.exports = { startTonLog, stopTonLog, getTonLogState }
+module.exports = { startTonLog, stopTonLog, getTonLogState, _test: { processLine, lineTime, setPriming: v => { priming = v }, takePrimed: () => primedSaves.splice(0) } }
