@@ -20,6 +20,11 @@ window.electronAPI = {
   avatarRelayStatus: () => ipcRenderer.invoke('avatarRelay:status'),
   testJoinAlert: () => ipcRenderer.invoke('join-alert:test'),
   testMassLeaveAlert: () => ipcRenderer.invoke('mass-leave:test'),
+  // KitsuNexus safety alerts + Just B Club tags (modules/security/kitsunexusSafety.js)
+  safetyStatus: () => ipcRenderer.invoke('safety:status'),
+  safetyRefresh: () => ipcRenderer.invoke('safety:refresh'),
+  safetyProfile: (userId, displayName) => ipcRenderer.invoke('safety:profile', { userId, displayName }),
+  testSafetyAlert: () => ipcRenderer.invoke('safety:test'),
   // generic
   getSetting: (key, def) => ipcRenderer.invoke('getSetting', key, def),
   saveSetting: (key, value) => ipcRenderer.invoke('saveSetting', key, value),
