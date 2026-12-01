@@ -1,4 +1,7 @@
-# kitsunexus-server
+# KitsuNexus Server (Public)
+
+> **Public use.** This is the public, open-source edition of the KitsuNexus server.
+> Anyone may self-host their own instance under their own terms (see [`TOS.md`](TOS.md)).
 
 The KitsuNexus website + backend: accounts, device pairing, cloud-synced Favorites, and the
 KitsuNexus Discord bot — all in one self-hostable Node service. Sibling project to
