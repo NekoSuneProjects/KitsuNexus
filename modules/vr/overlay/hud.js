@@ -130,7 +130,7 @@ function savePrefs () {
   try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)) } catch (_) {}
   renderPrefs()
   renderNotices()
-  if (!widgetMode && mode !== 'vr') window.kitsunexusHud.input({ op: 'feeds', live: prefs.live, players: prefs.monitorPlayers, music: prefs.musicFeed, heart: prefs.heartFeed }).catch(() => {})
+  if (!widgetMode && mode !== 'vr') window.kitsunexusHud.input({ op: 'feeds', live: prefs.live, players: prefs.monitorPlayers, music: prefs.musicFeed, heart: prefs.heartFeed, lyrics: !!prefs.lyrics }).catch(() => {})
 }
 for (const id of ['showPortals', 'showAvatars', 'showWorldEvents', 'showFps', 'showStatus', 'showLyrics', 'enableHudUpdates', 'enablePlayerMonitoring', 'enableMusicFeed', 'enableHeartFeed', 'hudTextSize', 'noticeLimit', 'noticeFade', 'showNotices', 'showClock', 'showSession', 'noticeCorner', 'showJoins', 'showLeaves', 'showPlayers', 'showTiles', 'showMusic', 'showHeart', 'quickLanguage']) {
   document.getElementById(id).addEventListener('change', () => {
@@ -256,7 +256,7 @@ window.kitsunexusHud.onData(state => {
     document.getElementById('fps').textContent = Number.isFinite(fps) && fps >= 0 && fps <= 1000 ? Math.round(fps) + ' FPS' : 'Unavailable'
   }
   if ((prefs.status || widgetMode === 'tiles') && Object.prototype.hasOwnProperty.call(state, 'status')) document.getElementById('hudStatus').textContent = short(state.status, 'Unknown')
-  if ((prefs.lyrics || widgetMode === 'lyrics') && Object.prototype.hasOwnProperty.call(state, 'lyrics')) document.getElementById('lyricsText').textContent = short(state.lyrics, 'No lyrics source connected')
+  if ((prefs.lyrics || widgetMode === 'lyrics') && Object.prototype.hasOwnProperty.call(state, 'lyrics')) document.getElementById('lyricsText').textContent = short(state.lyrics, 'Waiting for a track…')
   if (Object.prototype.hasOwnProperty.call(state, 'session')) document.getElementById('session').textContent = short(state.session, 'Not connected')
   if ((prefs.musicFeed || widgetMode === 'music') && Object.prototype.hasOwnProperty.call(state, 'music')) document.getElementById('music').textContent = short(state.music, 'No track')
   if ((prefs.heartFeed || widgetMode === 'heart') && Object.prototype.hasOwnProperty.call(state, 'heart')) document.getElementById('heart').textContent = short(state.heart, 'Not connected')
@@ -552,7 +552,7 @@ window.addEventListener('storage', event => {
     renderPrefs(); renderNotices()
   } catch (_) {}
 })
-if (!widgetMode && mode !== 'vr') window.kitsunexusHud.input({ op: 'feeds', live: prefs.live, players: prefs.monitorPlayers, music: prefs.musicFeed, heart: prefs.heartFeed }).catch(() => {})
+if (!widgetMode && mode !== 'vr') window.kitsunexusHud.input({ op: 'feeds', live: prefs.live, players: prefs.monitorPlayers, music: prefs.musicFeed, heart: prefs.heartFeed, lyrics: !!prefs.lyrics }).catch(() => {})
 
 try { document.getElementById('pauseNotices').checked = localStorage.getItem('hud-notices-paused') === 'true' } catch (_) {}
 document.getElementById('pauseNotices').addEventListener('change', event => localStorage.setItem('hud-notices-paused', String(event.target.checked)))

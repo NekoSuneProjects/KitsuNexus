@@ -33,6 +33,7 @@ function getFfmpegBinPath () {
 }
 
 const { getNowPlaying, getSpotifyLive, setPreferredSource, getPreferredSource, getSources } = require('./modules/media/nowPlaying')
+const lyrics = require('./modules/media/lyrics')
 
 const { startComponentStats, stopComponentStats } = require('./modules/stats/componentStats')
 const { startNetworkStats, stopNetworkStats } = require('./modules/stats/networkStats')
@@ -632,12 +633,14 @@ app.whenReady().then(async () => {
   crashGuard.start({ enabled: settings.get('autoRejoin', false), getLocation: () => { const w = getVrcWorld(); return (w.inWorld && w.worldId && w.instanceId) ? `${w.worldId}:${w.instanceId}` : '' } })
   setInterval(() => pawprints.tickCommit(), 60000)
   let hudMediaBusy = false
+  let hudLastMedia = null
   const updateHudMedia = async () => {
     const demand = hudWindow.collectionState()
-    if (hudMediaBusy || !demand.music) return
+    if (hudMediaBusy || !(demand.music || demand.lyrics)) return
     hudMediaBusy = true
     try {
       const now = await getNowPlaying()
+      hudLastMedia = now && typeof now === 'object' && now.found ? now : null
       if (!hudWindow.collectionState().music || demand.revision !== hudWindow.collectionState().revision) return
       const track = typeof now === 'string' ? now : [now?.artist, now?.title].filter(Boolean).join(' — ')
       hudWindow.broadcast({ music: track || 'No track' })
@@ -646,6 +649,24 @@ app.whenReady().then(async () => {
   }
   setInterval(updateHudMedia, 15000)
   updateHudMedia() // persist ongoing world time
+  // HUD lyrics widget: look up the current track's synced lyrics (LRCLIB) and send the
+  // line being sung, worked out from the last now-playing position. Idle unless the
+  // widget is on; only sends when the line changes.
+  let hudLyricKey = ''; let hudLyricText = null
+  setInterval(async () => {
+    if (!hudWindow.collectionState().lyrics) { hudLyricKey = ''; hudLyricText = null; return }
+    const media = hudLastMedia
+    const key = media ? JSON.stringify([media.artist, media.title]) : ''
+    if (!media) { if (hudLyricText !== '') { hudLyricText = ''; hudWindow.broadcast({ lyrics: 'No track playing' }) } return }
+    if (key !== hudLyricKey) { hudLyricKey = key; hudLyricText = null }
+    const found = await lyrics.fetchLyrics(media)
+    if (key !== hudLyricKey) return
+    let text
+    if (!found) text = 'No lyrics found for this track'
+    else if (found.lines.length) { const l = lyrics.lineAt(found.lines, lyrics.positionNow(media)); text = [l.current || '♪', l.next].filter(Boolean).join('\n') }
+    else text = found.plain.split(/\r?\n/).slice(0, 4).join('\n')
+    if (text !== hudLyricText) { hudLyricText = text; hudWindow.broadcast({ lyrics: text }) }
+  }, 1000).unref?.()
   // Stagger the pollers so they don't all hit the API at once on launch.
   setTimeout(startFriendDiff, 8000)
   setTimeout(startNotifPoll, 14000)

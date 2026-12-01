@@ -106,7 +106,7 @@ const detached = new Map()
 const detachable = new Set(['players', 'alerts', 'tiles', 'lyrics', 'music', 'heart'])
 let widgetAlertActive = false
 let feedRevision = 0
-let feedOptions = { live: true, players: true, music: true, heart: true }
+let feedOptions = { live: true, players: true, music: true, heart: true, lyrics: false }
 const detachedBounds = new Map()
 const detachedOpen = new Set()
 let restored = false
@@ -454,7 +454,14 @@ function openWidgets (names) {
   if (!desktop || desktop.isDestroyed() || !Array.isArray(names)) return
   for (const name of new Set(names.slice(0, 6))) if (detachable.has(name) && !detached.has(name)) toggleDetached({ sender: desktop.webContents }, name)
 }
-function collectionState () { return { music: !!desktop && feedOptions.live && feedOptions.music, revision: feedRevision } }
+function collectionState () {
+  return {
+    music: !!desktop && feedOptions.live && feedOptions.music,
+    // Lyrics are only looked up while the lyrics widget is shown (in the HUD or popped out).
+    lyrics: !!desktop && feedOptions.live && (feedOptions.lyrics || detachedOpen.has('lyrics')),
+    revision: feedRevision
+  }
+}
 // Explicit monitor choice: move the HUD to the top-right of display `index`'s work
 // area. While attached to VRChat the HUD follows the game, so this also stores the
 // new offset from the game window; otherwise the new position is simply saved.
