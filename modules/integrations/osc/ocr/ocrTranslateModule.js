@@ -181,8 +181,18 @@ function groupBubbles (lines) {
   return bubbles
 }
 
+const VRCHAT_WAIT = 'Waiting for the VRChat window (open it on the shared screen)…'
+
+// A region ([x, y, w, h] fractions) of an area ({ x, y, width, height } in frame
+// pixels) -> integer source rectangle for drawImage.
+function regionRect (area, [rx, ry, rw, rh]) {
+  const sx = Math.round(area.x + area.width * rx); const sy = Math.round(area.y + area.height * ry)
+  return { sx, sy, sw: Math.max(1, Math.round(area.width * rw)), sh: Math.max(1, Math.round(area.height * rh)) }
+}
+
 class OcrTranslateController {
-  constructor ({ translate, sendChatboxMessage, onUpdate = () => {}, getDisplayMedia, recognize, onOverlay, onGift, getExcludeRects } = {}) {
+  constructor ({ translate, sendChatboxMessage, onUpdate = () => {}, getDisplayMedia, recognize, onOverlay, onGift, getExcludeRects, getGameRect } = {}) {
+    this.getGameRect = typeof getGameRect === 'function' ? getGameRect : null
     // getExcludeRects(frameWidth, frameHeight) -> [{ x0, y0, x1, y1 }]: our own
     // windows (HUD etc.) in frame pixels, blanked out before OCR.
     this.getExcludeRects = typeof getExcludeRects === 'function' ? getExcludeRects : null
@@ -201,7 +211,7 @@ class OcrTranslateController {
     this.onUpdate = onUpdate
     this.getDisplayMedia = getDisplayMedia || (constraints => navigator.mediaDevices.getDisplayMedia(constraints))
 
-    this.config = { intervalMs: 3000, tesseractLang: 'eng', toChatbox: false, region: 'full', minConfidence: 55, textStyle: 'light' }
+    this.config = { intervalMs: 3000, tesseractLang: 'eng', toChatbox: false, region: 'full', minConfidence: 55, textStyle: 'light', vrchatOnly: true }
     this.enabled = false
     this.stream = null
     this.video = null
@@ -223,6 +233,7 @@ class OcrTranslateController {
       tesseractLang: String(config.tesseractLang || 'eng'),
       toChatbox: !!config.toChatbox,
       region: OCR_REGIONS[config.region] ? config.region : 'full',
+      vrchatOnly: config.vrchatOnly !== false,
       textStyle: config.textStyle === 'any' ? 'any' : 'light',
       minConfidence: Math.max(0, Math.min(95, Number(config.minConfidence) || 55))
     }
@@ -316,9 +327,22 @@ class OcrTranslateController {
   }
 
   async scanCurrentFrame (vw, vh) {
-    const [rx, ry, rw, rh] = OCR_REGIONS[this.config.region] || OCR_REGIONS.full
-    const sx = Math.round(vw * rx); const sy = Math.round(vh * ry)
-    const sw = Math.max(1, Math.round(vw * rw)); const sh = Math.max(1, Math.round(vh * rh))
+    // Read only inside the VRChat window: other apps on the same screen (browsers,
+    // Discord, this app) are never OCR'd. The region (e.g. chatbox area) is then
+    // taken within the game window instead of the whole screen.
+    let area = { x: 0, y: 0, width: vw, height: vh }
+    if (this.config.vrchatOnly && this.getGameRect) {
+      let game = null
+      try { game = await this.getGameRect(vw, vh) } catch (_) { game = null }
+      if (!game) {
+        if (this.status !== VRCHAT_WAIT) { this.status = VRCHAT_WAIT; this.emit('waiting') }
+        if (this.onOverlay) { try { this.onOverlay({ labels: [], frameWidth: vw, frameHeight: vh }) } catch (_) {} }
+        return
+      }
+      area = game
+      if (this.status === VRCHAT_WAIT) { this.status = 'Reading the VRChat window'; this.emit('started') }
+    }
+    const { sx, sy, sw, sh } = regionRect(area, OCR_REGIONS[this.config.region] || OCR_REGIONS.full)
     if (this.canvas.width !== sw || this.canvas.height !== sh) {
       this.canvas.width = sw
       this.canvas.height = sh
@@ -458,4 +482,4 @@ class OcrTranslateController {
   }
 }
 
-module.exports = { OcrTranslateController, OCR_LANG_PRESETS, OCR_REGIONS, LIGHT_TEXT, resolveOcrLang, cleanOcrText, similar, brightTextFilter, trimLine, groupBubbles }
+module.exports = { regionRect, OcrTranslateController, OCR_LANG_PRESETS, OCR_REGIONS, LIGHT_TEXT, resolveOcrLang, cleanOcrText, similar, brightTextFilter, trimLine, groupBubbles }

@@ -6,6 +6,26 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## Unreleased
 
 ### Added
+- **A proper Christmas theme: Winter Wonderland (December 1–31).**
+  The December theme was only a colour change. It now gets the same treatment as
+  Halloween: gently falling snow over the whole window, twinkling fairy lights under
+  the title bar, snow drifts on the sidebar and panels, a moonlit winter-night scene
+  (aurora, snowy pines, a cabin with lit windows) on the event banner, Home and
+  profile dialogs, a decorated tree with presents in the friends bar, a candy-cane
+  highlight on the active tab, and Santa's sleigh crossing the sky now and then. The
+  banner counts the sleeps to Christmas, says Merry Christmas on the day, then counts
+  down to New Year. The snow can be switched off (Settings → Theme). It pauses while
+  the window is hidden and is turned off for "reduce motion". Like Halloween,
+  everything is scoped to the theme and disappears when December ends.
+- **OCR translate reads only inside the VRChat window.**
+  Screen translate captured the whole screen, so text from browsers, Discord or other
+  apps next to VRChat was read and translated too. Each capture is now cropped to the
+  VRChat window's game area (found with Win32 window lookups), and the read area
+  (e.g. "bottom third") is taken inside that window. While VRChat is closed,
+  minimized or on another monitor, nothing is read. The whole screen is still
+  captured underneath, because Windows returns black frames when capturing a
+  DirectX game window directly. "Only read inside the VRChat window" (on by default)
+  turns this off.
 - **Paired-desktop avatar switching from the website over WebSocket.**
   Enable avatar relay in Cloud Sync, then select a connected desktop and avatar ID
   under the website Dashboard's Devices tab. The desktop performs the VRChat API
@@ -124,6 +144,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   you choose. While attached to VRChat it keeps that spot relative to the game.
 
 ### Fixed
+- **Favourite groups in the friends bar showed offline friends.**
+  Since favourite groups were added, every favourite went into its group whatever
+  their status, so the groups filled up with offline people. Favourite groups now
+  list only friends who are online (in a world or on the website); offline
+  favourites go to the Offline section with everyone else.
 - **The chatbox "World" line and `{world}` token were always empty.**
   Nothing ever passed the current world name to the chatbox, so both stayed blank
   even when enabled. They now show the world you're in.

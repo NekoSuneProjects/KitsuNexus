@@ -13,7 +13,7 @@ const { ChatboxComposer } = require('./modules/vrchat/chatbox/chatboxComposer')
 const { escapeHtml, safeHttpUrl, safeImageUrl, releaseNotesHtml } = require('./modules/security/rendererContent')
 const { LiveTypingSender } = require('./modules/vrchat/chatbox/liveTyping')
 const { DEFAULT_PRESETS } = require('./modules/vrchat/status/statusModule')
-const { seasonalTheme } = require('./modules/ui/seasonalTheme')
+const { seasonalTheme, christmasCountdown } = require('./modules/ui/seasonalTheme')
 const { mergeSidebarOrder, orderWithinGroups } = require('./modules/ui/sidebarOrder')
 const { normalizeDashboards, activeBoard, addBoard, removeBoard, updateBoard, moveWidget } = require('./modules/ui/dashboards')
 const { createHalloweenSpeech } = require('./modules/ui/halloweenPhrases')
@@ -256,6 +256,10 @@ function applyCustomAccent (isEvent) {
 function applyTheme (uiTheme) {
   const season = seasonalTheme(new Date())
   applyCustomAccent(season.isEvent)
+  if (season.theme === 'xmas') {
+    const c = christmasCountdown(new Date())
+    setText('xmasCountdown', c.value); setText('xmasCountdownLabel', c.label)
+  }
   if (season.isEvent) {
     document.documentElement.setAttribute('data-theme', season.theme)
     if ($('seasonBadge')) $('seasonBadge').textContent = season.label
@@ -278,6 +282,17 @@ api.getSetting('customAccent', null).then(saved => {
   if ($('accentColor')) $('accentColor').value = customAccent.color
   api.getSetting('uiTheme', 'auto').then(applyTheme)
 })
+// Falling snow (Christmas theme): on unless switched off; paused while the window
+// is hidden so it costs nothing in the tray.
+api.getSetting('xmasSnow', true).then(on => {
+  document.documentElement.classList.toggle('xmas-snow-off', on === false)
+  if ($('xmasSnowEnable')) $('xmasSnowEnable').checked = on !== false
+})
+if ($('xmasSnowEnable')) $('xmasSnowEnable').addEventListener('change', e => {
+  document.documentElement.classList.toggle('xmas-snow-off', !e.target.checked)
+  api.saveSetting('xmasSnow', e.target.checked)
+})
+document.addEventListener('visibilitychange', () => document.documentElement.classList.toggle('xmas-paused', document.hidden))
 for (const id of ['accentEnable', 'accentColor']) {
   if (!$(id)) continue
   $(id).addEventListener(id === 'accentColor' ? 'input' : 'change', () => {
@@ -7042,6 +7057,7 @@ function ensureOcrTranslate () {
     // VRC+ gift banners read on screen -> HUD card.
     onGift: g => { api.hudGift({ name: g.name, detail: g.detail }).catch(() => {}) },
     getExcludeRects: (w, h) => api.ocrOwnWindowRects(w, h),
+    getGameRect: (w, h) => api.ocrGameRect(w, h),
     // Positioned labels for the on-screen translation overlay.
     onOverlay: payload => {
       const c = ocrTranslateCfg || {}
@@ -7073,7 +7089,8 @@ async function saveOcrConfig () {
     autoTranslate: $('ocrAutoTranslate').checked,
     toOverlay: $('ocrToOverlay').checked,
     screenLabels: $('ocrScreenLabels').checked,
-    textStyle: $('ocrTextStyle').value || 'light'
+    textStyle: $('ocrTextStyle').value || 'light',
+    vrchatOnly: $('ocrVrchatOnly').checked
   }
   if (!cfg.screenLabels) api.translateOverlayHide().catch(() => {})
   ocrTranslateCfg = cfg
@@ -7093,8 +7110,9 @@ async function setupOcrTranslate () {
   $('ocrToOverlay').checked = saved.toOverlay !== false
   $('ocrScreenLabels').checked = saved.screenLabels !== false
   $('ocrTextStyle').value = saved.textStyle === 'any' ? 'any' : 'light'
+  $('ocrVrchatOnly').checked = saved.vrchatOnly !== false
   ocrTranslateCfg = { ...saved }
-  ;['ocrLang', 'ocrInterval', 'ocrToChatbox', 'ocrTarget', 'ocrRegion', 'ocrAutoTranslate', 'ocrToOverlay', 'ocrScreenLabels', 'ocrTextStyle'].forEach(id => $(id).addEventListener('change', saveOcrConfig))
+  ;['ocrLang', 'ocrInterval', 'ocrToChatbox', 'ocrTarget', 'ocrRegion', 'ocrAutoTranslate', 'ocrToOverlay', 'ocrScreenLabels', 'ocrTextStyle', 'ocrVrchatOnly'].forEach(id => $(id).addEventListener('change', saveOcrConfig))
 }
 $('ocrToggle').addEventListener('click', async () => {
   const c = ensureOcrTranslate()

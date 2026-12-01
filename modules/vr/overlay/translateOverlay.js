@@ -138,9 +138,28 @@ async function ownWindowFrameRects (frameWidth, frameHeight, deps) {
   return out
 }
 
+// The VRChat window's game area in captured-frame pixels, so OCR reads only inside
+// VRChat, never other apps on the same screen. null = VRChat isn't visible on the
+// captured screen (closed, minimized, or on another monitor). If the capture
+// source itself is a window, it's assumed to be the one the user chose to read.
+let gameRectCache = { at: 0, key: '', rect: null }
+async function gameFrameRect (frameWidth, frameHeight, deps) {
+  if (!electron) electron = deps || require('electron')
+  if (!frameWidth || !frameHeight) return null
+  if (lastSource && lastSource.id.startsWith('window:')) return { x: 0, y: 0, width: frameWidth, height: frameHeight }
+  const key = `${frameWidth}x${frameHeight}`
+  if (gameRectCache.key === key && Date.now() - gameRectCache.at < 1000) return gameRectCache.rect
+  const layout = require('../../vrchat/launcher/windowLayout')
+  const phys = layout.vrchatClientRect()
+  const dip = phys ? electron.screen.screenToDipRect(null, phys) : null
+  const rect = dip ? layout.rectInFrame(dip, await captureRect(), frameWidth, frameHeight) : null
+  gameRectCache = { at: Date.now(), key, rect }
+  return rect
+}
+
 function hide () {
   if (win && !win.isDestroyed()) win.close()
   win = null
 }
 
-module.exports = { show, hide, setCaptureSource, ownWindowFrameRects, _captureRect: captureRect }
+module.exports = { show, hide, setCaptureSource, ownWindowFrameRects, gameFrameRect, _captureRect: captureRect }

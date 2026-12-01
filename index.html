@@ -353,10 +353,12 @@
     @keyframes rb { 0%{background-position:0% 50%} 50%{background-position:100% 50%} 100%{background-position:0% 50%} }
   </style>
   <link rel="stylesheet" href="assets/halloween.css" />
+  <link rel="stylesheet" href="assets/xmas.css" />
 </head>
 
 <body>
   <div id="bgLayer"></div>
+  <div class="xmas-snow" aria-hidden="true"></div>
   <div class="app">
     <!-- Sidebar -->
     <aside class="sidebar">
@@ -439,6 +441,17 @@
         <span class="halloween-event-mark" aria-hidden="true">31 <small>NIGHTS</small></span>
       </div>
 
+      <div class="xmas-event" aria-label="Winter Wonderland event, December 1 through December 31">
+        <span class="xmas-event-icon" aria-hidden="true">🎄</span>
+        <div class="xmas-event-copy">
+          <span class="xmas-eyebrow">KITSUNEXUS PRESENTS <span class="xmas-star">✦</span> DECEMBER 01 — 31</span>
+          <strong>WINTER WONDERLAND <span>IS HERE</span></strong>
+          <small>Snow is falling, the lights are up. Grab a cocoa and stay a while.</small>
+        </div>
+        <span class="xmas-sleigh" aria-hidden="true"></span>
+        <span class="xmas-event-mark" aria-hidden="true"><span id="xmasCountdown">25</span> <small id="xmasCountdownLabel">SLEEPS TO GO</small></span>
+      </div>
+
       <!-- Notifications flyout -->
       <div id="notifPanel" class="notif-panel" style="display:none">
         <div class="notif-head"><b>Notifications</b>
@@ -473,6 +486,7 @@
         <div class="home-hero" data-widget="hero">
           <span class="halloween-specter halloween-specter-home" aria-hidden="true"></span>
           <span class="halloween-ghostface-bubble halloween-ghostface-home" aria-hidden="true"></span>
+          <span class="xmas-sleigh xmas-sleigh-home" aria-hidden="true"></span>
           <img id="homeAvatar" class="home-ava" src="assets/logo.png" referrerpolicy="no-referrer" />
           <div>
             <div class="home-name" id="homeName">KitsuNexus</div>
@@ -1104,7 +1118,7 @@
             </div>
             <div><label>Read area</label>
               <select id="ocrRegion">
-                <option value="full">Whole screen / window</option>
+                <option value="full">Whole VRChat window</option>
                 <option value="bottom_third">Bottom third (subtitles)</option>
                 <option value="bottom_half">Bottom half</option>
                 <option value="center">Centre</option>
@@ -1113,6 +1127,7 @@
             </div>
           </div>
           <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:14px">
+            <label class="switch" style="margin:0" title="Crops every capture to the VRChat window, so text from browsers, Discord or other apps on the same screen is never read. The read area is then taken inside the VRChat window."><input type="checkbox" id="ocrVrchatOnly" checked> Only read inside the VRChat window</label>
             <label class="switch" style="margin:0"><input type="checkbox" id="ocrAutoTranslate" checked> Auto-translate (detects the language; skips text already in your language)</label>
             <label class="switch" style="margin:0"><input type="checkbox" id="ocrScreenLabels" checked> Show the translation over the text on screen</label>
             <label class="switch" style="margin:0"><input type="checkbox" id="ocrToOverlay" checked> Show on desktop / VR overlay (HUD cards)</label>
@@ -2424,6 +2439,7 @@
             <input type="color" id="accentColor" value="#22c55e" title="Accent colour (buttons, highlights, the ▶ launch button)" style="width:46px;height:30px;padding:2px">
           </div>
           <div class="muted" style="font-size:.72rem;margin-top:4px">Off by default. Replaces the theme's highlight colour; holiday themes still take over while they run. For the background, see 🖼️ Background further down.</div>
+          <label class="switch" style="margin-top:8px"><input type="checkbox" id="xmasSnowEnable" checked> ❄ Falling snow during the Christmas theme</label>
           <div class="muted" style="font-size:.75rem;margin-top:6px">"Auto" defaults to Black &amp; Green. Halloween runs October 1–31; Christmas/Pride/Easter follow their seasonal dates. Event themes override even custom picks and your chosen colours return automatically when the event ends.</div>
         </div>
         <div class="card" id="clockSyncPanel">

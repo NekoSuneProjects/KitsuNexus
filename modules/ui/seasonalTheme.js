@@ -22,4 +22,16 @@ function seasonalTheme (now) {
   return { theme: 'blackgreen', label: '', isEvent: false }
 }
 
-module.exports = { seasonalTheme }
+// Banner countdown for the December theme: sleeps until Christmas Day, a greeting
+// on the day, then days until New Year. Calendar days in local time.
+function christmasCountdown (now) {
+  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const xmas = new Date(now.getFullYear(), 11, 25)
+  const days = Math.round((xmas - day) / 86400000)
+  if (days > 0) return { value: String(days), label: days === 1 ? 'SLEEP TO GO' : 'SLEEPS TO GO' }
+  if (days === 0) return { value: '🎅', label: 'MERRY CHRISTMAS' }
+  const ny = Math.round((new Date(now.getFullYear() + 1, 0, 1) - day) / 86400000)
+  return { value: String(ny), label: ny === 1 ? 'DAY TO NEW YEAR' : 'DAYS TO NEW YEAR' }
+}
+
+module.exports = { seasonalTheme, christmasCountdown }

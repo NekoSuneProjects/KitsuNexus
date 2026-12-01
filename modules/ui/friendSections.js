@@ -17,7 +17,9 @@ function friendSections ({ online = [], offline = [], favorites = new Set(), gro
     if (search && !String(friend.displayName || '').toLocaleLowerCase().includes(search)) continue
     const state = friendState(friend)
     if (state === 'online' && location && friend.location === location) sections.get('same').friends.push(friend)
-    else if (favorites.has(friend.id)) {
+    // Favourite groups list only friends who are online (in a world or on the website);
+    // offline favourites go to the Offline section like everyone else.
+    else if (favorites.has(friend.id) && state !== 'offline') {
       const name = groups[friend.id] || 'group_0'
       if (!favoriteSections.has(name)) favoriteSections.set(name, { key: `fav:${name}`, title: `⭐ ${Object.hasOwn(groupNames, name) ? groupNames[name] : name}`, friends: [] })
       favoriteSections.get(name).friends.push(friend)

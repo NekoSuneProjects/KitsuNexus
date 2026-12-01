@@ -1,0 +1,258 @@
+/* Winter Wonderland: December 1–31. Every rule is scoped to the xmas theme, so the
+   user's regular theme and layout come back when the seasonal date window ends. */
+.xmas-event, .xmas-snow, .xmas-sleigh { display:none; }
+
+html[data-theme="xmas"] body {
+  background:radial-gradient(ellipse 80% 55% at 75% -15%,rgba(40,110,170,.25),transparent),
+    radial-gradient(ellipse 70% 70% at 0% 100%,rgba(20,120,70,.18),transparent),#050d16;
+}
+
+/* ---- falling snow: two tiled layers drifting down, above content but never
+   intercepting input; paused when the window is hidden or the user turns it off ---- */
+html[data-theme="xmas"] .xmas-snow {
+  display:block; position:fixed; inset:0; z-index:60; pointer-events:none; overflow:hidden;
+}
+html[data-theme="xmas"] .xmas-snow::before,
+html[data-theme="xmas"] .xmas-snow::after {
+  content:''; position:absolute; left:0; right:0; bottom:0;
+  background:url('xmas-snow.svg') 0 0 repeat;
+  will-change:transform;
+}
+html[data-theme="xmas"] .xmas-snow::before {
+  top:-240px; background-size:240px 240px; opacity:.55;
+  animation:xmas-fall-small 16s linear infinite;
+}
+html[data-theme="xmas"] .xmas-snow::after {
+  top:-420px; background-size:420px 420px; background-position:130px 60px; opacity:.8;
+  animation:xmas-fall-big 11s linear infinite;
+}
+@keyframes xmas-fall-small { from { transform:translate3d(0,0,0); } to { transform:translate3d(0,240px,0); } }
+@keyframes xmas-fall-big { from { transform:translate3d(0,0,0); } to { transform:translate3d(0,420px,0); } }
+html.xmas-snow-off .xmas-snow,
+html.xmas-paused .xmas-snow { display:none !important; }
+
+/* ---- sidebar: snow on top, candy-cane active button ---- */
+html[data-theme="xmas"] .sidebar {
+  background:
+    url('xmas-snowcap.svg') left top / 100% 30px no-repeat,
+    linear-gradient(170deg,#0c2a22 0%,#08201b 40%,#061512 100%);
+  border-right:1px solid #2e6b4f;
+  box-shadow:inset -7px 0 26px -20px #ffd23f;
+}
+html[data-theme="xmas"] .brand { border-bottom:1px solid #2e6b4f; margin-bottom:7px; padding-top:14px; }
+html[data-theme="xmas"] .brand h1 { color:#fff4d6; letter-spacing:.035em; }
+html[data-theme="xmas"] .brand img { box-shadow:0 0 21px -4px #ffd23f; }
+html[data-theme="xmas"] .navlabel { color:#ff9aa6; letter-spacing:1.5px; }
+html[data-theme="xmas"] .navbtn { border:1px solid transparent; }
+html[data-theme="xmas"] .navbtn:hover { background:#123d2c; border-color:#2f7a55; color:#f2fff6; }
+html[data-theme="xmas"] .navbtn.active {
+  color:#fffaf0; border-color:#ffd23f;
+  background:linear-gradient(115deg,#b3122e,#7a0f25 45%,#0f5a34 100%);
+  box-shadow:inset 4px 0 0 0 transparent,0 0 20px -12px #ff3b4e;
+  background-clip:padding-box;
+  position:relative;
+}
+html[data-theme="xmas"] .navbtn.active::before {
+  content:''; position:absolute; left:0; top:4px; bottom:4px; width:4px; border-radius:2px;
+  background:repeating-linear-gradient(135deg,#fff 0 4px,#e3122f 4px 8px);
+}
+html[data-theme="xmas"] .launchbtn,
+html[data-theme="xmas"] .btn:not(.ghost):not(.danger) {
+  background:linear-gradient(110deg,#c8102e,#9b0f2a 52%,#0f6a3c);
+  border:1px solid #e8b93c; color:#fffaf0;
+  box-shadow:0 7px 20px -12px #ff3b4e;
+}
+
+/* ---- main area, top bar with fairy lights ---- */
+html[data-theme="xmas"] .main {
+  background:
+    radial-gradient(ellipse 70% 300px at 60% -5%,rgba(60,140,210,.13),transparent),
+    radial-gradient(ellipse at 20% 90%,rgba(30,140,80,.08),transparent 60%),
+    linear-gradient(175deg,#08151f 0%,#061018 100%);
+}
+html[data-theme="xmas"] .rightbar {
+  background:
+    url('xmas-snowcap.svg') 50% top / 100% 30px no-repeat,
+    /* The tree sits behind the friend list: keep it small and dimmed so names stay readable. */
+    linear-gradient(rgba(8,26,23,.62),rgba(8,26,23,.62)) center bottom / 100% 230px no-repeat,
+    url('xmas-tree.svg') right 10px bottom 6px / 58% auto no-repeat,
+    linear-gradient(180deg,#0b2420,#081a17 56%,#06120f);
+  border-left-color:#2e6b4f;
+}
+html[data-theme="xmas"] .topbar {
+  border-bottom:1px solid #2e6b4f;
+  padding-bottom:22px;
+  margin-bottom:16px;
+  gap:8px;
+  position:relative;
+}
+html[data-theme="xmas"] .topbar::after {
+  content:''; position:absolute; left:0; right:0; bottom:-14px; height:30px;
+  background:url('xmas-lights.svg') 0 0 / 140px 34px repeat-x;
+  pointer-events:none;
+  animation:xmas-twinkle 2.4s ease-in-out infinite alternate;
+}
+@keyframes xmas-twinkle { from { filter:brightness(.8) saturate(.9); } to { filter:brightness(1.25) saturate(1.2) drop-shadow(0 0 4px rgba(255,220,120,.55)); } }
+html[data-theme="xmas"] .topbar h2 { color:#fff4d6; text-shadow:0 0 18px rgba(255,210,63,.25); letter-spacing:.05em; }
+html[data-theme="xmas"] #seasonBadge {
+  color:#fff4d6; border:1px solid #e8b93c;
+  background:linear-gradient(135deg,#8f0f26,#0f4d2e);
+  padding:6px 10px; border-radius:30px;
+  box-shadow:0 0 15px -10px #ffd23f; white-space:nowrap; font-weight:700;
+}
+
+/* ---- cards: frosted panels, snow drifts on Home ---- */
+html[data-theme="xmas"] .card,
+html[data-theme="xmas"] .rb-card,
+html[data-theme="xmas"] .metric-tile,
+html[data-theme="xmas"] .subcard {
+  background:linear-gradient(150deg,rgba(18,48,44,.96),rgba(10,26,28,.98));
+  border-color:#2a5f4c;
+  box-shadow:inset 0 1px rgba(220,240,255,.06),0 9px 30px -24px #4fb3ff;
+}
+html[data-theme="xmas"] .card h3 { color:#fff1cf; }
+html[data-theme="xmas"] .metric-tile b { color:#ffd23f; }
+html[data-theme="xmas"] #homeWidgets > .card { position:relative; overflow:hidden; padding-top:24px; }
+html[data-theme="xmas"] #homeWidgets > .card::before {
+  content:''; position:absolute; left:0; right:0; top:0; height:20px;
+  background:url('xmas-snowcap.svg') center top / 100% 20px no-repeat;
+  opacity:.92; pointer-events:none;
+}
+html[data-theme="xmas"] .home-quickbtn { background:linear-gradient(160deg,#143a30,#0c2420); border-color:#2f6d55; }
+html[data-theme="xmas"] .home-quickbtn:hover { border-color:#ffd23f; box-shadow:0 0 18px -7px #ffd23f; }
+html[data-theme="xmas"] .bell,
+html[data-theme="xmas"] select,
+html[data-theme="xmas"] input[type="text"],
+html[data-theme="xmas"] input[type="number"],
+html[data-theme="xmas"] input[type="password"],
+html[data-theme="xmas"] textarea { border-color:#2f6450; background-color:#0e2622; }
+html[data-theme="xmas"] :is(button,input,select,textarea):focus-visible { outline:2px solid #ffd23f; outline-offset:2px; }
+
+/* ---- event banner on every tab ---- */
+html[data-theme="xmas"] .xmas-event {
+  display:flex; position:relative; align-items:center; gap:17px;
+  min-height:104px; padding:18px 22px 14px; margin:0 0 18px;
+  overflow:hidden; isolation:isolate;
+  border:1px solid #c79a2e; border-radius:12px;
+  background:
+    linear-gradient(90deg,rgba(5,14,28,.97) 0%,rgba(7,22,40,.88) 37%,rgba(10,30,50,.12) 72%,rgba(5,14,28,.15) 100%),
+    url('xmas-night.svg') center 62%/cover no-repeat;
+  box-shadow:inset 0 1px rgba(255,240,200,.15),0 12px 32px -22px #ffd23f;
+  pointer-events:none;
+}
+html[data-theme="xmas"] .xmas-event::before {
+  content:''; position:absolute; left:0; right:0; top:0; height:22px;
+  background:url('xmas-snowcap.svg') center top/100% 22px no-repeat; z-index:2;
+}
+html[data-theme="xmas"] .xmas-event::after {
+  content:''; position:absolute; inset:0; z-index:0;
+  background:linear-gradient(110deg,transparent 35%,rgba(90,215,255,.12) 55%,rgba(56,245,160,.08) 65%,transparent 78%);
+  animation:xmas-aurora 18s ease-in-out infinite alternate; pointer-events:none;
+}
+@keyframes xmas-aurora { from { transform:translateX(-22%); opacity:.35; } to { transform:translateX(25%); opacity:.9; } }
+.xmas-event-icon {
+  width:50px; height:55px; flex:none; display:grid; place-items:center;
+  font-size:34px; border:1px solid #c79a2e; border-radius:12px;
+  background:rgba(8,26,24,.8); box-shadow:0 0 18px -8px #ffd23f;
+  position:relative; z-index:1;
+}
+.xmas-event-copy { min-width:0; position:relative; z-index:1; }
+.xmas-eyebrow { color:#9fe3ff; font-size:.61rem; letter-spacing:2.3px; font-weight:800; }
+.xmas-star { color:#ffd23f; padding:0 5px; }
+.xmas-event-copy strong {
+  display:block; margin-top:1px;
+  font-family:Georgia,'Times New Roman',serif;
+  font-size:clamp(1.04rem,2vw,1.62rem); line-height:1.13; letter-spacing:1.2px;
+  color:#fff8e6; text-shadow:0 1px 8px #04101d;
+}
+.xmas-event-copy strong span { color:#ff5a6e; }
+.xmas-event-copy small { display:block; margin-top:5px; color:#cfe6f5; letter-spacing:.4px; font-size:.72rem; }
+.xmas-event-mark {
+  display:flex; flex-direction:column; position:relative; z-index:1;
+  margin-left:auto; padding-left:15px; border-left:1px solid rgba(255,210,63,.45);
+  font:700 2rem/1 Georgia,serif; color:#ffd23f; text-align:center;
+  text-shadow:0 0 16px rgba(255,180,40,.55);
+}
+.xmas-event-mark small { font:800 .57rem/1.5 'Segoe UI',sans-serif; letter-spacing:2px; color:#ffe9b0; white-space:nowrap; }
+
+/* Santa's sleigh crosses the open sky on the right now and then, clear of the text. */
+html[data-theme="xmas"] .xmas-sleigh {
+  display:block; position:absolute; z-index:1; top:10px; left:52%; width:120px; height:26px;
+  background:url('xmas-sleigh.svg') center/contain no-repeat;
+  filter:drop-shadow(0 0 6px rgba(255,230,150,.6));
+  animation:xmas-sleigh 22s linear infinite; opacity:0; pointer-events:none;
+}
+html[data-theme="xmas"] .xmas-sleigh-home { top:18px; animation-duration:26s; animation-delay:-9s; }
+@keyframes xmas-sleigh {
+  0% { left:48%; transform:translateY(18px) rotate(-6deg); opacity:0; }
+  5% { opacity:.95; }
+  40% { left:82%; transform:translateY(0) rotate(-3deg); opacity:.95; }
+  46%,100% { left:88%; transform:translateY(-6px) rotate(-3deg); opacity:0; }
+}
+
+/* ---- Home hero: winter night ---- */
+html[data-theme="xmas"] .home-hero {
+  min-height:170px; align-items:flex-end; padding:52px 22px 21px;
+  border-color:#c79a2e; overflow:hidden; position:relative;
+  background:
+    linear-gradient(90deg,rgba(5,14,28,.93) 0%,rgba(7,20,36,.66) 35%,rgba(5,14,28,.1) 72%,rgba(5,14,28,.08) 100%),
+    url('xmas-night.svg') center 70%/cover no-repeat;
+  box-shadow:0 14px 35px -21px #ffd23f;
+}
+html[data-theme="xmas"] .home-hero::before { background:linear-gradient(0deg,rgba(5,14,28,.8),transparent 65%); opacity:1; }
+html[data-theme="xmas"] .home-hero > div { text-shadow:0 2px 9px #03101b; position:relative; z-index:1; }
+html[data-theme="xmas"] .home-hero::after {
+  content:'❄  WINTER WONDERLAND  ·  DEC 01 — 31';
+  position:absolute; top:14px; left:22px; z-index:1;
+  font-size:.64rem; font-weight:800; letter-spacing:1.7px;
+  color:#fff1cf; text-shadow:0 2px 8px #000; pointer-events:none;
+}
+html[data-theme="xmas"] .home-ava { border-color:#ffd23f; box-shadow:0 0 22px -8px #ffd23f; position:relative; z-index:1; }
+html[data-theme="xmas"] .home-name { color:#fffaf0; text-shadow:0 2px 9px #03101b; }
+html[data-theme="xmas"] .home-statusline { color:#d7ecf7; text-shadow:0 1px 7px #03101b; }
+
+/* ---- profile dialogs: snowy night frame; real pictures stay intact ---- */
+html[data-theme="xmas"] #userModal { background:rgba(3,10,18,.8); backdrop-filter:blur(7px); }
+html[data-theme="xmas"] #userModal .modal-card {
+  border:1px solid #c79a2e;
+  background:linear-gradient(165deg,#0f2a2a 0%,#0a1c20 46%,#07141a 100%);
+  box-shadow:0 28px 85px -17px #000,0 0 35px -19px #ffd23f;
+}
+html[data-theme="xmas"] #userModal .modal-banner {
+  position:relative;
+  background-image:linear-gradient(0deg,rgba(5,14,28,.55),rgba(5,14,28,.05)),url('xmas-night.svg');
+  background-size:cover; background-position:center 70%;
+}
+html[data-theme="xmas"] #userModal .modal-banner::after {
+  content:''; position:absolute; inset:0; pointer-events:none;
+  background:url('xmas-lights.svg') 0 0/140px 34px repeat-x,linear-gradient(0deg,rgba(5,14,28,.45),transparent 42%);
+}
+html[data-theme="xmas"] #userModal .modal-head { position:relative; z-index:1; }
+html[data-theme="xmas"] #userModal .modal-ava { border:3px solid #ffd23f; background:#0e2622; box-shadow:0 0 17px rgba(255,210,63,.5); }
+html[data-theme="xmas"] #userModal .modal-name { color:#fff8e6; text-shadow:0 1px 7px #03101b; }
+html[data-theme="xmas"] #userModal .tagchip { background:rgba(12,36,34,.9); border-color:#2f6d55; color:#dff3ea; }
+html[data-theme="xmas"] #userModal .modal-tabs { border-bottom:1px solid #2e6b4f; }
+html[data-theme="xmas"] #userModal .mtab.active { background:linear-gradient(120deg,#b3122e,#0f5a34); color:#fffaf0; }
+html[data-theme="xmas"] #userModal .um-sec { color:#ffd23f; }
+
+@media (max-width:1100px) {
+  html[data-theme="xmas"] .xmas-event-mark { display:none; }
+  html[data-theme="xmas"] .xmas-event { gap:12px; padding:18px 14px 13px; }
+  html[data-theme="xmas"] .xmas-event-copy { padding:4px 6px; border-radius:5px; background:rgba(5,14,28,.82); }
+  html[data-theme="xmas"] .xmas-eyebrow { letter-spacing:1px; }
+  html[data-theme="xmas"] #seasonBadge { font-size:.65rem; }
+}
+@media (max-width:960px) {
+  html[data-theme="xmas"] .xmas-event-icon { display:none; }
+  html[data-theme="xmas"] .topbar { flex-wrap:wrap; }
+}
+@media (max-width:650px) {
+  html[data-theme="xmas"] .xmas-event-copy strong { font-size:1.02rem; }
+  html[data-theme="xmas"] .home-hero::after { font-size:.56rem; letter-spacing:.8px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  html[data-theme="xmas"] .xmas-snow,
+  html[data-theme="xmas"] .xmas-sleigh { display:none; }
+  html[data-theme="xmas"] .xmas-event::after,
+  html[data-theme="xmas"] .topbar::after { animation:none; }
+}

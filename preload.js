@@ -189,6 +189,7 @@ window.electronAPI = {
   translateOverlayHide: () => ipcRenderer.invoke('translateOverlay:hide'),
   hudGift: g => ipcRenderer.invoke('hud:gift', g),
   ocrOwnWindowRects: (frameWidth, frameHeight) => ipcRenderer.invoke('ocr:ownWindowRects', { frameWidth, frameHeight }),
+  ocrGameRect: (frameWidth, frameHeight) => ipcRenderer.invoke('ocr:gameRect', { frameWidth, frameHeight }),
   translateProviders: () => ipcRenderer.invoke('translate:providers'),
 
   // i18n

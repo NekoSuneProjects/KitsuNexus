@@ -17,6 +17,12 @@
 - [x] Saved desktop overlay position/size, dedicated drag header, state replay and async now-playing updates.
 - [~] Translate the new `nav.home/quicklaunch/favorites/feed/ai/facetracking` and `navGroup.*` keys into the other 101 locales (they show English until then). — Done for 20 major languages (de ja es fr ru pl nl ko zh pt it tr uk sv ar hi id vi th cs); the other 81 still show English.
 - [ ] Repair the kitsunexus-server Community Booster role-fixture tests in that checkout's own branch (see Server section).
+- [x] Christmas theme decorated like Halloween: falling snow, fairy lights, snow drifts, winter-night art, tree, sleigh, Christmas countdown (assets/xmas.css + xmas-*.svg).
+- [ ] Check the snow's CPU cost on a low-end PC with hardware acceleration off (it animates two full-window layers with transforms; Settings → Theme can switch it off).
+- [x] OCR translate reads only inside the VRChat window (crop to the game area; nothing read while VRChat isn't visible).
+- [ ] Live-test OCR "Only read inside the VRChat window" with VRChat on a second monitor and at non-100% Windows scaling.
+- [x] Favourite groups in the friends bar list only online friends; offline favourites go to Offline.
+- [ ] Home → Quick Access "Friends" button shows an empty box on Windows 10: its 🫂 emoji (Emoji 13) isn't in Windows 10's emoji font. Use an older emoji or the assets/icons image.
 - [ ] Follow through on `docs/VRCHAT_FEATURE_ROADMAP.md` for advanced features, grouped moderation and account tools.
 
 - [x] Add independent desktop HUD Electron window and controls.

@@ -1672,6 +1672,7 @@ ipcMain.handle('translate:tiers', () => TRANSLATE_TIER_LABELS)
 const ocrEngine = require('./modules/integrations/osc/ocr/ocrEngine')
 ipcMain.handle('translateOverlay:show', async (e, payload) => { try { return await translateOverlay.show(payload) } catch (err) { return { ok: false, error: err.message } } })
 ipcMain.handle('translateOverlay:hide', () => { translateOverlay.hide(); return true })
+ipcMain.handle('ocr:gameRect', async (e, { frameWidth, frameHeight } = {}) => { try { return await translateOverlay.gameFrameRect(frameWidth, frameHeight) } catch (_) { return null } })
 ipcMain.handle('ocr:ownWindowRects', async (e, { frameWidth, frameHeight } = {}) => { try { return await translateOverlay.ownWindowFrameRects(frameWidth, frameHeight) } catch (_) { return [] } })
 // VRC+ gifts read off the screen by OCR -> HUD card.
 let hudGiftSeq = 0

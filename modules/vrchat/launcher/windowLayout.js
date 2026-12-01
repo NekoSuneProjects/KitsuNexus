@@ -89,4 +89,49 @@ function tileVrchatWindows (area) {
   return { ok: moved > 0, count: windows.length, moved, error: moved ? undefined : 'VRChat refused to move (is it in exclusive fullscreen?).' }
 }
 
-module.exports = { tileRects, findVrchatWindows, tileVrchatWindows }
+// Physical-pixel screen rectangle of the VRChat window's client (game) area, for OCR
+// to read only inside the game. With several VRChat windows, the focused one wins,
+// otherwise the largest. null when VRChat isn't open or is minimized.
+let clientFns = null
+function vrchatClientRect () {
+  if (process.platform !== 'win32') return null
+  const windows = findVrchatWindows()
+  if (!windows.length) return null
+  const w = win32()
+  if (!clientFns) {
+    const user = w.ffi.load('user32.dll')
+    clientFns = {
+      rect: user.func('int __stdcall GetClientRect(void *, void *)'),
+      origin: user.func('int __stdcall ClientToScreen(void *, void *)'),
+      foreground: user.func('void * __stdcall GetForegroundWindow()')
+    }
+  }
+  const fg = clientFns.foreground()
+  const fgAddr = fg ? w.ffi.address(fg) : 0n
+  let best = null
+  for (const hwnd of windows) {
+    if (w.iconic(hwnd)) continue
+    const b = Buffer.alloc(16); const p = Buffer.alloc(8)
+    if (!clientFns.rect(hwnd, b) || !clientFns.origin(hwnd, p)) continue
+    const r = { x: p.readInt32LE(0), y: p.readInt32LE(4), width: b.readInt32LE(8), height: b.readInt32LE(12) }
+    if (r.width < 100 || r.height < 100) continue
+    if (fgAddr && w.ffi.address(hwnd) === fgAddr) return r
+    if (!best || r.width * r.height > best.width * best.height) best = r
+  }
+  return best
+}
+
+// Map a screen rectangle into captured-frame pixels, given where the captured frame
+// sits on screen (same coordinate space as `rect`). Clipped to the frame; null if
+// the rectangle isn't on the captured frame at all.
+function rectInFrame (rect, captureRect, frameWidth, frameHeight) {
+  if (!rect || !captureRect || !captureRect.width || !captureRect.height) return null
+  const sx = frameWidth / captureRect.width; const sy = frameHeight / captureRect.height
+  const x0 = Math.max(0, Math.round((rect.x - captureRect.x) * sx))
+  const y0 = Math.max(0, Math.round((rect.y - captureRect.y) * sy))
+  const x1 = Math.min(frameWidth, Math.round((rect.x + rect.width - captureRect.x) * sx))
+  const y1 = Math.min(frameHeight, Math.round((rect.y + rect.height - captureRect.y) * sy))
+  return x1 - x0 >= 50 && y1 - y0 >= 50 ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } : null
+}
+
+module.exports = { tileRects, findVrchatWindows, tileVrchatWindows, vrchatClientRect, rectInFrame }
