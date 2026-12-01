@@ -87,6 +87,11 @@ This project uses the [All Contributors](https://allcontributors.org/) bot to re
 
 Use the contribution types that match your work, such as `code`, `doc`, `bug`, `ideas`, `test`, or `review`. The bot will open a pull request that updates the contributors list in `README.md`.
 
+The app's About page also credits people automatically:
+
+- **Co-authored commits.** Add a `Co-Authored-By: Your Name <email>` trailer to a commit you worked on together. Use your GitHub no-reply address (`12345+login@users.noreply.github.com`) if you want your name linked to your GitHub profile. AI assistants and bots are left out, and email addresses are never shown.
+- **Credit in the code.** Put a `// @author Your Name` comment at the top of a file you wrote. The About page lists each name with the number of files it appears in.
+
 ## Pull request checklist
 
 Before opening a pull request, please make sure:

@@ -24,6 +24,7 @@ const DEFAULTS = {
   minCutoff: 1.5, beta: 0.3, // One Euro (FoxyFace-like defaults)
   sendAll: false, // ignore the avatar config and send every v2 / HT param
   nativeEyes: true, // VRChat native eye tracking when the avatar has no FT eye params
+  leaveStatusToggles: false, // don't send Eye/Expression/LipTrackingActive (avatars that use them as menu toggles)
   faceLostMs: 600,
   // Body (pose) tracking
   body: false,
@@ -48,7 +49,7 @@ function createTrackingEngine ({ send, onStatus, loadSettings, saveSettings, now
   const bodyState = {}
   let bodyPlan = []
   let avatar = null // { id, name, fullFaceTracking, parameters }
-  let facePlan = FT.planForAvatar([], { nativeEyes: cfg.nativeEyes })
+  let facePlan = FT.planForAvatar([], { nativeEyes: cfg.nativeEyes, leaveStatusToggles: cfg.leaveStatusToggles })
   let handPlan = []
   const lastSent = new Map()
   let lastFaceAt = 0
@@ -59,7 +60,7 @@ function createTrackingEngine ({ send, onStatus, loadSettings, saveSettings, now
 
   function replan () {
     const params = avatar ? avatar.parameters : []
-    facePlan = FT.planForAvatar(params, { sendAll: cfg.sendAll, nativeEyes: cfg.nativeEyes, fullFaceTracking: !!(avatar && avatar.fullFaceTracking) })
+    facePlan = FT.planForAvatar(params, { sendAll: cfg.sendAll, nativeEyes: cfg.nativeEyes, leaveStatusToggles: cfg.leaveStatusToggles, fullFaceTracking: !!(avatar && avatar.fullFaceTracking) })
     handPlan = HT.planHands(params, { sendAll: cfg.sendAll })
     bodyPlan = BT.planBody(params, { sendAll: cfg.sendAll })
     lastSent.clear() // resend everything for the new avatar
@@ -217,7 +218,7 @@ function createTrackingEngine ({ send, onStatus, loadSettings, saveSettings, now
 
   function setConfig (patch = {}) {
     const next = { ...cfg }
-    for (const k of ['face', 'eyes', 'head', 'hands', 'mirror', 'sendAll', 'nativeEyes', 'body', 'bodyTrackers', 'bodyParams', 'jump', 'kinectSeated']) if (typeof patch[k] === 'boolean') next[k] = patch[k]
+    for (const k of ['face', 'eyes', 'head', 'hands', 'mirror', 'sendAll', 'nativeEyes', 'leaveStatusToggles', 'body', 'bodyTrackers', 'bodyParams', 'jump', 'kinectSeated']) if (typeof patch[k] === 'boolean') next[k] = patch[k]
     if (['low', 'medium', 'high'].includes(patch.jumpSensitivity)) next.jumpSensitivity = patch.jumpSensitivity
     if (['camera', 'kinect'].includes(patch.bodySource)) next.bodySource = patch.bodySource
     if (Number.isFinite(patch.height)) next.height = Math.min(2.5, Math.max(1, patch.height))
@@ -227,7 +228,7 @@ function createTrackingEngine ({ send, onStatus, loadSettings, saveSettings, now
     }
     for (const [k, lo, hi] of [['intensity', 0.2, 3], ['minCutoff', 0.05, 10], ['beta', 0, 5]]) if (Number.isFinite(patch[k])) next[k] = Math.min(hi, Math.max(lo, patch[k]))
     const filterChanged = next.minCutoff !== cfg.minCutoff || next.beta !== cfg.beta
-    const planChanged = next.sendAll !== cfg.sendAll || next.nativeEyes !== cfg.nativeEyes
+    const planChanged = next.sendAll !== cfg.sendAll || next.nativeEyes !== cfg.nativeEyes || next.leaveStatusToggles !== cfg.leaveStatusToggles
     cfg = next
     if (filterChanged) for (const f of [faceFilter, handFilter, poseFilter]) f.setOptions({ minCutoff: cfg.minCutoff, beta: cfg.beta, dCutoff: 1 })
     if (planChanged) replan()

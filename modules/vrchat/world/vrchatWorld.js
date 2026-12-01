@@ -78,7 +78,7 @@ const media = createWorldMediaTracker({ onChange: () => { state.media = media.cu
 // events again (consumers dedupe on it).
 let onEvent = null
 function setEventListener (fn) { onEvent = typeof fn === 'function' ? fn : null }
-function event (e) { if (onEvent) { try { onEvent(e) } catch (err) { console.warn('vrc world event listener:', err.message) } } }
+function event (e) { if (onEvent) { try { onEvent({ ...e, replay: primingActivity }) } catch (err) { console.warn('vrc world event listener:', err.message) } } }
 
 function buildUrls () {
   state.worldUrl = state.worldId ? `https://vrchat.com/home/world/${state.worldId}` : ''

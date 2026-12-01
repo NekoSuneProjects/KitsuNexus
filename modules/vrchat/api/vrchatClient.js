@@ -216,10 +216,12 @@ async function paced (label, fn) {
   return out
 }
 
-async function call (name, options, fallback, message) {
+async function call (name, options, fallback, message, guard) {
   if (isRateLimited()) return rateLimitedResult()
   const label = fallback && fallback.url ? `${fallback.method || 'GET'} ${fallback.url}` : String(name)
-  const out = await schedule(label, () => send(name, options, fallback, message))
+  const out = await schedule(label, () => guard && !guard()
+    ? { ok: false, error: 'VRChat account changed. Reload and try again.' }
+    : send(name, options, fallback, message))
   if (out && out.thrown) throw out.thrown
   return out
 }
@@ -244,8 +246,8 @@ async function send (name, options, fallback, message) {
   }
 }
 
-async function request (method, url, query, body, message) {
-  return call(null, null, { method, url, query, body }, message)
+async function request (method, url, query, body, message, guard) {
+  return call(null, null, { method, url, query, body }, message, guard)
 }
 
 // Cached, de-duplicated call. `failTtl` (optional) also caches a failed result for that

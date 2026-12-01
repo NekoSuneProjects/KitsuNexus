@@ -142,10 +142,10 @@ function persist () {
 // `groupId` (grp_… ) is only meaningful for type 'world' too — set when the instance was a
 // real VRChat Group instance (Community Ranks' auto-detected event participation, see
 // autoEventCount() below), left blank for a plain public/friends/invite instance.
-function log (type, name, detail, world, worldId, groupId) {
+function log (type, name, detail, world, worldId, groupId, at = Date.now()) {
   if (!db) return
   db.run('INSERT INTO events (ts,type,name,detail,world,world_id,group_id) VALUES (?,?,?,?,?,?,?)',
-    [Date.now(), String(type), name || '', detail || '', world || '', worldId || '', groupId || ''])
+    [at, String(type), name || '', detail || '', world || '', worldId || '', groupId || ''])
   persist()
 }
 
