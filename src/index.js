@@ -30,6 +30,12 @@ const zitadelAuthRoutes = require('./routes/zitadelAuth')
 const currentUser = require('./middleware/currentUser')
 const asyncHandler = require('./utils/asyncHandler')
 const discordBotGateway = require('./discord/discordBotGateway')
+const { createAvatarRelay } = require('./services/avatarRelay')
+const avatarRelay = createAvatarRelay({ authorize: async tokenHash => {
+  const device = await db.Device.findOne({ where: { tokenHash, status: 'paired' } })
+  if (!device || !await db.User.findByPk(device.userId)) return null
+  return { id: device.id, userId: device.userId, name: device.name }
+} })
 
 const app = express()
 
@@ -74,6 +80,7 @@ app.use(discordOauthRoutes)
 app.use(twitchOauthRoutes)
 app.use(discordStatusRoutes)
 app.use(pairingRoutes)
+app.use(require('./routes/avatarRelay').routes(avatarRelay))
 app.use(meRoutes)
 app.use(favoritesSyncRoutes)
 app.use(historySyncRoutes)
@@ -94,9 +101,10 @@ app.use((err, req, res, next) => {
 
 db.init()
   .then(() => {
-    app.listen(config.port, () => {
+    const server = app.listen(config.port, () => {
       console.log(`KitsuNexus server listening on ${config.siteUrl} (port ${config.port})`)
     })
+    avatarRelay.attach(server)
     // Non-blocking and optional: the rest of this server (accounts, Favorites sync) has to
     // keep working with no Discord app configured at all, or if the bot token is bad/Discord
     // is briefly unreachable — a login retry shouldn't take the whole site down with it.

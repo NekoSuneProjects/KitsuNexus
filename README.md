@@ -50,7 +50,17 @@ Discord backend, which this project absorbs. Intended production domain:
   from the `server` branch. Enable **Publish image** only when you want to upload the
   `latest` and `sha-<server commit>` tags to GHCR. A build-only run stores neither
   a registry image nor a GitHub Actions build cache.
-- ❌ Avatar-switch relay (WebSocket) — not started
+- ✅ Avatar-switch relay (WebSocket) — enable **Allow avatar switching from my paired website**
+  in the desktop app's Cloud Sync settings, then use **Dashboard → Devices → Switch avatar**.
+  Select a connected desktop and paste an `avtr_...` ID. Only that paired desktop calls
+  VRChat; the server never receives VRChat credentials. Commands expire, require session-bound
+  CSRF protection, and return a sanitized acknowledgement. The desktop must be signed in
+  to VRChat. Deploy the desktop and server changes together.
+  Reverse proxies must forward WebSocket upgrades for `/api/relay/desktop` to this Node
+  server (HTTP/1.1, `Upgrade` and `Connection` headers); production desktops require HTTPS/WSS.
+  Relay connections and pending commands live in one server process: keep a desktop's socket
+  and its website requests on that process when using multiple replicas. Requests are never
+  queued for offline desktops, and a timeout does not prove that VRChat did not switch.
 
 See the KitsuNexus repo's `TODO.md` ("☁️ Cloud backend" section) for the full plan.
 

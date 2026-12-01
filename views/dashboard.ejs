@@ -1,3 +1,4 @@
+<script src="/avatar-relay.js" defer></script>
 <div class="shell">
   <nav class="shell-sidebar" id="shellNav">
     <button class="shell-nav-btn" data-panel="overview"><span class="ico">📊</span> Overview</button>
@@ -91,6 +92,17 @@
 
     <section class="shell-panel" data-panel="devices">
       <h1 style="font-size:1.4rem;margin:0 0 16px">🔗 Connected devices</h1>
+      <div class="feature-card" style="margin-bottom:20px">
+        <h3>Switch avatar on a desktop</h3>
+        <p class="muted">Enable avatar relay in the paired desktop app's Cloud Sync settings and sign into VRChat there. Choose the desktop that should wear the avatar.</p>
+        <label for="relayDevice" style="display:block;margin:8px 0 4px">Desktop</label>
+        <select id="relayDevice" style="max-width:100%;background:var(--panel2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 10px"><option value="">Load connected desktops</option></select>
+        <button class="btn" type="button" id="relayRefresh">Refresh desktops</button>
+        <label for="relayAvatar" style="display:block;margin:12px 0 4px">Avatar ID</label>
+        <input id="relayAvatar" style="width:100%;max-width:440px;box-sizing:border-box;background:var(--panel2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 10px" placeholder="avtr_00000000-0000-0000-0000-000000000000" maxlength="41">
+        <button class="btn primary" type="button" id="relaySwitch">Wear avatar</button>
+        <p id="relayStatus" role="status" class="muted">The website never receives your VRChat password or session cookies.</p>
+      </div>
       <% if (!devices.length) { %>
         <p class="muted">No devices paired yet — go to Settings ▸ ☁ Cloud Sync in the app and connect to this server.</p>
       <% } else { %>
