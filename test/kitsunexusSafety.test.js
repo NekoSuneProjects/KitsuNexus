@@ -144,3 +144,32 @@ test('master switch off: nothing alerts and nothing is fetched', async () => {
   assert.equal(await s.svc.refresh({ force: true }), false)
   assert.equal(server.calls.length, 0)
 })
+
+test('amplitude.cache: listed avatar worn by a player alerts once, with their name; partial writes are retried', async () => {
+  const fs = require('fs')
+  const os = require('os')
+  const path = require('path')
+  const { createAmplitudeWatcher } = require('../modules/security/amplitudeWatcher')
+  const entries = [{ targetType: 'avatar', targetId: AVTR, displayName: 'Lagger 9000', category: 'crasher', label: 'Crasher', severity: 'high', reason: 'Crashes Quest' }]
+  const s = setup({ server: fakeServer({ entries }) })
+  await s.svc.refresh({ force: true })
+  s.svc.updateWorld(world([{ id: USR, displayName: 'Wearer' }]))
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kn-amp-'))
+  const file = path.join(dir, 'amplitude.cache')
+  const watcher = createAmplitudeWatcher({ filePath: file, onEvents: ev => s.svc.scanAmplitudeEvents(ev) })
+  const events = [
+    { insert_id: 'a1', event_type: 'Moderation_ShowUserAvatar', user_id: ME, event_properties: { avatarId: AVTR, targetUserId: USR } },
+    { insert_id: 'a2', event_type: 'Moderation_ShowUserAvatar', user_id: ME, event_properties: { avatarId: 'avtr_00000000-0000-4000-8000-000000000001', targetUserId: USR } }
+  ]
+  fs.writeFileSync(file, JSON.stringify(events).slice(0, 40)) // half-written
+  watcher.check()
+  assert.equal(s.alerts.length, 0)
+  fs.writeFileSync(file, JSON.stringify(events))
+  watcher.check()
+  assert.equal(s.alerts.length, 1)
+  assert.match(s.alerts[0].detail, /Wearer is wearing a listed avatar/)
+  fs.writeFileSync(file, JSON.stringify([...events, { insert_id: 'a3', event_type: 'Other', event_properties: { foo: 1 } }]))
+  watcher.check()
+  assert.equal(s.alerts.length, 1, 're-reading the same events does not re-alert')
+  fs.rmSync(dir, { recursive: true, force: true })
+})

@@ -22,8 +22,11 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **Child-safety and crasher alerts for players, avatars and groups.** When paired with
   kitsunexus.nekosunevr.co.uk (Settings › Cloud Sync), the app downloads the server's
   admin-run safety lists and warns when a listed player is in your instance, the instance
-  belongs to a listed group, or a listed avatar shows up (by avtr_ id in the log, or by
-  the listed avatar's exact name, which is marked as a name match). The full list is
+  belongs to a listed group, or a listed avatar shows up. Avatars are matched by id from
+  VRChat's analytics queue (`%TEMP%\VRChat\VRChatmplitude.cache`, which pairs an
+  avatar id with the player wearing it — e.g. Show Avatar / Reset to default), by avtr_ id
+  in the log, or by the listed avatar's exact name (marked as a name match). The cache is
+  only read and checked on this PC; nothing from it is uploaded. The full list is
   re-downloaded every 10 minutes so removed entries drop off, and it is cached for
   offline use. Listed users also get a red warning chip on their profile.
 - **Just B Club rank tag on profiles.** Profiles show "JBC VIP", "JBC Executive",

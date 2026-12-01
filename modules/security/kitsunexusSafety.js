@@ -13,7 +13,9 @@
 //    Downloads, anything else) is checked locally — URLs are never uploaded.
 //  - Safety lists (child-safety risk / crasher): players in your instance (usr_), the
 //    instance's group (grp_), and avatars (avtr_ ids seen in the log, or a listed avatar's
-//    exact name when VRChat logs "Switching X to avatar <name>").
+//    exact name when VRChat logs "Switching X to avatar <name>"), plus avatar ids from
+//    VRChat's analytics queue (amplitude.cache — see amplitudeWatcher.js), which pairs an
+//    avatarId with the targetUserId wearing it.
 //  - Just B Club: rank tag (VIP / Executive / Elite / Legend / Mod / Group Supporter) for a
 //    profile, by VRChat display name.
 
@@ -69,6 +71,7 @@ function createKitsuNexusSafety ({
   const jbcCache = new Map() // normalised name -> { at, user }
   let context = ''
   const alerted = new Set()
+  let roster = new Map() // usr_ id -> display name, from the latest world update
 
   function opts () {
     const o = (typeof getOptions === 'function' && getOptions()) || {}
@@ -181,6 +184,7 @@ function createKitsuNexusSafety ({
     if (!o.lists || !entries.size) return []
     const out = []
     const me = String(getAccountId() || '').toLowerCase()
+    roster = new Map((world.playersDetailed || []).filter(p => p.id).map(p => [String(p.id).toLowerCase(), p.displayName]))
     for (const p of world.playersDetailed || []) {
       const id = String(p.id || '').toLowerCase()
       if (!id || id === me) continue
@@ -232,6 +236,32 @@ function createKitsuNexusSafety ({
       if (sw) {
         const e = avatarNames.get(sw[2].trim().toLowerCase())
         if (e) out.push(entryAlert(e, { name: `${sw[1]} → ${sw[2]}`, where: 'Wearing an avatar with a listed name (name match, not id)' }))
+      }
+    }
+    return out.filter(Boolean)
+  }
+
+  // Events from VRChat's amplitude.cache. Only checked locally against the safety list —
+  // nothing from the cache is uploaded anywhere.
+  function scanAmplitudeEvents (events) {
+    const o = opts()
+    if (!o.enabled || !o.lists || !entries.size || !Array.isArray(events)) return []
+    const me = String(getAccountId() || '').toLowerCase()
+    const out = []
+    for (const ev of events) {
+      const props = ev && ev.event_properties
+      if (!props || typeof props !== 'object') continue
+      const ids = new Set()
+      for (const v of Object.values(props)) {
+        if (typeof v === 'string') for (const m of v.matchAll(ID_RE)) if (m[1].toLowerCase() === 'avtr') ids.add(m[0].toLowerCase())
+      }
+      if (!ids.size) continue
+      const target = String(props.targetUserId || '').toLowerCase()
+      if (target && target === me) continue
+      const who = target ? (roster.get(target) || target) : ''
+      for (const id of ids) {
+        const e = entries.get(id)
+        if (e) out.push(entryAlert(e, { name: who ? `${who} → ${e.displayName || 'avatar'}` : e.displayName, where: who ? `${who} is wearing a listed avatar` : 'Listed avatar seen in your instance' }))
       }
     }
     return out.filter(Boolean)
@@ -298,7 +328,7 @@ function createKitsuNexusSafety ({
   function reset () { context = ''; alerted.clear() }
 
   loadCache()
-  return { refresh, updateWorld, scanLine, jbcLookup, profile, status, reset, _entries: () => entries }
+  return { refresh, updateWorld, scanLine, scanAmplitudeEvents, jbcLookup, profile, status, reset, _entries: () => entries }
 }
 
 module.exports = { createKitsuNexusSafety, jbcRank, isOfficial, OFFICIAL_URL }

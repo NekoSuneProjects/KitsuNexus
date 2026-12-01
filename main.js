@@ -173,6 +173,13 @@ const kitsunexusSafety = createKitsuNexusSafety({
   }
 })
 setVrcWorldLineListener((line, meta) => kitsunexusSafety.scanLine(line, meta))
+// Avatar ids other players wear aren't in VRChat's log; its analytics queue
+// (%TEMP%\VRChat\VRChatmplitude.cache) pairs some with the wearer. Checked locally only.
+const { createAmplitudeWatcher } = require('./modules/security/amplitudeWatcher')
+const amplitudeWatcher = createAmplitudeWatcher({
+  enabled: () => settings.get('safetyAlertsEnabled', true) && settings.get('safetyListAlertsEnabled', true),
+  onEvents: events => kitsunexusSafety.scanAmplitudeEvents(events)
+})
 ipcMain.handle('safety:status', () => kitsunexusSafety.status())
 ipcMain.handle('safety:refresh', async () => { await kitsunexusSafety.refresh({ force: true }); return kitsunexusSafety.status() })
 ipcMain.handle('safety:profile', (e, { userId, displayName } = {}) => kitsunexusSafety.profile(userId, displayName).catch(err => ({ safety: null, jbc: null, error: err.message })))
@@ -641,6 +648,7 @@ app.whenReady().then(async () => {
   // Auto-launch ToNSaveManager in the background on app start (downloads it first if missing).
   if (settings.get('tonAutoManager', false)) tonManager.ensureRunning().then(r => { if (r && r.ok) push('tonmgr:status', { installed: true, running: true }) }).catch(() => {})
   if (settings.get('screenshotMetadata', false)) screenshotMetadata.start()
+  amplitudeWatcher.start()
   startVrcWorld(w => {
     massLeaveAlerts.update(w)
     joinSafetyAlerts.update(w)
