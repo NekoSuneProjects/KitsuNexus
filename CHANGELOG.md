@@ -2344,7 +2344,7 @@ This release includes the Windows updater reliability fixes, the optional Commun
   items, locations, rounds) by unlock state. Combines with the existing search
   (names + unlock hints), and the header shows a live "showing N" count while a
   filter or search is active. Active category/filter buttons are now highlighted.
-- **AudioLink avatar parameter reference** — the AudioLink tab and `FEATURES.md`
+- **AudioLink avatar parameter reference** — the AudioLink tab and `docs/FEATURES.md`
   now document the exact OSC avatar parameters the app sends (Low/Bass/Mid/Treble/
   Volume/Peak floats `0.0–0.92` + `Beat` bool) and how to add them to an avatar.
 - **Import a ToN save code** — paste a `[START]…[END]` code (from ToNSaveManager,
@@ -2676,7 +2676,7 @@ built on the proven OSCAudiolink architecture.
 - New dependency: `discord.js` (run `npm install`).
 
 ### Docs & policies
-- New **[FEATURES.md](FEATURES.md)** — full feature list + safety summary (no data
+- New **[FEATURES.md](docs/FEATURES.md)** — full feature list + safety summary (no data
   collected/shared, no code injection into VRChat or any app, account/ban risk is the
   user's own and tied to following each platform's ToS).
 - **README** rebranded with banner; **TOS / PRIVACY / DISCLAIMER** updated for the new

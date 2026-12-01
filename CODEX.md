@@ -19,7 +19,7 @@ This is Codex's counterpart to [CLAUDE.md](CLAUDE.md). Work on this repo bounces
 - If a request is ambiguous about which tab/feature an icon is for, ask rather than guessing a
   file name.
 
-## [TODO-ICONS.md](TODO-ICONS.md) — your own todo list
+## [TODO-ICONS.md](docs/TODO-ICONS.md) — your own todo list
 
 - This is your working todo list for icon/image tasks, separate from `TODO.md` (which is Claude's
   code-level todo list).
