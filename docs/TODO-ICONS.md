@@ -1,13 +1,13 @@
 # Icon / Image TODO (Codex)
 
-Working todo list for icon and image generation work — see [CODEX.md](CODEX.md) for how to use
-this file. Separate from [TODO.md](TODO.md), which is Claude's code-level todo list.
+Working todo list for icon and image generation work — see [CODEX.md](../CODEX.md) for how to use
+this file. Separate from [TODO.md](../TODO.md), which is Claude's code-level todo list.
 
 Legend: `[x]` done · `[~]` partial · `[ ]` todo
 
 ## Sidebar icons (assets/icons/)
 
-All sidebar tabs currently listed in [assets/icons/README.md](assets/icons/README.md) have a
+All sidebar tabs currently listed in [assets/icons/README.md](../assets/icons/README.md) have a
 matching icon file, except the new one below (added 2026-07-19).
 
 - [x] Full sidebar icon set generated and matches the table in `assets/icons/README.md`

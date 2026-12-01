@@ -293,8 +293,8 @@ jobs:
           {
             printf "\n---\n## 📦 Downloads\n"
             printf -- "- **Windows:** \`KitsuNexus-Setup-%s.exe\` (installer), \`KitsuNexus-Portable-%s.exe\`, or \`.zip\`\n" "$VERSION" "$VERSION"
-            printf -- "- **Linux (x64):** \`.AppImage\` / \`.deb\`\n"
-            printf -- "- **Linux (arm64):** \`.AppImage\` / \`.deb\`\n"
+            printf -- "- **Linux (x64):** \`.AppImage\` / \`.tar.gz\`\n"
+            printf -- "- **Linux (arm64):** \`.AppImage\` / \`.tar.gz\`\n"
             printf -- "\n> Installers are unsigned, so Windows SmartScreen may warn on first run — click *More info → Run anyway*.\n"
             if [ -s vt-notes.md ]; then printf "\n"; cat vt-notes.md; fi
           } >> NOTES.md
@@ -358,9 +358,10 @@ jobs:
               *.zip)              label="🪟 Windows App ZIP" ;;
               *arm64*.AppImage)   label="🐧 Linux ARM64 (.AppImage)" ;;
               *aarch64*.AppImage) label="🐧 Linux ARM64 (.AppImage)" ;;
-              *arm64*.deb)        label="🐧 Linux ARM64 (.deb)" ;;
+              *arm64*.tar.gz)     label="🐧 Linux ARM64 (.tar.gz)" ;;
+              *aarch64*.tar.gz)   label="🐧 Linux ARM64 (.tar.gz)" ;;
               *.AppImage)         label="🐧 Linux x64 (.AppImage)" ;;
-              *.deb)              label="🐧 Linux x64 (.deb)" ;;
+              *.tar.gz)           label="🐧 Linux x64 (.tar.gz)" ;;
               *)                  continue ;;
             esac
             DOWNLOADS="${DOWNLOADS}[${label}](${url})"$'\n'

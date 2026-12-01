@@ -78,6 +78,10 @@ function buildArgs (profile, instanceUri) {
   if (Number.isFinite(fps) && fps > 0) args.push(`--fps=${fps}`)
   const { inPort, outPort } = oscPortsForProfileId(profile.id)
   args.push(`--osc=${inPort}:127.0.0.1:${outPort}`)
+  // VRChat's documented `--midi=<device>` picks the MIDI input by (partial) name, so
+  // each profile can listen to a different device. One argv entry, so spaces are fine.
+  const midi = String(profile.midi || '').replace(/["\r\n]/g, '').trim()
+  if (midi) args.push(`--midi=${midi}`)
   if (profile.customArgs) {
     String(profile.customArgs).split(/\s+/).filter(Boolean).forEach(tok => args.push(tok))
   }

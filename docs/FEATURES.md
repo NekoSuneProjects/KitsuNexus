@@ -172,7 +172,7 @@ client itself.
 - **Do not** use the app for anything **illegal, criminal, harmful, or damaging**. Provide
   only credentials you are authorized to use.
 
-See [DISCLAIMER.md](DISCLAIMER.md), [TOS.md](TOS.md), and [PRIVACY.md](PRIVACY.md) for the
+See [DISCLAIMER.md](../DISCLAIMER.md), [TOS.md](../TOS.md), and [PRIVACY.md](../PRIVACY.md) for the
 full text.
 
 ---

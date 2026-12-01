@@ -5,6 +5,289 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [1.0.85] - 2026-12-01
+
+### Added
+- **A proper Christmas theme: Winter Wonderland (December 1–31).**
+  The December theme was only a colour change. It now gets the same treatment as
+  Halloween: gently falling snow over the whole window, twinkling fairy lights under
+  the title bar, snow drifts on the sidebar and panels, a moonlit winter-night scene
+  (aurora, snowy pines, a cabin with lit windows) on the event banner, Home and
+  profile dialogs, a decorated tree with presents in the friends bar, a candy-cane
+  highlight on the active tab, and Santa's sleigh crossing the sky now and then. The
+  banner counts the sleeps to Christmas, says Merry Christmas on the day, then counts
+  down to New Year. The snow can be switched off (Settings → Theme). It pauses while
+  the window is hidden and is turned off for "reduce motion". Like Halloween,
+  everything is scoped to the theme and disappears when December ends.
+- **OCR translate reads only inside the VRChat window.**
+  Screen translate captured the whole screen, so text from browsers, Discord or other
+  apps next to VRChat was read and translated too. Each capture is now cropped to the
+  VRChat window's game area (found with Win32 window lookups), and the read area
+  (e.g. "bottom third") is taken inside that window. While VRChat is closed,
+  minimized or on another monitor, nothing is read. The whole screen is still
+  captured underneath, because Windows returns black frames when capturing a
+  DirectX game window directly. "Only read inside the VRChat window" (on by default)
+  turns this off.
+- **Paired-desktop avatar switching from the website over WebSocket.**
+  Enable avatar relay in Cloud Sync, then select a connected desktop and avatar ID
+  under the website Dashboard's Devices tab. The desktop performs the VRChat API
+  call and acknowledges the result; the backend never receives VRChat credentials.
+  Requests are owner-scoped and session/CSRF protected, expire quickly, reject
+  replays, and stop when pairing is revoked or the desktop opts out. The server
+  and desktop changes must be deployed together.
+- **Defer optional OCR and SQLite startup costs until use.**
+  Tesseract is loaded when a local OCR worker is needed. History and Local Favorites
+  open their WASM databases on activity or data access, with ordered buffered history
+  writes, initialization deduplication and shutdown flushing. Passive empty reads
+  on a new setup no longer open SQLite. Existing cached data still loads when read.
+- **Friends sidebar favourite groups and online-count badge.**
+  Favourite categories now include offline and website-only friends, with people
+  in your instance shown first. The badge counts the full loaded list even while
+  searching. Logout invalidates in-flight loads and cached favourite groups, and
+  failed avatar images fall back to the logo without an error loop.
+- **Possible lobby crash overlay when more than five players leave within one second.**
+  Counts distinct, currently present players using live VRChat log timestamps,
+  including bursts split across log polls. The priority warning appears centrally
+  for 20 seconds, plays the disconnect sound once, and has a 30-second cooldown.
+  Historical log replay, duplicate leave lines and your own instance exit do not
+  trigger it. Overlay settings include a separate toggle and a test button. The
+  wording says "possible" because mass departures do not prove a lobby crash.
+- **Upload profile pictures, profile banners and owned avatar/world thumbnails without Unity.**
+  The Profile Editor and My Content pages now have image pickers with a local PNG/JPEG
+  preview and centred crop before Upload & apply. Uploads use the authenticated, paced
+  VRChat SDK; ownership and account identity are checked again before applying, and
+  a failed apply can retry the same uploaded file. Custom banners require VRC+.
+  New image URLs refresh in the editor and profile dialogs.
+- **Centre-screen alerts for VRChat staff and players on your block list.**
+  With VRChat signed in, the current instance roster is checked by user ID against
+  your block list and the account's `admin_moderator` tag. A separate click-through
+  desktop notification stays for 20 seconds and plays the supplied VRChat disconnect
+  MP3 once. Notices queue in order, skip departed players, and suppress duplicate
+  joins and historical log entries. The Overlay tab includes an on/off switch and
+  a notification/sound test. This cannot identify people who blocked you or staff
+  whose account does not expose the staff tag.
+  Staff use a separate "VRChat Staff joined" notice; blocked players use a
+  "Blocked player joined" notice stating that the named player is on your block
+  list. Players matching both receive two separate queued notifications.
+- **One-click local build scripts for testing builds without GitHub Actions.**
+  Double-click `build-portable.bat` to get just the portable `.exe`, or `build-windows.bat` for the
+  installer, portable and zip together. On Linux, run `./build.sh` for the AppImage and `.tar.gz`
+  (`./build.sh linux-dir` gives a quick unpacked folder). Each script installs dependencies on first
+  run, builds the updater helper the same way CI does if it's missing, skips code signing, never
+  publishes, and opens or prints the `dist` folder when it's done.
+- **Option to leave an avatar's `*TrackingActive` menu toggles alone.**
+  Face, Hands & Body → "Leave the avatar's *TrackingActive menu toggles alone". Some
+  avatars (e.g. Echo FT) use `EyeTrackingActive` / `ExpressionTrackingActive` /
+  `LipTrackingActive` as expression-menu toggles. KitsuNexus sent them as VRCFT
+  status flags on every avatar load, which turned a toggle the user had switched off
+  back on. With the option on they are never sent, not even "off" when tracking stops.
+- **Custom proxy URL for TikTok TTS.**
+  TikTok TTS relies on free community proxies that come and go. The TikTok row now
+  has an optional proxy URL field that is tried first, with the built-in proxies as
+  fallback. Only http(s) URLs are accepted.
+- **My Content lists every avatar and world, not just the first page.**
+  Own avatars (50 per page) and worlds (100 per page) are paged up to 2,000 items,
+  stopping on a short page or a page VRChat repeats. If a later page fails, the
+  pages already loaded are still shown with a note to refresh.
+- **Favorited users who are no longer friends show their name.**
+  The Favorites page now looks up favorited non-friends one by one in the background
+  (at most 40 per visit, paced, cached for 15 min, misses cached for 6 h), then
+  redraws, instead of leaving a raw `usr_…` ID. A slower earlier page load also can
+  no longer overwrite a newer one.
+- **VRChat settings backup and restore (VRChat Tools).**
+  Backs up VRChat's local settings (graphics, audio, mic, comfort, menu options),
+  which it keeps in the Windows registry under `HKCU\Software\VRChat\VRChat`, to a
+  `.reg` file using Windows' own `reg.exe`, and restores them later. Restore refuses
+  any file that touches another registry key or deletes keys, refuses while VRChat is
+  running (it rewrites its settings on exit), and backs up the current settings first
+  so a restore can be undone.
+- **Customizable Home dashboards.**
+  Home → ✎ Customize: show, hide and reorder the Home widgets, and keep several named
+  dashboards to switch between. There are nine new live widgets: Now Playing, Heart
+  Rate, PC, Network, Current World, Weather, Terrors of Nowhere, Discord Voice and
+  Streams. They show the same live data as the chatbox and refresh only while Home is
+  open.
+- **VoxBoard: a voice-triggered soundboard (Tools).**
+  Say a trigger phrase and its sound plays: a sound file on the output you choose
+  (for example a virtual cable into VRChat), or a Soundpad sound. Speech is recognised
+  offline with the same Whisper model as Speech-to-Text, downloaded the first time.
+  Silent clips are skipped, phrases match whole words, longer phrases win over shorter
+  ones inside them, and each sound has a cooldown.
+- **Terrors of Nowhere lifetime stats without ToNSaveManager.**
+  Deaths, rounds survived, stuns, damage and play time are now read from your newest
+  save code. The save stores each value multiplied by a per-player key, wrapping at
+  32 bits; multiplying by the key's modular inverse recovers the exact value, which
+  an edited test save with round-number stats confirms. VRChat's log counters now
+  fill the "this session" figures instead.
+- **ToN save codes already in the VRChat log are backed up when the app starts.**
+  The first read of a log used to skip them, so starting KitsuNexus partway through a
+  session lost those backups. They are now added with their log time (no duplicates),
+  and the newest one is decoded for achievements and stats.
+- **Quick Launch: MIDI device per profile and window auto-layout.**
+  Each profile can pick a MIDI input (VRChat's `--midi=<device>` launch option, with
+  device suggestions). A new Window layout card tiles every open VRChat window in a
+  grid on the screen you choose, either on demand or automatically once the windows
+  from "Launch selected" have opened. VRChat has to run in a window, not exclusive
+  fullscreen.
+- **Opt-in accent colour (Settings → Theme).**
+  Pick your own highlight colour for buttons, highlights and the ▶ launch button. It's
+  off by default, so the shipped colours stay, and holiday themes still take over
+  while they run.
+- **About page credits co-authors and `@author` markers.**
+  Besides GitHub contributors, About now lists people from `Co-Authored-By:` commit
+  trailers (read from the GitHub commits API, so it works in installed builds) and
+  from `// @author Name` comments in the code. AI assistants and bots are left out,
+  and only names are shown. How to use both is documented in CONTRIBUTING.md.
+- **Synced lyrics in the desktop HUD.**
+  The HUD's lyrics widget now shows the line being sung, plus the next one, from
+  LRCLIB (a free public lyrics database). Lyrics are only looked up while the widget
+  is on, and only the track's artist, title and length are sent (see PRIVACY.md).
+- **"Move HUD to this screen" (Overlay tab).** Places the desktop HUD on the monitor
+  you choose. While attached to VRChat it keeps that spot relative to the game.
+- **Live on-screen translation over VRChat chatboxes (OCR → "lens" overlay).** When someone's chatbox says "Hola", a **"Hello"** label appears right above that bubble, wherever it is on screen.
+  - **How it works:** a transparent, click-through, always-on-top window draws the labels (`modules/vr/overlay/translateOverlay.*`). OCR now returns each line's and word's position, lines are grouped into chatbox bubbles (VRChat centres its lines), and each bubble is translated once.
+  - **Screen mapping:** a screen capture maps onto its display. A window capture maps onto the real window rectangle, which comes from Windows (`GetWindowRect`) via the window handle in the capture source id.
+  - **No feedback loops:**
+    - the label window is excluded from capture, so OCR never reads it;
+    - KitsuNexus' own on-top windows (HUD, widgets, the focused app window) are blanked out of each frame before OCR, so it never reads them back either. They're masked rather than hidden from capture, so OBS still sees them.
+  - **New "Text style: Light text on dark (VRChat chatbox)" mode:**
+    - keeps only bright, colourless pixels, which removes the scene, yellow nameplates and the grey player list;
+    - drops stray edge characters (a light read as "©");
+    - filters words by their own OCR confidence, and positions labels from word boxes, so junk next to the text can't shift the label.
+  - **Results on real VRChat screenshots:**
+    - "Hola" went from "i ) NI / Hola" in 15.7 s to a clean "Hola" → "Hello", labelled exactly over the bubble;
+    - the Spotify chatbox went from 10 junk lines to the 2 real lines.
+  - **New "Fast: English + Spanish" OCR mode** (the default): ~1–2 s per frame instead of ~3–10 s for all eight languages.
+- **VRC+ gift and badge detection (gifts to you, gift drops, Hype Train, badges).** Built and checked against real gifts on 2026-11-27.
+  - **Gifts to you, from the log (exact):** `Received Notification … of type: vrcplus, details: {{VRCPlusGift=True}}, message: "Salsa Shark has gifted you 1 months of VRC+!"` becomes a 🎁 HUD card "Salsa Shark gifted you · 1 month of VRC+", with the gifter's user id.
+  - **New badges, from the log:** `type: badge`, e.g. "Supporter - Supports VRChat through VRC+" or "VRC+ Subscriber (2 Years)".
+  - **Hype Train rewards, from the log:** e.g. "Claim your Frosty Ski Goggles + All Aboard Sticker from your inventory."
+  - **Gift drops to others, from the screen:** VRChat doesn't log these, so the OCR overlay reads the banner (e.g. "Salsa Shark gifted VRC+ 🎁 1"), labels it 🎁 on screen and posts one HUD card per gift. "Has gifted you" banners are labelled but not alerted twice, since the log already reported them.
+  - **Ignored:** the Hype Train HUD ("3/15 VRC+ gifts", "Less than 90 seconds left! Send a VRC+ Gift…"), VRChat's internal subscription check, the gifting promo notification, and `hypetrain/<instance>` refreshes (which happen on every world join).
+  - **Two OCR fixes found on a real gift screenshot:**
+    - Tesseract joined the Hype Train counter and the gift banner into one line because they share a row. Lines are now split at wide gaps between words.
+    - The banner's avatar icon was read as "Lo)". Short icon fragments at line edges are now trimmed.
+    - Both banners now read and label correctly (2 s).
+- **Auto-translate OCR and Desktop Speech-to-Text onto the desktop / VR overlay.** Text on screen, or speech in any language, is detected and translated into the language you pick ("Translate into", per feature). Text that's already in your language is skipped.
+  - Translations appear on the HUD as 🌐 cards like "Screen · ES → EN" or "Speech · FR → EN", and can still go to the chatbox.
+  - Checked end to end in the app: Spanish and French text drawn on screen was read by OCR, auto-detected and translated into English, English was skipped, and all of it showed on the desktop HUD. OCR reads take ~0.3–1.2 s after the first-time language download.
+  - **OCR reading modes** that read several languages at once: Auto Latin (EN/ES/FR/DE/IT/PT/NL/PL), Latin + Cyrillic (adds RU/UK) and Asian (EN/JA/ZH/KO). A single language is still available for the best accuracy.
+  - **OCR Read area:** whole screen, bottom third (subtitles), bottom half, centre or top half.
+  - **Less OCR noise:** low-confidence lines and stray characters are dropped, and near-identical re-reads aren't translated twice.
+- **Translator providers grouped by cost, with more of them:**
+  - **Free, no key:** Google Translate (free endpoint, detects the language), MyMemory and NekoSuneVR LibreTranslate.
+  - **Free tier:** DeepL (the free/Pro host is detected from the key), Microsoft Translator (Azure F0, 2M chars/month, with a region field), Google Cloud, and **AI translation**, which uses any provider from the AI tab, including the free ones.
+  - **Paid:** LibreTranslate.com.
+  - **Self-hosted:** LibreTranslate and Lingva.
+  - Every provider reports the detected language. Results are cached, and free providers fall back to each other on rate limits.
+- **Offline language detection** (`modules/ai/langDetect.js`). It recognises Japanese, Chinese, Korean, Cyrillic (Russian vs Ukrainian), Arabic, Hebrew, Thai, Hindi and Greek scripts, plus common words in Spanish, French, German, Italian, Portuguese, Dutch, Polish and English. That lets "already in your language" be decided without a network request; Google's free endpoint rate-limits after short bursts.
+- **TikTok TTS: 73 voices instead of 12,** every one checked to return audio (an unknown voice id is refused, so the check is real). The set covers:
+  - English US / UK / AU voices;
+  - characters: Ghostface, C-3PO, Stitch, Chewbacca, Deadpool, Grinch, Madame Leota, Pirate, Magician…;
+  - narrators: Story Teller, Wacky, Peaceful, Serious, Lord Cringe…;
+  - 12 singing voices;
+  - French, German, Spanish, Portuguese, Indonesian, Japanese, Korean and Italian voices.
+- **StreamElements TTS (the classic "Brian" streamer voice).** All 206 voices (Amazon Polly, Google and Azure) are loaded live from StreamElements' public voice list into the Voice box.
+  - New text now needs the JWT token from a free StreamElements account, sent as a Bearer token. Without one, StreamElements answers 401 "No API key was found".
+  - Only audio StreamElements' CDN already has cached still plays without a key. For "hello", that's 6 of 206 voices: Brian, Emma, Joanna, Hans, Jakub and Ewa, all Cloudflare cache hits about 101 days old. So without a token the app tries anonymously first and explains the token when it's refused.
+  - The Voice box shows each voice's name (e.g. "Маша (Masha)" for `ru-RU-Wavenet-A`), matching the StreamElements dashboard's list. That list has 205 voices: the same as the API's 206, minus Brian, which the dashboard no longer shows.
+  - Not yet exercised with a real token.
+- **TTS engines are grouped by cost:** Free — no key (3), Free tier — free account / key (7), Free trial / starter credits (9), Paid (3), and Self-hosted — free (7).
+
+### Changed
+- **The Terrors of Nowhere connection card moved from Stats to the Terrors page.**
+  Turning ToN on and using it now happen on the same page, at the top of the Terrors
+  tool cards.
+- **Param Lab and Avatar Scaling moved from Tools to OSC Apps.**
+  Both send OSC to VRChat, so they now sit with the other OSC tools.
+- **Sidebar group headings can now be translated.**
+  Added `navGroup.*` keys and the missing `nav.home`, `nav.quicklaunch`,
+  `nav.favorites`, `nav.feed`, `nav.ai` and `nav.facetracking` keys to `en.json`.
+  They are translated for 20 widely used languages (German, Japanese, Spanish,
+  French, Russian, Polish, Dutch, Korean, Chinese, Portuguese, Italian, Turkish,
+  Ukrainian, Swedish, Arabic, Hindi, Indonesian, Vietnamese, Thai and Czech); the
+  other languages show them in English for now.
+- **More auto-start options in Settings → 🚀 Startup, and you can see what started.**
+  - **New options:** 💬 Chatbox (status rotation), 🖥 Desktop HUD, 🎙 Voice assistant (Jarvis), 🎧 Desktop Speech-to-Text, 🔎 OCR screen translate, and 🚀 Configured Start apps (companion apps, and VRChat if ticked).
+  - **Startup delay:** an optional wait (0–120 s) before auto-starting, so with "Launch on system login" the network and VRChat are ready first.
+  - **Status line:** shows what really started and what didn't, with the reason (e.g. "Voice assistant (No cloud speech-to-text API key is set…)", "Kick (not set up)"). Features that report a failure without throwing (the assistant and Speech-to-Text stay "not listening") are checked after starting, so nothing is falsely shown as started.
+  - **Kick** no longer tries to connect with an empty channel name.
+  - Weather, Auto-AFK, the OSC avatar clock and screenshot metadata already remember their own on/off; the card now says so.
+  - The VR overlay is left out until it's tested in VR.
+  - Checked in the app: Chatbox, Desktop HUD, component stats, Speech-to-Text and OCR all started by themselves on launch.
+- **Desktop HUD and VR Overlay moved to the Overlay tab.** They used to sit in the Stats tab. Now all the overlays (KitsuNexus Desktop HUD, VR Overlay and OBS Overlay) are together under **Integrations → Overlay**. VR gear battery and the other readings stay in Stats.
+
+### Fixed
+- **Favourite groups in the friends bar showed offline friends.**
+  Since favourite groups were added, every favourite went into its group whatever
+  their status, so the groups filled up with offline people. Favourite groups now
+  list only friends who are online (in a world or on the website); offline
+  favourites go to the Offline section with everyone else.
+- **The chatbox "World" line and `{world}` token were always empty.**
+  Nothing ever passed the current world name to the chatbox, so both stayed blank
+  even when enabled. They now show the world you're in.
+- **Linux: startup no longer aborts at the tray icon.**
+  `createTray()` loaded `assets/icon.ico`, which Electron can't load outside Windows,
+  so `new Tray()` threw and the rest of startup (world tracker, Discord, history…)
+  never ran. Other platforms now use the PNG app icon. If no tray is available at
+  all, startup continues, "start minimized to tray" is ignored and minimize stays a
+  normal minimize, so the window can't become unreachable.
+- **A saved sidebar order no longer puts buttons under the wrong headings.**
+  The restore refilled button slots across the whole sidebar while the headings
+  stayed put. Drag-reorder now only moves a button within its own heading's group,
+  and the saved order is applied inside each group. Older scrambled saves are
+  repaired automatically, and future regrouping always wins.
+- **VR overlay: stopping it while it's still starting now cancels the start.**
+  A `stop()` during `start()`'s SteamVR wait used to be undone when the start
+  finished and set the overlay running anyway. A generation counter now cancels that
+  start and tears down what it created, without touching a newer start.
+- **Avatar Locker no longer overflows the center pane at mid window widths.**
+  Its two columns needed ~676px side by side but only stacked below an 820px window.
+  They now wrap when the pane is too narrow.
+- **Release notes and Discord announcements list the Linux `.tar.gz` downloads.**
+  Linux builds produce `.AppImage` and `.tar.gz`. The notes said `.deb`, and the
+  Discord download list had no label for the tarballs, so it left them out.
+- **Two timing-sensitive tests no longer fail under full-suite load.**
+  The updater handshake test waits up to 20 s for the helper and returns as soon as
+  the file appears. The pacing test now checks a 200 ms floor per gap plus the total
+  span, because its timestamps are taken a few async steps after dispatch.
+- **Profile editing uses the current profile endpoint and preserves empty link lists.**
+  Bio and bio links now save through `/profile/:id`, while status, status text and
+  pronouns use `/users/:id`. Reload clears old links and invalidates previously loaded
+  form state before fetching, and saves reject a changed account. My Content also
+  ignores responses from an older tab selection so a slow request cannot replace
+  the currently selected list. Finishing an image upload also preserves a content
+  tab selected while the upload was completing.
+- **Sidebar buttons ended up in the wrong categories** (Feed and Face, Hands & Body at the bottom of "General", Terrors outside "Games").
+  - **Cause:** a custom sidebar order saved before those buttons existed didn't include them, so they were sorted to the very end. The category labels stay fixed while buttons fill the slots in order, so every missing button also pushed the buttons after it into the next category.
+  - **Fix:** new buttons are now placed right after their default neighbour, the repaired order is saved, and buttons that no longer exist are dropped (`modules/ui/sidebarOrder.js`).
+  - Checked with a real saved order: Feed is back in Avatars & Media, Face, Hands & Body in Tools, and Terrors in Games, with the user's own custom ordering kept.
+- **OCR Screen Translate never worked.**
+  - Tesseract crashed on start ("worker script … must be an absolute path … Received file:///…"). In Electron's renderer, tesseract.js sees `document`, treats the page as a browser and turns its worker path into a `file://` URL, but Electron's `require` loads its Node worker code, which refuses URLs.
+  - OCR now runs in the main process (`modules/integrations/osc/ocr/ocrEngine.js`) as plain Node, which also keeps heavy recognition off the UI thread.
+  - Tesseract silently failed to cache its language data, because it doesn't create the cache folder, so it re-downloaded about 29 MB on every start. The data is now kept in `userData/tesseract`.
+- **MyMemory with "Auto-detect" showed an error as the translation** ("'AUTO' IS AN INVALID SOURCE LANGUAGE"). MyMemory can't auto-detect, so the language is now detected first.
+- **New setups default to Google's free translation endpoint**, and the free services fall back to each other when one is rate-limited or down.
+
+### Removed
+- **Unused `discordRpc.js` module.** Nothing required it; `discord.js` is the live
+  Rich Presence module.
+- **Dead ToN save decode/diff/unlock-preview code.** The panel was removed from the
+  page earlier, but its renderer handlers and the `ton:saveDecode` / `ton:saveDiff`
+  IPC were left behind. Pasting a save code still decodes and applies achievements.
+- **NekoSuneVR Ollama (AI) and NekoSuneVR LibreTranslate (Translator).** Both servers have been taken down, so they're gone from the AI and Translator provider lists.
+  - **Saved settings migrate automatically on startup:**
+    - anything still on NekoSuneVR Ollama (IntelliChat, Jarvis's own provider, Jarvis's backup) moves to **Pollinations.ai**, which is free with no key;
+    - the Translator moves to **Google Translate (free)**;
+    - a LibreTranslate entry pointing at someone's own server is kept, as "LibreTranslate (self-hosted)".
+  - **Jarvis's no-configuration fallback** is now Pollinations → OVHcloud, both free and keyless.
+  - **The HUD's Quick Chat "Translate" button** was hard-wired to the NekoSuneVR LibreTranslate, so it was failing. It now uses the Translator settings, which default to Google free.
+  - Checked in the app with old-style settings seeded: everything migrated, Jarvis answered through Pollinations, and translation worked.
+- **TikTok TTS was broken: all three community proxies had died.** Checked 2026-11-27:
+  - `tiktok-tts.weilnet.workers.dev` now only redirects (307), because the service moved to `ottsy.weilbyte.dev`, which is now used first.
+  - The `printmechanical…` worker now needs a TikTok session id (500), and `gesserit.co` is gone (404). Both were dropped.
+  - A proxy's "voice unavailable" answer is now reported instead of being treated as missing audio.
+
 ## [1.0.84] - 2026-11-27
 
 ### Added
@@ -2061,7 +2344,7 @@ This release includes the Windows updater reliability fixes, the optional Commun
   items, locations, rounds) by unlock state. Combines with the existing search
   (names + unlock hints), and the header shows a live "showing N" count while a
   filter or search is active. Active category/filter buttons are now highlighted.
-- **AudioLink avatar parameter reference** — the AudioLink tab and `FEATURES.md`
+- **AudioLink avatar parameter reference** — the AudioLink tab and `docs/FEATURES.md`
   now document the exact OSC avatar parameters the app sends (Low/Bass/Mid/Treble/
   Volume/Peak floats `0.0–0.92` + `Beat` bool) and how to add them to an avatar.
 - **Import a ToN save code** — paste a `[START]…[END]` code (from ToNSaveManager,
@@ -2393,7 +2676,7 @@ built on the proven OSCAudiolink architecture.
 - New dependency: `discord.js` (run `npm install`).
 
 ### Docs & policies
-- New **[FEATURES.md](FEATURES.md)** — full feature list + safety summary (no data
+- New **[FEATURES.md](docs/FEATURES.md)** — full feature list + safety summary (no data
   collected/shared, no code injection into VRChat or any app, account/ban risk is the
   user's own and tied to following each platform's ToS).
 - **README** rebranded with banner; **TOS / PRIVACY / DISCLAIMER** updated for the new

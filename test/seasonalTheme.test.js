@@ -25,3 +25,12 @@ test('other annual events retain their own windows', () => {
   assert.equal(seasonalTheme(new Date(2026, 11, 15)).theme, 'xmas')
   assert.equal(seasonalTheme(new Date(2026, 1, 15)).theme, 'blackgreen')
 })
+
+test('Christmas banner counts sleeps to Christmas, then days to New Year', () => {
+  const { christmasCountdown } = require('../modules/ui/seasonalTheme')
+  assert.deepEqual(christmasCountdown(new Date(2026, 11, 1, 23, 30)), { value: '24', label: 'SLEEPS TO GO' })
+  assert.deepEqual(christmasCountdown(new Date(2026, 11, 24, 0, 5)), { value: '1', label: 'SLEEP TO GO' })
+  assert.deepEqual(christmasCountdown(new Date(2026, 11, 25, 12)), { value: '🎅', label: 'MERRY CHRISTMAS' })
+  assert.deepEqual(christmasCountdown(new Date(2026, 11, 31, 9)), { value: '1', label: 'DAY TO NEW YEAR' })
+  assert.deepEqual(christmasCountdown(new Date(2026, 11, 26)), { value: '6', label: 'DAYS TO NEW YEAR' })
+})

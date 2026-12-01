@@ -3,8 +3,8 @@
 Copy/paste blocks for GitHub, the Microsoft Store, and other platforms.
 
 > **Safety:** runs entirely on your PC — no data collected, shared, or sold; never
-> injects code into VRChat or any app. See [FEATURES.md](FEATURES.md), [PRIVACY.md](PRIVACY.md),
-> [TOS.md](TOS.md), [DISCLAIMER.md](DISCLAIMER.md).
+> injects code into VRChat or any app. See [FEATURES.md](FEATURES.md), [PRIVACY.md](../PRIVACY.md),
+> [TOS.md](../TOS.md), [DISCLAIMER.md](../DISCLAIMER.md).
 > **Requests:** open an issue at <https://github.com/NekoSuneProjects/NekoSuneOSC/issues>.
 
 ---

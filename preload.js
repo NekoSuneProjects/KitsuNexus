@@ -17,6 +17,9 @@ window.addEventListener('unhandledrejection', event => {
 
 // contextIsolation is off (matches OSCAudiolink), so expose directly on window.
 window.electronAPI = {
+  avatarRelayStatus: () => ipcRenderer.invoke('avatarRelay:status'),
+  testJoinAlert: () => ipcRenderer.invoke('join-alert:test'),
+  testMassLeaveAlert: () => ipcRenderer.invoke('mass-leave:test'),
   // generic
   getSetting: (key, def) => ipcRenderer.invoke('getSetting', key, def),
   saveSetting: (key, value) => ipcRenderer.invoke('saveSetting', key, value),
@@ -103,8 +106,6 @@ window.electronAPI = {
   tonSavesClear: () => ipcRenderer.invoke('ton:savesClear'),
   tonResetAll: opts => ipcRenderer.invoke('ton:resetAll', opts),
   tonSaveImport: code => ipcRenderer.invoke('ton:saveImport', code),
-  tonSaveDecode: arg => ipcRenderer.invoke('ton:saveDecode', arg),
-  tonSaveDiff: arg => ipcRenderer.invoke('ton:saveDiff', arg),
   tonDecodeUnlocks: arg => ipcRenderer.invoke('ton:decodeUnlocks', arg),
   tonApplyUnlocks: arg => ipcRenderer.invoke('ton:applyUnlocks', arg),
   clipboardWrite: text => ipcRenderer.invoke('app:clipboard', text),
@@ -114,6 +115,8 @@ window.electronAPI = {
   updateStart: opts => ipcRenderer.invoke('update:startUpdate', opts),
   hudShow: options => ipcRenderer.invoke('hud:show', options),
   hudHide: () => ipcRenderer.invoke('hud:hide'),
+  hudMoveToDisplay: index => ipcRenderer.invoke('hud:moveToDisplay', index),
+  hudDisplays: () => ipcRenderer.invoke('hud:displays'),
   hudConfigure: options => ipcRenderer.invoke('hud:config', options),
   hudEdit: () => ipcRenderer.invoke('hud:edit'),
   hudStatus: () => ipcRenderer.invoke('hud:status'),
@@ -127,6 +130,7 @@ window.electronAPI = {
   timeOsClock: () => ipcRenderer.invoke('time:osClock'),
   timeRefresh: () => ipcRenderer.invoke('time:refresh'),
   appContributors: () => ipcRenderer.invoke('app:contributors'),
+  appCollaborations: () => ipcRenderer.invoke('app:collaborations'),
   appSupporters: () => ipcRenderer.invoke('app:supporters'),
 
   // Manage the ToNSaveManager app (download/run/stop/update)
@@ -178,6 +182,14 @@ window.electronAPI = {
 
   // translator
   translate: opts => ipcRenderer.invoke('translate:run', opts),
+  translateTiers: () => ipcRenderer.invoke('translate:tiers'),
+  hudTranslation: t => ipcRenderer.invoke('hud:translation', t),
+  ocrRecognize: (lang, image) => ipcRenderer.invoke('ocr:recognize', { lang, image }),
+  translateOverlayShow: payload => ipcRenderer.invoke('translateOverlay:show', payload),
+  translateOverlayHide: () => ipcRenderer.invoke('translateOverlay:hide'),
+  hudGift: g => ipcRenderer.invoke('hud:gift', g),
+  ocrOwnWindowRects: (frameWidth, frameHeight) => ipcRenderer.invoke('ocr:ownWindowRects', { frameWidth, frameHeight }),
+  ocrGameRect: (frameWidth, frameHeight) => ipcRenderer.invoke('ocr:gameRect', { frameWidth, frameHeight }),
   translateProviders: () => ipcRenderer.invoke('translate:providers'),
 
   // i18n
@@ -186,6 +198,7 @@ window.electronAPI = {
 
   // text-to-speech
   ttsSpeak: opts => ipcRenderer.invoke('tts:speak', opts),
+  ttsStreamElementsVoices: () => ipcRenderer.invoke('tts:streamElementsVoices'),
   ttsProviders: () => ipcRenderer.invoke('tts:providers'),
   ttsSapiVoices: () => ipcRenderer.invoke('tts:sapiVoices'),
 
@@ -230,6 +243,7 @@ window.electronAPI = {
   vrchatNotifications: () => ipcRenderer.invoke('vrchat:notifications'),
   vrchatAcceptFriend: id => ipcRenderer.invoke('vrchat:acceptFriend', id),
   vrchatUser: id => ipcRenderer.invoke('vrchat:user', id),
+  vrchatUsersBasic: ids => ipcRenderer.invoke('vrchat:usersBasic', ids),
   vrchatFriendRequest: id => ipcRenderer.invoke('vrchat:friendRequest', id),
   vrchatRequestInvite: (id, slot) => ipcRenderer.invoke('vrchat:requestInvite', { id, slot }),
   vrchatUnfriend: id => ipcRenderer.invoke('vrchat:unfriend', id),
@@ -251,6 +265,10 @@ window.electronAPI = {
   vrchatWorldName: id => ipcRenderer.invoke('vrchat:worldName', id),
   vrchatGroup: id => ipcRenderer.invoke('vrchat:group', id),
   vrchatUpdateProfile: fields => ipcRenderer.invoke('vrchat:updateProfile', fields),
+  vrchatOwnProfile: () => ipcRenderer.invoke('vrchat:ownProfile'),
+  vrchatImageChoose: target => ipcRenderer.invoke('vrchat:imageChoose', target),
+  vrchatImageApply: token => ipcRenderer.invoke('vrchat:imageApply', token),
+  vrchatImageDiscard: token => ipcRenderer.invoke('vrchat:imageDiscard', token),
   vrchatSelectAvatar: id => ipcRenderer.invoke('vrchat:selectAvatar', id),
   vrchatDeleteAvatar: id => ipcRenderer.invoke('vrchat:deleteAvatar', id),
   vrchatCreateInstance: (worldId, access, region) => ipcRenderer.invoke('vrchat:createInstance', { worldId, access, region }),
@@ -368,6 +386,8 @@ window.electronAPI = {
   quickLaunchBrowseExe: () => ipcRenderer.invoke('quickLaunch:browseExe'),
   quickLaunchLaunch: (profile, instanceInfo) => ipcRenderer.invoke('quickLaunch:launch', { profile, instanceInfo }),
   quickLaunchLaunchAll: (profiles, instanceInfo) => ipcRenderer.invoke('quickLaunch:launchAll', { profiles, instanceInfo }),
+  quickLaunchTile: () => ipcRenderer.invoke('quickLaunch:tile'),
+  quickLaunchDisplays: () => ipcRenderer.invoke('quickLaunch:displays'),
   dataExport: () => ipcRenderer.invoke('data:export'),
   dataImport: () => ipcRenderer.invoke('data:import'),
 
@@ -393,6 +413,7 @@ window.electronAPI = {
   // soundpad
   soundpadCmd: (action, index) => ipcRenderer.invoke('soundpad:cmd', { action, index }),
   soundpadList: () => ipcRenderer.invoke('soundpad:list'),
+  voxboardPickSound: () => ipcRenderer.invoke('voxboard:pickSound'),
 
   // media keys (SpotiOSC)
   mediaKey: action => ipcRenderer.invoke('media:key', action),
@@ -402,6 +423,11 @@ window.electronAPI = {
   vrcToolsCacheSize: () => ipcRenderer.invoke('vrctools:cacheSize'),
   vrcToolsClearCache: () => ipcRenderer.invoke('vrctools:clearCache'),
   vrcToolsOpenFolder: which => ipcRenderer.invoke('vrctools:openFolder', which),
+  vrcRegistryList: () => ipcRenderer.invoke('vrcRegistry:list'),
+  vrcRegistryBackup: () => ipcRenderer.invoke('vrcRegistry:backup'),
+  vrcRegistryRestore: name => ipcRenderer.invoke('vrcRegistry:restore', name),
+  vrcRegistryDelete: name => ipcRenderer.invoke('vrcRegistry:delete', name),
+  vrcRegistryOpenFolder: () => ipcRenderer.invoke('vrcRegistry:openFolder'),
 
   // startup / auto-launch
   setLaunchOnLogin: enabled => ipcRenderer.invoke('app:setLaunchOnLogin', enabled),

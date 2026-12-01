@@ -52,6 +52,14 @@ Windows media session locally to display it. This information is only sent where
 direct it (your VRChat chatbox / KAT / overlay / Discord presence) and is never sent
 to us.
 
+If you turn on the **lyrics** widget in the desktop HUD, the artist, title and length
+of the current track are sent to **LRCLIB** (lrclib.net, a free public lyrics database,
+no account) to look up its lyrics. Nothing is sent while the lyrics widget is off.
+
+**VoxBoard** (voice-triggered soundboard) listens to the microphone you choose only
+while it is switched on. Speech is recognised on your own PC with an offline Whisper
+model; no audio or text leaves your computer.
+
 ## 5a. Face, Hand & Body Tracking (webcam)
 Face & Hand Tracking reads your webcam **only while you have it switched on**. Every frame
 is processed on your own PC by Google's MediaPipe models, and only the resulting numbers

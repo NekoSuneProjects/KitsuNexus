@@ -40,6 +40,17 @@ function loadClient (handler) {
   return { core, restore }
 }
 
+test('queued writes check their account guard at dispatch time', async () => {
+  let sends = 0; let authorized = true
+  const { core, restore } = loadClient(async () => { sends++; return { data: {} } })
+  try {
+    await core.request('GET', '/auth/user')
+    const write = core.request('PUT', '/profile/me', undefined, { bio: 'old account' }, 'save', () => authorized)
+    authorized = false
+    assert.equal((await write).ok, false)
+    assert.equal(sends, 1)
+  } finally { restore() }
+})
 test('VRChat requests are paced: max 2 in flight, starts >= 350 ms apart', async () => {
   let inFlight = 0; let maxInFlight = 0; const starts = []
   const { core, restore } = loadClient(async () => {
@@ -52,7 +63,12 @@ test('VRChat requests are paced: max 2 in flight, starts >= 350 ms apart', async
     const results = await Promise.all(Array.from({ length: 6 }, (_, i) => core.request('GET', `/worlds/wrld_${i}`)))
     assert.ok(results.every(r => r.ok), 'all requests succeed')
     assert.ok(maxInFlight <= 2, `max in flight ${maxInFlight}`)
-    for (let i = 1; i < starts.length; i++) assert.ok(starts[i] - starts[i - 1] >= 340, `gap ${starts[i] - starts[i - 1]} ms`)
+    // Start times are taken inside the fake handler, a few async hops after the queue
+    // dispatched them, so under load one timestamp can land late and shrink the next gap.
+    // Unpaced requests would all start within a few ms, so a per-gap floor well above that
+    // plus a whole-span check (only two timestamps' jitter) still proves the 350 ms pacing.
+    for (let i = 1; i < starts.length; i++) assert.ok(starts[i] - starts[i - 1] >= 200, `gap ${starts[i] - starts[i - 1]} ms`)
+    assert.ok(starts[starts.length - 1] - starts[0] >= 5 * 350 - 100, `span ${starts[starts.length - 1] - starts[0]} ms`)
     const s = core.getStats()
     assert.equal(s.total, 6)
     assert.deepEqual(s.topAllTime[0], { endpoint: 'GET /worlds/:id', count: 6 })

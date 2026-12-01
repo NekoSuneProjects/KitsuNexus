@@ -1,5 +1,12 @@
 ## Independent KitsuNexus HUD work
 
+- [x] Add a priority 20-second possible-lobby-crash overlay for more than five distinct players leaving in one second, with disconnect audio, cooldown, replay/own-exit suppression and Overlay controls.
+- [ ] Verify mass-departure detection against a live VRChat incident; departures alone cannot confirm the cause.
+
+- [x] Add centred 20-second desktop notifications with a one-shot disconnect sound for VRChat staff and users on your block list, plus Overlay controls and a test button.
+- [x] Keep staff-joined and named blocked-player notices separate, including two queued notices when a player matches both.
+- [ ] Verify staff/block-list join alerts with a live signed-in VRChat session (including blocked-player log visibility); desktop notifications do not appear inside a VR headset.
+
 - [x] Persist HUD overlay interaction settings.
 - [x] Save current world snapshot as JSON or CSV.
 - [ ] Verify with Windows Electron and physical SteamVR headset.
@@ -8,6 +15,14 @@
 - [x] Quick Actions: media play/pause/previous/next, OSC chat, translation preview and target language choice.
 - [x] Current-instance player names and join/leave notices from local VRChat logs.
 - [x] Saved desktop overlay position/size, dedicated drag header, state replay and async now-playing updates.
+- [~] Translate the new `nav.home/quicklaunch/favorites/feed/ai/facetracking` and `navGroup.*` keys into the other 101 locales (they show English until then). — Done for 20 major languages (de ja es fr ru pl nl ko zh pt it tr uk sv ar hi id vi th cs); the other 81 still show English.
+- [ ] Repair the kitsunexus-server Community Booster role-fixture tests in that checkout's own branch (see Server section).
+- [x] Christmas theme decorated like Halloween: falling snow, fairy lights, snow drifts, winter-night art, tree, sleigh, Christmas countdown (assets/xmas.css + xmas-*.svg).
+- [ ] Check the snow's CPU cost on a low-end PC with hardware acceleration off (it animates two full-window layers with transforms; Settings → Theme can switch it off).
+- [x] OCR translate reads only inside the VRChat window (crop to the game area; nothing read while VRChat isn't visible).
+- [ ] Live-test OCR "Only read inside the VRChat window" with VRChat on a second monitor and at non-100% Windows scaling.
+- [x] Favourite groups in the friends bar list only online friends; offline favourites go to Offline.
+- [ ] Home → Quick Access "Friends" button shows an empty box on Windows 10: its 🫂 emoji (Emoji 13) isn't in Windows 10's emoji font. Use an older emoji or the assets/icons image.
 - [ ] Follow through on `docs/VRCHAT_FEATURE_ROADMAP.md` for advanced features, grouped moderation and account tools.
 
 - [x] Add independent desktop HUD Electron window and controls.
@@ -35,12 +50,12 @@
 - [x] Haunt self and friend profile dialogs in October while preserving real pictures and using haunted art for missing banners.
 - [x] Repair friend profile pictures and banners by retaining public-profile image URLs, falling back to alternate images on load errors, and isolating concurrent profile loads.
 - [x] Prevent Heart Rate panels, OSC outputs, and Community Booster option cards from overflowing the center pane at reduced widths.
-- [ ] Review Avatar Locker's fixed minimum grid widths for the same narrow-center-pane issue.
+- [x] Review Avatar Locker's fixed minimum grid widths for the same narrow-center-pane issue.
 
 ## Now Playing
 - [x] Keep Spotify's progress clock continuous when its accessibility slider freezes, poll controls for current pause/seek/track state, and reject older snapshots.
 - [x] Read Spotify elapsed time, track duration and playback state from its player accessibility controls when Windows media sessions are missing.
-- [ ] Repair the artwork lookup test VM's mocked `require` after the separate artwork User-Agent change; the full test suite currently fails its oversized-response case.
+- [x] Repair the artwork lookup test VM's mocked `require` after the separate artwork User-Agent change; the full test suite currently fails its oversized-response case. (Already passing on 2026-12-01; ticked during the TODO sweep.)
 - [x] Detect Spotify songs from its desktop window title when Windows media sessions disappear, while retaining native session priority and reporting fallback limitations.
 - [x] Keep manually selected media sources authoritative and ignore results from older polls after source switching.
 - [x] Avoid claiming Spotify is actively playing when window-title fallback cannot verify playback.
@@ -61,12 +76,13 @@
 ## CI/CD
 - [x] Fix Linux ARM64 packaging rebuilding x64 native modules by letting each matrix job select one architecture.
 - [x] Automatically create missing release tags when a manual build specifies a version, and build installers with that version.
-- [ ] Correct release notes and Discord download labels to show the generated Linux `.tar.gz` archives rather than `.deb` packages.
+- [x] Correct release notes and Discord download labels to show the generated Linux `.tar.gz` archives rather than `.deb` packages.
 - [x] Publish missing v1.0.78 tag to GitHub so manual release checkout succeeds.
 - [x] Fix per-platform Actions artifact naming for manual multi-platform builds and releases.
 - [x] Switch desktop and Docker workflows to manual dispatch with a GitHub-hosted / self-hosted runner choice and optional publishing.
 - [x] Support targeted desktop builds to avoid waiting for an unregistered self-hosted Windows runner.
 - [x] Keep build-only runs free of GitHub Actions artifact uploads / GHCR pushes by default.
+- [~] One-click local build scripts: `build-portable.bat`, `build-windows.bat` (installer + portable + zip) and `build.sh` (Linux AppImage/tar.gz, or Windows via Git Bash). Windows builds tested locally; the Linux path still needs a run on a real Linux machine.
 
 ## Updater
 - [x] Store the standalone Windows updater under `%LOCALAPPDATA%\KitsuNexus-updater\Update.exe`, refresh by MD5 and recover from locked helper executables.
@@ -142,7 +158,7 @@ category's section below.
 - [x] **Live Friend Feed** (pipeline websocket → 📡 Feed tab) + Friend Log trust rank changes + persisted friend snapshot (`pipeline.js`, `friendFeed.js`).
 - [x] Feed: optional desktop/VR notifications for chosen friends coming online or joining your world. (Feed tab → Friend alerts: Windows toast + in-app toast + desktop/VR HUD, by name or usr_ id, per-friend 1-minute cooldown — `modules/vrchat/friends/friendAlerts.js`)
 - [x] **Instance history + player timeline chart + Players Met + last seen in profile** (`instances` / `instance_players` tables in `gamelog.js`, events from `vrchatWorld.js`).
-- [ ] **Linux: app startup aborts at the tray icon.** `createTray()` loads `assets/icon.ico`, which Electron can't load on Linux, so `new Tray()` throws and the rest of the `whenReady` startup (world tracker, Discord, history, etc.) never runs. Needs a PNG tray icon on non-Windows (or a try/catch). Found while testing under Linux; not fixed here.
+- [x] **Linux: app startup aborts at the tray icon.** `createTray()` loads `assets/icon.ico`, which Electron can't load on Linux, so `new Tray()` throws and the rest of the `whenReady` startup (world tracker, Discord, history, etc.) never runs. Needs a PNG tray icon on non-Windows (or a try/catch). Found while testing under Linux; not fixed here.
 - [x] **Start apps with VRChat** (auto-launch, VR/Desktop/always, close on exit) — `autoLaunch.js`, card in Quick Launch. Needs a real-Windows check of spawn/close.
 - [x] **VRChat server status banner + outage/recovery alerts** (`serverStatus.js`). No UI toggle yet for `vrcServerStatusAlerts`; couldn't test the live status.vrchat.com fetch from the dev sandbox.
 - [x] **Import VRCX local favourites** (avatars / worlds / friends → Local Favorites, `importVrcx` in `localFavoritesDb.js`).
@@ -157,10 +173,10 @@ category's section below.
 - [ ] Face & Hands: tongue tracking (FoxyFace has an extra ONNX tongue model), per-shape calibration UI, and ~~an avatar setup guide / example animator for the `HT/` hand parameters~~ (done in `unity/KitsuNexusTracking/`, needs an in-game test).
 - [x] **VRChat API bursts / "slow down" warnings** — global pacer (2 in flight, 350 ms apart), 429 pause + fail-fast, missing-friend and failed-lookup caching, friend poll every 10 min while the pipeline is connected, API traffic readout on the VRChat tab (`vrchatClient.js`, `test/vrchatPacing.test.js`). Check with VRCX running that the warning is gone.
 - [ ] OBS overlay window fails to load `https://kitsunexus.nekosunevr.co.uk/overlay/<id>` with `ERR_BLOCKED_BY_RESPONSE` (seen in the app log on startup) — probably the server's X-Frame-Options / CORP headers on that page; check kitsunexus-server.
-- [ ] Face tracking vs Echo FT (EchoTheNeko, OSCmooth binary: local `EchoFT/v2/<X>` floats + synced `OSCm/Binary/EchoFT/v2/<X>1/2/4/8/Negative`): KitsuNexus already matches every Lite FT param (128/128) and all Max FT params except `v2/PupilDilation` (webcam can't measure pupils). But Echo uses `EyeTrackingActive` / `LipTrackingActive` as **menu toggles**, and KitsuNexus sends them as VRCFT status flags on every avatar load, so a toggle the user switched off gets switched back on. Add an option to leave the avatar's *TrackingActive toggles alone.
+- [x] Face tracking vs Echo FT (EchoTheNeko, OSCmooth binary: local `EchoFT/v2/<X>` floats + synced `OSCm/Binary/EchoFT/v2/<X>1/2/4/8/Negative`): KitsuNexus already matches every Lite FT param (128/128) and all Max FT params except `v2/PupilDilation` (webcam can't measure pupils). But Echo uses `EyeTrackingActive` / `LipTrackingActive` as **menu toggles**, and KitsuNexus sends them as VRCFT status flags on every avatar load, so a toggle the user switched off gets switched back on. Add an option to leave the avatar's *TrackingActive toggles alone.
 - [~] Kinect v1 body source (`kinect.js` + `kinect/KinectBridge.cs`, compiled locally with csc.exe) — bridge verified on a real Xbox 360 Kinect (skeleton frames ~22 fps); still to check with a person in view in VRChat (desktop BT params + VR FBT trackers + seated mode). Kinect v2 (Xbox One) would need the v2 SDK and a second bridge.
 - [ ] Face & Hands: MediaPipe 1.x sends usage metrics to Google — stay on 0.10.x (pinned 0.10.35) or keep the tracker session's network block if upgrading.
-- [ ] `modules/integrations/discord/discordRpc.js` looks like an unused older Rich Presence module (nothing requires it; `discord.js` is the live one) — confirm and remove.
+- [x] `modules/integrations/discord/discordRpc.js` looks like an unused older Rich Presence module (nothing requires it; `discord.js` is the live one) — confirm and remove.
 
 ### Media
 - [x] Photo Relay (screenshots→Discord), Soundpad
@@ -173,20 +189,34 @@ category's section below.
 - [x] Jarvis/IntelliChat: 27 AI providers grouped by cost (12 free / free-key), Load models (free ★ + filter), Test, Jarvis own provider + backup fallback; TTS: Google Translate voice (free) + OpenAI-compatible TTS (Groq, Kokoro, LocalAI…)
 - [x] More AI + TTS: 55 AI providers (free no-key Pollinations/OVH verified live, 21 free-key, 15 self-hosted, 7 gateways incl. OmniRoute + LiteLLM, 9 paid); 28 TTS engines (Gemini TTS, Unreal Speech, Cartesia, Fish Audio, LMNT, Speechify, Hume, Murf, Coqui, Piper, MaryTTS, OpenAI-compatible presets for Kokoro/Orpheus/Chatterbox/AllTalk/Speaches/openedai-speech/LocalAI)
 - [ ] New cloud TTS engines (Gemini TTS, Unreal Speech, Cartesia, Fish Audio, LMNT, Speechify, Hume, Murf) follow each vendor's documented REST API and are unit-tested for clear no-key errors, but none was exercised with a real key — confirm each with a key before relying on it. Same for the self-hosted TTS presets' default ports/voices (Orpheus 5005, Chatterbox 4123, AllTalk 7851).
-- [ ] Not added (checked live): StreamElements TTS (now 401, needs auth), Pollinations TTS (402, now paid), LLM7 keyless (now needs a free key — added as free-key instead).
-- [ ] **NekoSuneVR Ollama (`ollama.nekosunevr.co.uk`) isn't reachable** (DNS resolves to 84.46.248.182, but connections fail) — it's the "free, no key" default and the Jarvis fallback when nothing is configured. Check the server, or change the fallback.
+- [ ] Not added (checked live): Pollinations TTS (402, now paid), LLM7 keyless (now needs a free key — added as free-key instead).
+- [x] TikTok TTS fixed (all 3 proxies were dead; weilbyte moved to ottsy.weilbyte.dev) + 73 verified voices; StreamElements TTS added with all 206 voices listed live.
+- [ ] StreamElements TTS: speech now needs the account JWT (sent as `Authorization: Bearer`). Confirm with a real token that Bearer is the accepted form; if StreamElements rejects it, check their current API docs for the key format.
+- [x] OCR fixed (ran in renderer → tesseract.js browser/node mismatch; now main process) + auto-translate OCR & Desktop STT to the desktop/VR HUD; translator providers grouped (free / free tier / paid / self-hosted) with Google free, Microsoft, AI translation, Lingva; offline language detection
+- [x] NekoSuneVR LibreTranslate removed (server taken down): settings migrate to Google free; HUD Quick Chat translate now uses the Translator settings.
+- [x] Live on-screen translation over VRChat chatboxes (lens overlay) + VRChat-chatbox OCR mode + VRC+ gift detection (screen banner + Hype Train log notifications)
+- [ ] Lens overlay: verify live with VRChat running (window capture → GetWindowRect mapping, multi-monitor, DPI scaling other than 100%). Checked so far with real screenshots fed through the pipeline + the overlay window on the primary display.
+- [ ] Lens overlay labels are excluded from screen capture (setContentProtection), so they don't appear on stream/OBS either — consider an option to show them to OBS (would then need masking instead, like the HUD).
+- [ ] Gift banner OCR was built from the banner wording in a screenshot ("Sent From Space gifted VRC+ 1"); confirm with a live gift drop, and if VRChat shows a different wording for direct gifts to one person, add it to `parseGiftText`.
+- [ ] Translator providers not exercised with real keys: Microsoft Translator, DeepL (auto host detection), Google Cloud, LibreTranslate.com; Lingva only via the code path (public instances were all down).
+- [ ] Speech-to-Text auto-translate was checked through the translate → HUD path with text; a full live run with real desktop audio (Whisper) is still worth doing.
+- [x] TTS engine list grouped by cost (free / free tier / free trial / paid / self-hosted)
+- [ ] Re-check the TTS free-tier / trial / paid grouping (`TTS_TIERS` in renderer.js) now and then — vendors change their plans (e.g. which have a permanent free tier vs one-off trial credit).
+- [x] TikTok TTS depends on one community proxy (ottsy.weilbyte.dev) again; if it dies, look for a replacement or let users add their own proxy URL.
+- [x] NekoSuneVR Ollama removed (server taken down): settings migrate to Pollinations; Jarvis no-config fallback is Pollinations → OVH.
 - [ ] Default model ids for the free-key providers (Gemini, Groq, Cerebras, Mistral, GitHub, HF, NVIDIA, SambaNova, Cohere) couldn't be checked without keys; OpenRouter's was outdated and is now `openrouter/free`. Users can always pick via "Load models", but confirm the defaults with real keys.
 - [ ] Microsoft Edge neural TTS (free, high quality) not added: its endpoint only accepts clients that identify as the Edge browser. Revisit only if Microsoft offers a sanctioned free endpoint.
 - [x] Hardware info: live NVIDIA stats via nvidia-smi, Windows GPU counters for AMD/Intel, CPU temp via LibreHardwareMonitor/OpenHardwareMonitor (no fake 0°C), network stats skip VPN/virtual adapters, CPU/GPU name + VRAM tokens
 - [ ] CPU temperature via LibreHardwareMonitor/OpenHardwareMonitor WMI is implemented + unit-tested but not yet checked on a PC actually running LHM (none installed on the dev PC) — confirm sensor names/values on one.
-- [ ] Flaky test: `test/updaterBootstrap.test.js` "main app waits for the helper ready signal…" failed once under full-suite load (passes alone and on re-run) — timing-sensitive, give it a longer wait or a deterministic signal.
+- [x] Flaky test: `test/updaterBootstrap.test.js` "main app waits for the helper ready signal…" failed once under full-suite load (passes alone and on re-run) — timing-sensitive, give it a longer wait or a deterministic signal.
+- [x] Flaky test: `test/vrchatPacing.test.js` "VRChat requests are paced: max 2 in flight, starts >= 350 ms apart" failed once under full-suite load (passes alone 3/3 and on re-run) — timing-sensitive; use fake timers or a wider tolerance.
 - [x] Crash-safe sql.js DB saves (tmp + rename + .bak, corrupt files kept, never overwritten)
 - [x] Chatbox: long line no longer blanks the whole message; emoji-safe 144-char cap
 - [x] Timer leaks: Cloud Sync pairing poll, TikTok connect race, VR overlay double start, GMANS retrigger
-- [ ] Dead UI code: renderer.js still wires the removed ToN save decode/diff/unlock panel (`tonDecodeBtn`, `tonDiffA/B`, `tonDecodeUnlockBtn`, `tonApplyUnlockBtn`…). It's guarded so nothing crashes, but either restore the panel in index.html or delete the code.
-- [ ] `vrOverlayController.stop()` called while `start()` is still awaiting SteamVR: start then finishes and sets `running = true` anyway (rare; needs a cancel flag).
+- [x] Dead UI code: renderer.js still wires the removed ToN save decode/diff/unlock panel (`tonDecodeBtn`, `tonDiffA/B`, `tonDecodeUnlockBtn`, `tonApplyUnlockBtn`…). It's guarded so nothing crashes, but either restore the panel in index.html or delete the code.
+- [x] `vrOverlayController.stop()` called while `start()` is still awaiting SteamVR: start then finishes and sets `running = true` anyway (rare; needs a cancel flag).
 - [x] World/instance detection: leave on VRChat quit/crash, `[Behaviour]`-anchored log matching, current local-user log line (also fixes ToN stun attribution)
-- [ ] ToN stun stats recorded before this fix may be inflated by other players' stuns (old data isn't corrected; consider a "reset stun stats" note/button)
+- [x] ToN stun stats recorded before this fix may be inflated by other players' stuns (old data isn't corrected; consider a "reset stun stats" note/button) — No fix needed: the log reader's stun counters are session-only and the stun milestones are worked out from live stats, so nothing inflated was ever saved.
 - [x] Clock follows Windows' timezone/DST (2026 Canadian permanent-time changes fixed; Settings → Clock & timezone with manual override)
 - [x] Past-timestamp displays (history lists, ToN saves, notifications, cloud-sync "last synced", logs, HUD history) now use `clockSync` (2026 tz rule fixes).
 
@@ -510,7 +540,9 @@ all feed into.
 
 - [x] **Screenshot metadata** — embed world/instance/players into the PNG (VRChat picture metadata), and read it back in a gallery (Tools → Screenshot Gallery: reads KitsuNexus/VRCX Description + VRChat's own XMP + file name, search by world/player, thumbnails, persistent cache)
 - [x] **Media Library** — VRChat screenshot gallery (open on click); date/world + folders/metadata filters todo
-- [ ] **Avatar/world image upload** management (without Unity) — advanced, optional
+- [x] **Avatar/world image upload** management (without Unity) — My Content image pickers, local PNG/JPEG previews and centred thumbnail crops, ownership/account checks, paced uploads and retry without re-uploading a completed file.
+- [ ] Verify profile picture/banner and avatar/world image uploads against a live VRChat account, including VRC+ banner permissions and the current content-thumbnail upload purpose. Automated transport, ownership, retry and account-change checks cover the implementation; live server acceptance still needs checking.
+- [x] Paginate the existing My Content lists: they currently show only the first 50 avatars / 100 worlds, so older uploads on larger accounts are not available for image management yet.
 
 ---
 
@@ -521,7 +553,8 @@ all feed into.
 - [x] **Last-seen / time-together** — shown on the profile Info tab (from History)
 - [x] **Block / mute** — toggle on profiles + a Blocked/Muted list (Settings) with Remove
 - [x] **Trust/feedback view** — visual trust ladder (Visitor → New User → User → Known User → Trusted User) with current level highlighted, shown in the profile modal info tab
-- [~] **Profile editor (your own)** — status/status-text/bio/pronouns/bio-links done; pfp &amp; banner upload todo
+- [x] **Profile editor (your own)** — status/status-text/bio/pronouns/bio-links, profile picture and banner upload with preview; current profile API fields, stale-account protection and separate image saves that preserve unsaved text.
+- [x] Fix stale bio links after reload and out-of-order My Content tab responses; display current profile banner/icon URLs before legacy fallbacks.
 - [x] **Messenger / message-slot editor** — edit invite & response message slots (Messenger tab)
 - [x] **Multi-Invite** — friend-picker multi-select invite to instance/group
 - [x] **Right panel: Favorites section** — favorited friends shown at top of the rail
@@ -530,8 +563,8 @@ all feed into.
 - [x] **Local Favorites** — app-local favorites system independent of VRChat's own `/favorites` API: favorite any user/world/avatar (friend or not) with a personal note and a collection/category, own SQLite file with a user-selectable storage location (Settings), JSON export/import separate from the official favorites backup. See `modules/favorites/localFavoritesDb.js`.
 - [x] **VRC+ gate on avatar Local Favorites** — Local Favorites for avatars requires an active VRC+ subscription on the VRChat account (checked via the `system_supporter` tag), except the project owner's own paired device (`kitsunexus-server` `GET /api/me` exposes the paired KitsuNexus account `role`; cached client-side as `cloudSync.role`). See `canLocalFavAvatars()` in [renderer.js](renderer.js) and `isOwner()`/`refreshMe()` in `modules/favorites/cloudSync.js`.
 - [x] **Profile modal action-bar redesign** — replaced the long row of same-size buttons with a tidy icon-button bar (Official Favorite / Local Favorite toggles) + a "⋯" overflow dropdown (Invite, Request Invite, Boop, Mute, Block, Add Friend/Unfriend), VRCX-style.
-- [ ] Favorites page: friend "Open" cards resolve names/avatars only for current friends (via `vrchatAllFriends()`); a favorited-then-unfriended user still falls back to showing the raw ID. Not fixed this round — would need a per-ID `vrchatUser()` lookup, which risks rate-limiting for large favorite lists.
-- [~] Friends panel: avatars for **offline** friends now show with logo.png fallback; group-by-favorite and online count badge todo.
+- [x] Favorites page: friend "Open" cards resolve names/avatars only for current friends (via `vrchatAllFriends()`); a favorited-then-unfriended user still falls back to showing the raw ID. Not fixed this round — would need a per-ID `vrchatUser()` lookup, which risks rate-limiting for large favorite lists.
+- [x] Friends panel: offline avatars with a one-shot logo.png fallback, favourite groups across online/website/offline friends, same-world priority, and an unfiltered online-count badge; stale loads are ignored after logout/refresh.
 
 ---
 
@@ -624,8 +657,9 @@ opt-in cloud sync on top, not a replacement for local-first Favorites.
   favorited and/or visited (deduped, `?since=` for incremental pulls). Meant for an external
   service the owner controls (e.g. an avatar/world search site) to pull new worlds from —
   not a public API, but not tied to the website login session either.
-- [ ] Avatar-switch relay over WebSocket (backend never touches VRChat credentials — always
-  relayed through the paired desktop app, which already holds the real VRChat session).
+- [x] Avatar-switch relay over WebSocket: an opt-in paired desktop channel, website Dashboard → Devices controls, owner/session-bound requests and acknowledgements, revocation/expiry/duplicate protection, and sanitized results. Only the desktop uses the VRChat session; no VRChat credentials go to the backend.
+- [ ] Deploy the paired server/desktop relay changes and verify a real VRChat avatar switch over production HTTPS/WebSocket proxying. Local WebSocket round trips use a simulated VRChat selection; server authorization/CSRF and desktop lifecycle checks are automated.
+- [ ] Repair the existing kitsunexus-server Community Booster test fixtures: role-tier tests configure `fixture-role-5` / `fixture-role-3` but add numeric role IDs to mocked members, so the expected Constellation/Nova upgrades fail. The full server run passes 17/19 tests, including all six relay/CSRF tests; this fixture mismatch is outside the avatar-relay changes.
 - [ ] Android/iOS apps — not started; this backend is the API surface they'll eventually use.
 - [ ] Once `kitsunexus-server` has its own GitHub repo, retire the old
   `NekoSuneAPPS/server` project (its Discord bot is fully absorbed) and remove its
@@ -692,11 +726,7 @@ opt-in cloud sync on top, not a replacement for local-first Favorites.
   JS stack. Now loaded lazily on first VR Overlay use. Also added `node_modules/@koromix/**/*`
   to `asarUnpack` — koffi 3.x keeps its real native binary there, and it was only being unpacked
   by electron-builder's automatic `.node` detection rather than explicitly.
-- [ ] **Audit the remaining eager native/heavy requires at boot.** `tesseract.js` is required at
-  the top of `renderer.js` (line 20, via `ocrTranslateModule`) even when OCR is never used, and
-  `gamelog.init()` loads `sql.js` unconditionally in `main.js`. Neither is a native `.node`
-  addon (both are WASM, so far lower crash risk than koffi was), but both cost startup time for
-  users who never touch those features — worth deferring the same way.
+- [x] **Audit the remaining eager native/heavy requires at boot.** Tesseract now loads only when a local OCR worker is requested. History and Local Favorites defer SQLite/WASM until real activity, existing data access, or a write/import; queued history retains event order and timestamps and shutdown waits for initialization. Community Ranks remains opt-in; koffi, Sharp/Hugging Face, Discord bot and ffmpeg entry points were checked. Cold Electron startup verifies none of SQLite, Tesseract, koffi, Sharp or Hugging Face is loaded, and first-use history/favourite writes still work. Pure-JS systeminformation remains available for the existing system-stat features.
 - [x] **VRChat server status** — online-user count in the top bar (poll /visits)
 - [x] **Configured Start** — launch companion apps (SlimeVR, VRCFaceTracking, …) + optional VRChat
 - [x] **Crash recovery / auto-rejoin** — opt-in; relaunches last instance if VRChat closes
@@ -722,8 +752,8 @@ opt-in cloud sync on top, not a replacement for local-first Favorites.
   the web link automatically if that registration isn't present. Verified both branches with the
   real (unmocked) registry check plus mocked process/event state for the crash-detection side.
 - [x] **Custom themes** — `themeSelect` dropdown + `uiTheme` setting; 30-min recheck; `blackgreen` default; seasonal events always win
-- [ ] **Registry tools** — VRChat registry backup/restore (Windows registry under VRChat)
-- [ ] **Multiple dashboards / customizable widgets** (VRCX-style configurable panels)
+- [x] **Registry tools** — VRChat registry backup/restore (Windows registry under VRChat) — VRChat Tools → "VRChat settings backup": back up / restore / delete `HKCUSoftwareVRChatVRChat` with reg.exe; refuses files touching other keys, refuses while VRChat runs, auto-backs up before each restore.
+- [x] **Multiple dashboards / customizable widgets** (VRCX-style configurable panels) — Home → ✎ Customize: named dashboards, show/hide/reorder widgets, 9 new live widgets (now playing, heart rate, PC, network, world, weather, ToN, Discord voice, streams).
 - [x] **Removed discontinued VRCVideoCacher** — removed its VRChat Tools UI and install/run integration.
 - [x] **Notifications** — rich (invite world+link, boop, requestInvite, group), **cached in SQLite**
   until accepted/dismissed; top-right flyout + **Notify sidebar tab**; toast on new
@@ -806,7 +836,7 @@ opt-in cloud sync on top, not a replacement for local-first Favorites.
 ### VR / heavy ⚠️ (need native or large deps — can't test in sandbox)
 - [ ] **Neko HUD** (VR overlay) — ⚠️ needs native OpenVR overlay binding (same blocker as VR battery). Ship a small C#/C++ OpenVR helper exe and spawn it.
 - [ ] **Playspace Shift** — ⚠️ needs native VR input (grip/stick) — same OpenVR helper.
-- [ ] **VoxBoard** (voice-triggered soundboard) — needs offline speech model (VOSK ~50 MB); add as optional download.
+- [x] **VoxBoard** (voice-triggered soundboard) — needs offline speech model (VOSK ~50 MB); add as optional download. — Tools → VoxBoard. Uses the app's existing offline Whisper model (downloaded on first use) instead of adding VOSK; silent clips are skipped. Needs a live mic test.
 - [x] **Avatar Sizer** — done via VRChat's *native* OSC height-scaling API (`/avatar/eyeheight` + `/avatar/eyeheightmin`/`max` + `/avatar/eyeheightscalingallowed`), which works on **any** avatar with no avatar-specific exposed parameters needed. `modules/vrchat/osc/avatarScaling.js` + global hotkeys (Settings → Tools → Avatar Scaling) via a PowerShell `WH_KEYBOARD_LL` hook (`modules/vrchat/osc/keyHookPs.js`), only running while the feature is connected or recording a key.
 - [ ] **VR gear battery** — real OpenVR helper to replace the current stub (`modules/vrchat/vr/vrBattery.js`).
 
@@ -826,12 +856,12 @@ opt-in cloud sync on top, not a replacement for local-first Favorites.
 - [x] **Terror names from killer IDs** — `tonLogReader.js` now looks up each ID in
   `tonData.get().terrors` (the roster fetched from terror.moe, ordered by internal ID);
   falls back to `Terror #N` if the cache is empty or the index is out of range.
-- [ ] **Lifetime stats from the log** — the log only has the *current session*, so
+- [x] **Lifetime stats from the log** — the log only has the *current session*, so
   all-time rounds/deaths/etc. still need ToNSaveManager or a decoded save code. Session
-  counters work from the log; consider deriving lifetime totals from a decoded save.
-- [ ] **Catch up historical rounds/saves** from the log on first read (currently the
+  counters work from the log; consider deriving lifetime totals from a decoded save. — Lifetime totals now come from the newest save code (stats stored as value×K with 32-bit wraparound, recovered via K's modular inverse) when ToNSaveManager isn't connected.
+- [~] **Catch up historical rounds/saves** from the log on first read (currently the
   initial full-log pass is suppressed to avoid flooding history; consider importing the
-  session's past save codes as backups on startup).
+  session's past save codes as backups on startup). — Save codes already in the log are now backed up on first read (with their log time) and the newest is decoded. Past rounds are still not imported, on purpose: re-reading the same log after an app restart would duplicate them.
 
 ---
 
@@ -860,12 +890,12 @@ opt-in cloud sync on top, not a replacement for local-first Favorites.
     so it only touches entries it added itself, never the user's own manual OSC config) — so
     Chatbox/AudioLink/avatar-param OSC reaches every launched profile automatically, with no
     manual port entry needed.
-  - [ ] **Follow-up: MIDI device selection** per profile. Deferred, not started.
-  - [ ] **Follow-up: "Auto-layout"** — automatically tile the launched VRChat windows on screen.
+  - [x] **Follow-up: MIDI device selection** per profile. Deferred, not started. — Per-profile MIDI box (VRChat `--midi=<device>`), suggestions from Web MIDI.
+  - [~] **Follow-up: "Auto-layout"** — automatically tile the launched VRChat windows on screen.
     Would need raw Win32 window enumeration/positioning (via `koffi`, already a dependency).
-    Deferred, not started.
-- [ ] **Design customization** — dashboard welcome-screen background + launcher accent colour
-  (note: we intentionally ship fixed green + seasonal; make this opt-in)
+    Deferred, not started. — Quick Launch → Window layout: tile now / automatically after launch, choice of screen (koffi FindWindowExW + SetWindowPos). Needs a live test with 2+ VRChat windows.
+- [x] **Design customization** — dashboard welcome-screen background + launcher accent colour
+  (note: we intentionally ship fixed green + seasonal; make this opt-in) — Opt-in accent colour in Settings → Theme (holiday themes still win). The app-wide background picker already covered the welcome background.
 
 ### Menu / tab organisation
 - [x] **Dedicated AI tab.** IntelliChat (AI provider) was defined in Settings but moved at
@@ -881,24 +911,24 @@ opt-in cloud sync on top, not a replacement for local-first Favorites.
 - [x] **Heart Rate and Weather moved out of "VRChat" into Integrations** — both pull from an
   external service (Pulsoid, weather API) and feed VRChat, same as the other Integrations tabs.
   Integrations is now Live / Discord / OAuth / Heart Rate / Weather / OBS Overlay.
-- [ ] **ToN on/off toggle still lives on the Stats tab.** Now that Terrors has its own Games
+- [x] **ToN on/off toggle still lives on the Stats tab.** Now that Terrors has its own Games
   category, the "👻 Terrors of Nowhere" enable card on `#stats` is in an odd place — enabling the
   feature and using it are on two different pages. Consider relocating it onto `#tonref` the same
   way `moveTonToolCards()` already relocates ToN Tablet OSC and ESS.
-- [ ] **Tools tab is still a grab-bag** — Stopwatch, Calculator, Param Lab, Avatar Scaling,
+- [x] **Tools tab is still a grab-bag** — Stopwatch, Calculator, Param Lab, Avatar Scaling,
   ToN Tablet OSC, ESS, Photo Relay, Screenshot Metadata, Soundpad and Auto-AFK all share one
   tab. Several are VRChat-specific (Param Lab, Avatar Scaling) or ToN-specific (Tablet OSC, ESS)
-  and arguably belong with those features instead. Worth a follow-up pass.
-- [ ] **A saved `sidebarOrder` scrambles the group headings.** The boot restore
+  and arguably belong with those features instead. Worth a follow-up pass. — Param Lab and Avatar Scaling moved to OSC Apps (ToN Tablet OSC/ESS were already moved to Terrors).
+- [x] **A saved `sidebarOrder` scrambles the group headings.** The boot restore
   (`renderer.js:4790`) replaces each navbtn *slot* with a placeholder and refills the slots in the
   user's saved order, but the `.navlabel` headings keep their original DOM positions — so anyone
   who has drag-reordered their sidebar now sees buttons sitting under headings that don't describe
   them. Only affects users who actually dragged (default is `null`, which renders the groups as
   authored). Fix by storing a layout version alongside the order and resetting to the default when
   the shipped grouping changes, or by making drag-reorder group-aware.
-- [ ] **Sidebar labels aren't localized.** Every `.navbtn` label is hardcoded English with no
+- [x] **Sidebar labels aren't localized.** Every `.navbtn` label is hardcoded English with no
   `data-i18n` attribute and there are no `nav.*` keys in the locale files, so the sidebar stays
-  English in all 102 locales. Add `data-i18n="nav.<tab>"` + the `nav` key block to `en.json`.
+  English in all 102 locales. Add `data-i18n="nav.<tab>"` + the `nav` key block to `en.json`. — Nav labels were already translated via `nav.<tab>`; added the six missing keys and `navGroup.*` headings (English only so far; other locales fall back to English).
 
 ### Shared UI components
 - [x] **Friend-picker modal** (searchable, multi-select)
@@ -910,9 +940,9 @@ opt-in cloud sync on top, not a replacement for local-first Favorites.
 
 - [x] About page — app info, NekoSuneVR creator, version, links, update check, contributors
   auto-detected from the GitHub API.
-- [ ] **Deeper collaborator / collab-code auto-detection** — beyond GitHub contributors:
+- [x] **Deeper collaborator / collab-code auto-detection** — beyond GitHub contributors:
   parse `Co-Authored-By:` trailers from git history and any in-source `@author`/credit
-  comment markers, and surface named collaborations on the About page.
+  comment markers, and surface named collaborations on the About page. — About shows co-authors from commit trailers (GitHub commits API; AI/bots excluded, names only) and `@author` markers; documented in CONTRIBUTING.md.
 - [x] **Supporters card** — Patreon/Ko-fi supporters shown on the About page with Discord avatar
   (animated .gif for Nitro users, static .png otherwise, matching Discord's own rules exactly)
   and name-on-hover, linking out to the general Patreon/Ko-fi pages
@@ -1015,7 +1045,7 @@ opt-in cloud sync on top, not a replacement for local-first Favorites.
   Kirundi, Wu Chinese, Xhosa, Yoruba, Zulu, Hawaiian, Hmong, and a few others) were flagged by
   the translating passes as worth a native-speaker review — functionally complete but some
   technical-UI terms are best-effort borrowings rather than fixed conventional terminology.
-- [ ] **Coverage is partial by design** — this pass only tags the sidebar nav, common
+- [~] **Coverage is partial by design** — this pass only tags the sidebar nav, common
   buttons, and the newly-added Avatar Scaling / Translator / Live Typing / language-picker UI.
   The rest of the app (300–500+ static strings in `index.html`, 400+ dynamic
   `setText`/template-literal call sites in `renderer.js`) is still hardcoded English. Sweeping
@@ -1097,11 +1127,11 @@ e.g. the TTS engine fields, which already save correctly through `TTS_ALL_FIELD_
   `keyHookPs.js`), matching the existing shell-out pattern already used by `mediaKeys.js`.
 
 - [x] Enforce local-history expiry on reads and CSV exports; add validated retention configuration method.
-- [ ] Wire retention configuration into HUD and complete remaining VRChat roadmap.
+- [x] Wire retention configuration into HUD and complete remaining VRChat roadmap. — Retention was already wired (HUD history retention picker + `retention` op); the rest is the roadmap item at the top of this file.
 
 - [x] Wire HUD history retention, local search, CSV/JSON export, and trusted-window access checks.
 
-- [ ] Investigate HUD that loads its accessibility tree but is absent from fallback desktop capture during local runtime validation.
+- [ ] Investigate HUD that loads its accessibility tree but is absent from fallback desktop capture during local runtime validation. Lead (2026-12-01): the HUD is not capture-protected, but this PC's logs show DXGI desktop duplication failing on adapter 1, so capture falls back to a slower path that may miss topmost layered windows.
 
 - [x] Use solid desktop/pop-out HUD surfaces with software compositing and allow panel scrolling.
 
@@ -1120,17 +1150,17 @@ e.g. the TTS engine fields, which already save correctly through `TTS_ALL_FIELD_
 
 - [x] Recognize current PortalManager request-fulfilled log format in HUD activity and local portal history; avoid attributing a creator or claiming confirmed placement.
 
-- [ ] Other-player portal placement alerts: live partner test logs inventory lookups and portal-destroy events only, with no explicit placement message. Do not infer creation from generic inventory requests or claim reliable detection.
+- [ ] Other-player portal placement alerts: live partner test logs inventory lookups and portal-destroy events only, with no explicit placement message. Do not infer creation from generic inventory requests or claim reliable detection. Blocked: VRChat writes no placement line to the log.
 
 - [x] Harden HUD focus transitions, restore full editor size, report shortcut-registration failures, add Ctrl+Alt+F9 fallback and main-window Open HUD controls button.
 - [x] Keep activity notifications independent of HUD live/player snapshot toggles; support observed portal removal/expiry log events without claiming placement.
 
 - [x] Add independent music and heart overlays with draggable headers, resizing, restored game-relative geometry, media controls, and close buttons.
 - [x] Add independently idle-hiding native notices window, synchronize HUD preferences/pins/notice pause, and stop HUD-specific music queries when disabled.
-- [ ] Finish shared collector ownership before stopping world/player or heart providers from HUD toggles; add verified FPS/lyrics providers, explicit monitor choice and packaged tests.
+- [~] Finish shared collector ownership before stopping world/player or heart providers from HUD toggles; add verified FPS/lyrics providers, explicit monitor choice and packaged tests. — Done: synced lyrics provider (LRCLIB, only while the lyrics widget is on) and "Move HUD to this screen". Still open: shared collector ownership, a verified FPS source (not in VRChat's log), packaged tests.
 
 - [x] Stop local test app/child processes on user report; prevent duplicate launches from continuing initialization and explicitly close HUD/VR surfaces on quit.
-- [ ] Verify duplicate launch/quit cleanup and final independent overlays in a single live instance when user resumes testing; leave app stopped after cleanup.
+- [~] Verify duplicate launch/quit cleanup and final independent overlays in a single live instance when user resumes testing; leave app stopped after cleanup. — Verified 2026-12-01: a second launch exits immediately and closing the app leaves no KitsuNexus processes. Popped-out overlays weren't exercised.
 
 - [x] Add actual Electron renderer smoke coverage for visible music/heart text and join/leave/avatar card rendering, expiration and reappearance.
 - [x] Prevent blank duplicate alerts-only main HUD when notices are detached; keep pop-outs unthrottled and scope widget selectors to actual panels.

@@ -52,7 +52,7 @@ This is an original KitsuNexus implementation plan. All integrations should use 
 ## VRChat identity, groups and moderation
 - [ ] Review existing username/password login, TOTP/email verification and sign-out flows
 - [ ] Recovery-code support, encrypted multi-account profiles, safe account switching
-- [ ] Profile editor for bio, links, pronouns and status, with API permission checks
+- [x] Profile editor for bio, links, pronouns and status, plus profile picture/banner image previews and uploads with account and API permission checks. Live VRChat image-upload acceptance remains a manual verification item in TODO.md.
 - [ ] Copy public profile fields to preview only, requiring explicit user confirmation to apply
 - [ ] Group details, membership, posts and joins; write actions only when the API permits
 - [ ] Group ban/unban, roles, audit logs and instance moderation with explicit permissions and confirmation

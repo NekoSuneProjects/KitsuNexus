@@ -25,8 +25,8 @@ test('failed friend thumbnail and banner fall back, while stale profiles cannot 
   const avatar = { src: '', onerror: null }
   const banner = { style: { backgroundImage: 'old' } }
   const user = {
-    userIcon: cdn('broken-icon'),
-    iconUrl: cdn('good-icon'),
+    iconUrl: cdn('broken-icon'),
+    userIcon: cdn('good-icon'),
     currentAvatarImageUrl: cdn('broken-banner'),
     currentAvatarThumbnailImageUrl: cdn('good-thumb')
   }
@@ -44,6 +44,11 @@ test('failed friend thumbnail and banner fall back, while stale profiles cannot 
   cleanup()
   assert.equal(probes[1].onload, null)
   assert.equal(avatar.onerror, null)
+})
+
+test('current profile icon and banner take priority over legacy image fields', () => {
+  assert.equal(avatarUrls({ iconUrl: cdn('new-icon'), userIcon: cdn('old-icon') })[0], cdn('new-icon'))
+  assert.equal(bannerUrls({ bannerUrl: cdn('new-banner'), profilePicOverride: cdn('old-banner'), hasVrcPlus: true })[0], cdn('new-banner'))
 })
 
 test('profiles with no usable images receive the bundled logo and seasonal banner fallback', () => {
