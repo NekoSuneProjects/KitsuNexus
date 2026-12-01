@@ -5,6 +5,35 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [1.0.86] - 2026-12-01
+
+### Added
+- **IP grabber alerts.** KitsuNexus now checks every URL VRChat writes to its log —
+  video players (AVPro, USharpVideo, ProTV, "User X added URL"), world String Downloads
+  and Image Downloads, and anything else — against known IP-logger domains (grabify,
+  iplogger, yip.su and more, including subdomains). It also catches lookalike domains that
+  imitate a trusted site with look-alike letters (a YouTube address spelled with a Cyrillic
+  "о", for example) and obfuscated links like `grabify[.]link`. A hit shows a red
+  centre-screen popup and a notice in the VR HUD feed, once per site per instance. The
+  check runs on this PC: the URLs you watch are never uploaded. A built-in list works
+  without pairing; once paired with kitsunexus.nekosunevr.co.uk, the server's
+  admin-managed list is added. Media loaded straight from an IP address is only noted in
+  the HUD feed, since some normal streams do that.
+- **Child-safety and crasher alerts for players, avatars and groups.** When paired with
+  kitsunexus.nekosunevr.co.uk (Settings › Cloud Sync), the app downloads the server's
+  admin-run safety lists and warns when a listed player is in your instance, the instance
+  belongs to a listed group, or a listed avatar shows up (by avtr_ id in the log, or by
+  the listed avatar's exact name, which is marked as a name match). The full list is
+  re-downloaded every 10 minutes so removed entries drop off, and it is cached for
+  offline use. Listed users also get a red warning chip on their profile.
+- **Just B Club rank tag on profiles.** Profiles show "JBC VIP", "JBC Executive",
+  "JBC Elite", "JBC Legend", "JBC Mod" or "JBC Group Supporter" for Just B Club
+  members, looked up on kitsunexus.nekosunevr.co.uk by display name.
+- **Overlay › KitsuNexus safety alerts settings card.** Switches for the whole feature,
+  IP grabbers, the lists, JBC tags and the centre-screen popup, plus a status line,
+  "Test safety alert" and "Refresh lists". The lists and JBC tags talk only to
+  kitsunexus.nekosunevr.co.uk; the device token is never sent to any other server.
+
 ### Fixed
 - **ToN lifetime-stat CI fixture.** Replace the ignored local `ton_re/save2.txt` dependency with a tracked synthetic save fixture; retain end-to-end decoding and checksum assertions.
 

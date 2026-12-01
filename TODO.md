@@ -64,6 +64,10 @@
 - [x] Limit remote artwork response and cache memory usage; reject unrelated search results and unsafe artwork URLs.
 
 ## Security
+- [x] KitsuNexus safety alerts (1.0.86): IP-grabber detection in video players and world string/image downloads (local check, built-in + server domain list), child-safety and crasher list alerts for players, avatars and groups, centre-screen popup + VR HUD feed. Lists and Just B Club tags only from kitsunexus.nekosunevr.co.uk.
+- [x] Just B Club rank tag ("JBC VIP", "JBC Group Supporter", …) on user profiles (1.0.86).
+- [ ] Safety alerts: the GUI (popup colours, Overlay settings card, profile chips) still needs a manual check in a running app — it could not be launched while the installed KitsuNexus held the single-instance lock.
+- [ ] Safety lists: VRChat's log does not include the avatar id other players wear, so avatar crasher alerts rely on avtr_ ids that do appear in the log or on the listed avatar's exact name. Look into a better source (e.g. the avatar-relay data) later.
 - [ ] Replace the legacy Node-enabled Electron renderer with an isolated preload API and finish auditing untrusted HTML/attribute interpolation. This needs a coordinated migration because the renderer currently imports many Node modules directly.
 
 ## Security hardening

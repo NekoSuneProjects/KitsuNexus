@@ -2763,6 +2763,30 @@ $('joinAlertTest').addEventListener('click', () => api.testJoinAlert())
 api.getSetting('massLeaveAlertsEnabled', true).then(on => { $('massLeaveAlertsEnabled').checked = !!on })
 $('massLeaveAlertsEnabled').addEventListener('change', () => api.saveSetting('massLeaveAlertsEnabled', $('massLeaveAlertsEnabled').checked))
 $('massLeaveAlertTest').addEventListener('click', () => api.testMassLeaveAlert())
+/* ---------------- KitsuNexus safety alerts + Just B Club tags ---------------- */
+function renderSafetyStatus (st) {
+  if (!st) return
+  const on = st.options && st.options.enabled
+  setPill('safetyState', on, on ? (st.paired ? 'on' : 'local only') : 'off')
+  const parts = [`${st.grabberDomains} IP-grabber domains`]
+  if (st.paired) parts.push(`${st.listEntries} listed players/avatars/groups`)
+  else parts.push(st.pairedElsewhere ? 'Paired with another server — lists and JBC tags only work with kitsunexus.nekosunevr.co.uk' : 'Pair with kitsunexus.nekosunevr.co.uk (Cloud Sync) for lists and JBC tags')
+  if (st.lastError) parts.push(`Last refresh failed: ${st.lastError}`)
+  setText('safetyOut', parts.join(' · '))
+}
+for (const key of ['safetyAlertsEnabled', 'ipGrabberAlertsEnabled', 'safetyListAlertsEnabled', 'jbcTagsEnabled', 'safetyAlertsPopup']) {
+  api.getSetting(key, true).then(on => { $(key).checked = !!on })
+  $(key).addEventListener('change', async () => {
+    await api.saveSetting(key, $(key).checked)
+    setTimeout(() => api.safetyStatus().then(renderSafetyStatus).catch(() => {}), 1500)
+  })
+}
+api.safetyStatus().then(renderSafetyStatus).catch(() => {})
+$('safetyAlertTest').addEventListener('click', () => api.testSafetyAlert())
+$('safetyRefresh').addEventListener('click', async () => {
+  setText('safetyOut', 'Refreshing…')
+  try { renderSafetyStatus(await api.safetyRefresh()) } catch (err) { setText('safetyOut', String(err.message || err)) }
+})
 /* ---------------- VR overlay (experimental) ---------------- */
 function renderVrOverlayState (running, error) {
   setPill('vrOverlayState', running, 'on')
@@ -4975,6 +4999,18 @@ async function openUserModal (id) {
   const umLangs = (u.tags || []).filter(t => typeof t === 'string' && t.startsWith('language_')).map(t => t.slice(9))
   for (const c of umLangs) { const m = LANG_FLAG[c] || ['🌐', c.toUpperCase()]; chips.push(`<span class="tagchip" title="${m[1]}">${m[0]} ${m[1]}</span>`) }
   $('umTags').innerHTML = chips.join('')
+  // KitsuNexus safety listing + Just B Club rank ("JBC VIP", "JBC Group Supporter", …) from
+  // kitsunexus.nekosunevr.co.uk. Loaded after the rest so a slow server never holds the modal.
+  api.safetyProfile(u.id, u.displayName).then(sp => {
+    if (token !== umLoadToken || !sp) return
+    if (sp.jbc && sp.jbc.rank) {
+      const groups = (sp.jbc.groups || []).length ? ` · ${sp.jbc.groups.join(', ')}` : ''
+      $('umTags').insertAdjacentHTML('beforeend', `<span class="tagchip jbc-tag" title="${esc('Just B Club ' + sp.jbc.rank + groups)}" style="border-color:#e8b923;color:#e8b923;font-weight:700">JBC ${esc(sp.jbc.rank)}</span>`)
+    }
+    if (sp.safety) {
+      $('umTags').insertAdjacentHTML('afterbegin', `<span class="tagchip safety-tag" title="${esc('KitsuNexus safety list — ' + (sp.safety.reason || ''))}" style="border-color:#ff4d5e;color:#ff7a86;background:#ff4d5e22;font-weight:700">⚠ ${esc(sp.safety.label || 'Safety list')}</span>`)
+    }
+  }).catch(() => {})
   $('umAddFriend').textContent = u.isFriend ? '➖ Unfriend' : '➕ Add Friend'
   $('umAddFriend').classList.toggle('danger', !!u.isFriend)
   // On your OWN profile, hide friend/invite/boop actions (they don't apply to you).

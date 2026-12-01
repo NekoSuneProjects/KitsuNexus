@@ -1499,6 +1499,17 @@
             <button class="btn" id="joinAlertTest">Test notification &amp; sound</button>
           </div>
           <div class="card">
+            <h3>KitsuNexus safety alerts <span class="pill" id="safetyState">…</span></h3>
+            <label><input type="checkbox" id="safetyAlertsEnabled" checked> Enable safety alerts</label>
+            <label style="display:block"><input type="checkbox" id="ipGrabberAlertsEnabled" checked> IP grabber detection (video players, world string &amp; image downloads)</label>
+            <label style="display:block"><input type="checkbox" id="safetyListAlertsEnabled" checked> Child-safety &amp; crasher lists (players, avatars, groups)</label>
+            <label style="display:block"><input type="checkbox" id="jbcTagsEnabled" checked> Just B Club rank tags on profiles</label>
+            <label style="display:block"><input type="checkbox" id="safetyAlertsPopup" checked> Centre-screen popup (always shown in the VR HUD feed)</label>
+            <div class="muted" style="margin:8px 0">IP grabbers are checked on this PC from your VRChat log — the URLs are never uploaded. The lists and Just B Club tags come only from <b>kitsunexus.nekosunevr.co.uk</b> and need this app paired with it in Settings › Cloud Sync. Links straight to an IP address only show in the HUD feed, since some normal streams do that.</div>
+            <div class="muted" id="safetyOut" style="margin:8px 0"></div>
+            <button class="btn" id="safetyAlertTest">Test safety alert</button> <button class="btn ghost" id="safetyRefresh">Refresh lists</button>
+          </div>
+          <div class="card">
             <h3>Possible lobby crash alert</h3>
             <label><input type="checkbox" id="massLeaveAlertsEnabled" checked> Warn when more than 5 players leave within 1 second</label>
             <div class="muted" style="margin:8px 0">Shows a centre-screen desktop warning for 20 seconds and plays the disconnect sound once. Uses local VRChat log timestamps; no API login needed. A mass departure can have other causes, so this warns of a possible crash. Alerts have a 30-second cooldown.</div>

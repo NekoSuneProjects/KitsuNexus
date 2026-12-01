@@ -45,7 +45,7 @@ function next () {
     if (win.isDestroyed()) return
     if (alert.isCurrent && !alert.isCurrent()) { win.close(); return }
     win.showInactive()
-    win.webContents.send('join-alert:show', { title: alert.title, name: alert.name, detail: alert.detail })
+    win.webContents.send('join-alert:show', { title: alert.title, name: alert.name, detail: alert.detail, severity: alert.severity || '' })
     timer = setTimeout(() => { if (!win.isDestroyed()) win.close() }, DURATION_MS)
   })
   win.on('closed', () => {

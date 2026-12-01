@@ -73,7 +73,7 @@ const DEFAULT_NEKOSUNE_BACKEND_URL = 'https://kitsunexus.nekosunevr.co.uk'
 function getNekosuneBackendUrl () {
   return String(settings.get('nekosuneBackendUrl', '') || '').trim() || DEFAULT_NEKOSUNE_BACKEND_URL
 }
-const { startVrcWorld, stopVrcWorld, getVrcWorld, setEventListener: setVrcWorldEventListener } = require('./modules/vrchat/world/vrchatWorld')
+const { startVrcWorld, stopVrcWorld, getVrcWorld, setEventListener: setVrcWorldEventListener, setLineListener: setVrcWorldLineListener } = require('./modules/vrchat/world/vrchatWorld')
 const { startVrBattery, stopVrBattery } = require('./modules/vrchat/vr/vrBattery')
 const crypto = require('crypto')
 const vrchatApi = require('./modules/vrchat/api/vrchatApi')
@@ -147,6 +147,40 @@ const joinSafetyAlerts = createJoinSafetyAlerts({
   notify: alert => joinAlertWindow.show({ ...alert, kind: 'join-safety' })
 })
 let joinAlertPoll = null
+// KitsuNexus safety alerts: IP grabbers in video players / world string+image downloads, and
+// the official server's child-safety / crasher lists (players, avatars, groups). Desktop
+// popup over the game for critical/high, plus the VR HUD activity feed. See
+// modules/security/kitsunexusSafety.js — talks only to https://kitsunexus.nekosunevr.co.uk.
+const { createKitsuNexusSafety } = require('./modules/security/kitsunexusSafety')
+let safetyHudSeq = 0
+const kitsunexusSafety = createKitsuNexusSafety({
+  getPairing: () => ({ baseUrl: settings.get('cloudSync.baseUrl', ''), token: settings.get('cloudSync.token', '') }),
+  getOptions: () => ({
+    enabled: settings.get('safetyAlertsEnabled', true),
+    ipGrabber: settings.get('ipGrabberAlertsEnabled', true),
+    lists: settings.get('safetyListAlertsEnabled', true),
+    jbcTags: settings.get('jbcTagsEnabled', true)
+  }),
+  getAccountId: () => vrchatClient.getCurrentUserId() || getVrcWorld().userId || '',
+  cachePath: path.join(app.getPath('userData'), 'KitsuNexus-safety-cache.json'),
+  notify: alert => {
+    // Raw-IP media is often a legitimate stream: HUD feed only, no popup.
+    if (alert.severity !== 'warning' && settings.get('safetyAlertsPopup', true)) {
+      joinAlertWindow.show({ kind: 'kitsunexus-safety', priority: alert.severity === 'critical', severity: alert.severity, title: alert.title, name: alert.name, detail: alert.detail })
+    }
+    hudWindow.broadcast({ safetyAlert: { id: Date.now() * 100 + (safetyHudSeq++ % 100), at: alert.at, severity: alert.severity, name: String(alert.title || '').replace(/^⚠\s*/, '').slice(0, 160), detail: `${alert.name} — ${alert.detail}`.slice(0, 200) } })
+    push('safety:alert', alert)
+  }
+})
+setVrcWorldLineListener((line, meta) => kitsunexusSafety.scanLine(line, meta))
+ipcMain.handle('safety:status', () => kitsunexusSafety.status())
+ipcMain.handle('safety:refresh', async () => { await kitsunexusSafety.refresh({ force: true }); return kitsunexusSafety.status() })
+ipcMain.handle('safety:profile', (e, { userId, displayName } = {}) => kitsunexusSafety.profile(userId, displayName).catch(err => ({ safety: null, jbc: null, error: err.message })))
+ipcMain.handle('safety:test', () => {
+  joinAlertWindow.show({ kind: 'kitsunexus-safety', priority: true, severity: 'critical', title: '⚠ IP grabber detected (test)', name: 'Video player', detail: 'grabify.link is a known IP grabber. Your IP may be logged if it loads.' })
+  hudWindow.broadcast({ safetyAlert: { id: Date.now() * 100 + (safetyHudSeq++ % 100), at: Date.now(), severity: 'critical', name: 'IP grabber detected (test)', detail: 'Video player — grabify.link is a known IP grabber.' } })
+  return { ok: true }
+})
 ipcMain.handle('join-alert:test', () => {
   joinAlertWindow.show({ kind: 'join-safety', title: 'Test join notification', name: 'Example player', detail: 'Staff / blocked-player alerts appear here.' })
   return { ok: true }
@@ -610,6 +644,7 @@ app.whenReady().then(async () => {
   startVrcWorld(w => {
     massLeaveAlerts.update(w)
     joinSafetyAlerts.update(w)
+    kitsunexusSafety.updateWorld(w)
     recordWorldHistory(w)
     push('vrc:world', w)
     hudWindow.broadcast({
@@ -626,7 +661,7 @@ app.whenReady().then(async () => {
   })
   autoLauncher.start()
   // Also catch login after entering a world, and retry transient API failures.
-  joinAlertPoll = setInterval(() => joinSafetyAlerts.update(getVrcWorld()), 3000)
+  joinAlertPoll = setInterval(() => { const w = getVrcWorld(); joinSafetyAlerts.update(w); kitsunexusSafety.updateWorld(w) }, 3000)
   joinAlertPoll.unref?.()
   vrcServerStatus.start()
   if (settings.get('faceTracking.camera.autoStart', false)) startTracking().catch(() => {})
@@ -721,6 +756,10 @@ ipcMain.handle('saveSetting', (e, key, value) => {
   if (key === 'cloudSync.avatarRelayEnabled') avatarRelay.reconcile()
   if (key === 'joinAlertsEnabled') { joinSafetyAlerts.reset(); joinAlertWindow.dismiss('join-safety'); joinSafetyAlerts.update(getVrcWorld()) }
   if (key === 'massLeaveAlertsEnabled') { massLeaveAlerts.reset(); joinAlertWindow.dismiss('mass-leave'); massLeaveAlerts.update(getVrcWorld()) }
+  if (['safetyAlertsEnabled', 'ipGrabberAlertsEnabled', 'safetyListAlertsEnabled', 'jbcTagsEnabled', 'safetyAlertsPopup'].includes(key)) {
+    kitsunexusSafety.reset(); joinAlertWindow.dismiss('kitsunexus-safety')
+    kitsunexusSafety.refresh({ force: true }).then(() => kitsunexusSafety.updateWorld(getVrcWorld())).catch(() => {})
+  }
   if (key === 'clock.overrideTimeZone') {
     const tz = clockSync.setOverrideTimeZone(value)
     for (const w of BrowserWindow.getAllWindows()) { try { if (!w.isDestroyed()) w.webContents.send('time:override', tz) } catch (_) {} }
@@ -2240,6 +2279,7 @@ ipcMain.handle('cloudsync:startPairing', (e, { baseUrl, deviceName } = {}) => cl
 ipcMain.handle('cloudsync:pollPairing', async () => {
   const result = await cloudSync.pollPairing()
   if (result.paired) {
+    kitsunexusSafety.refresh({ force: true }).catch(() => {})
     avatarRelay.reconcile()
     stopTwitch()
     twitchInteractive.stop(false)
