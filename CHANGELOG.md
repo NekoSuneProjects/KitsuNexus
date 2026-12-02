@@ -96,6 +96,13 @@ This project follows [Semantic Versioning](https://semver.org/).
   Icons/Emoji/Stickers/Prints and My Content's Avatars/Worlds — so opening Inventory afterwards
   threw before loading anything and left the placeholder text. The profile dialog now only
   touches its own tabs, and Inventory falls back to Icons if nothing is selected.
+- **OCR translate read other apps on top of VRChat.** With "Only read inside the VRChat
+  window" on, OCR still read any window lying over the game — Discord, a browser, KitsuNexus
+  itself — and translated its text as if it were in VRChat. OCR captures the screen (window
+  capture gives a black frame for DirectX games) and only blanked KitsuNexus windows that
+  were always-on-top or focused. It now follows Windows' real window order: every visible
+  window above VRChat is blanked before OCR reads the frame. Click-through overlays (such as
+  KitsuNexus's own translation labels) are not, so they never hide the game.
 - **CPU temperature never showed with current LibreHardwareMonitor.** KitsuNexus read it
   from LHM's WMI namespace, which LHM no longer provides (0.9.x). It now reads LHM's local web
   server first (`127.0.0.1:8085/data.json`, locale-safe), and still uses WMI for

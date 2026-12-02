@@ -1821,7 +1821,15 @@ const ocrEngine = require('./modules/integrations/osc/ocr/ocrEngine')
 ipcMain.handle('translateOverlay:show', async (e, payload) => { try { return await translateOverlay.show(payload) } catch (err) { return { ok: false, error: err.message } } })
 ipcMain.handle('translateOverlay:hide', () => { translateOverlay.hide(); return true })
 ipcMain.handle('ocr:gameRect', async (e, { frameWidth, frameHeight } = {}) => { try { return await translateOverlay.gameFrameRect(frameWidth, frameHeight) } catch (_) { return null } })
-ipcMain.handle('ocr:ownWindowRects', async (e, { frameWidth, frameHeight } = {}) => { try { return await translateOverlay.ownWindowFrameRects(frameWidth, frameHeight) } catch (_) { return [] } })
+// Areas OCR must not read: KitsuNexus's own on-top windows, plus every other window lying
+// on top of VRChat (real z-order) — otherwise Discord / browser / app text over the game
+// was translated as if it were in VRChat.
+ipcMain.handle('ocr:ownWindowRects', async (e, { frameWidth, frameHeight } = {}) => {
+  const own = await translateOverlay.ownWindowFrameRects(frameWidth, frameHeight).catch(() => [])
+  let above = []
+  try { above = await translateOverlay.occluderFrameRects(frameWidth, frameHeight) } catch (err) { console.warn('[ocr] windows above VRChat:', err.message) }
+  return [...own, ...above]
+})
 // VRC+ gifts read off the screen by OCR -> HUD card.
 let hudGiftSeq = 0
 ipcMain.handle('hud:gift', (e, g = {}) => {
