@@ -58,6 +58,15 @@ This project follows [Semantic Versioning](https://semver.org/).
   photo is never posted twice — even after a restart. Photos already on disk are never
   auto-uploaded. Keys and webhook URLs are encrypted for your Windows user and never shown
   again. The Screenshot Gallery has a **📤 Upload to Discord** button for any photo.
+- **CPU temperature without running KitsuNexus as admin (Stats tab).** Windows only gives
+  the CPU temperature to programs running as admin, so a new CPU temperature card sets up the
+  free, open-source LibreHardwareMonitor to do that part: **Download & start** fetches it
+  from its official GitHub release (checked against GitHub's SHA-256 before use), unpacks it,
+  sets it to start minimised to the tray with its local web server on — bound to this PC only
+  — and starts it (one Windows admin prompt). **Start it with Windows and with KitsuNexus,
+  without asking** registers a start-up task once (one admin prompt); after that it starts
+  with no prompt at all. KitsuNexus itself stays a normal app and reads the temperature
+  from LibreHardwareMonitor locally.
 - **World and player counts for the chatbox.** The chatbox World line now shows how many
   people are in your instance (out of its capacity), how many joined and left since you
   arrived, and how many people are in the world across all its instances:
@@ -87,6 +96,19 @@ This project follows [Semantic Versioning](https://semver.org/).
   Icons/Emoji/Stickers/Prints and My Content's Avatars/Worlds — so opening Inventory afterwards
   threw before loading anything and left the placeholder text. The profile dialog now only
   touches its own tabs, and Inventory falls back to Icons if nothing is selected.
+- **CPU temperature never showed with current LibreHardwareMonitor.** KitsuNexus read it
+  from LHM's WMI namespace, which LHM no longer provides (0.9.x). It now reads LHM's local web
+  server first (`127.0.0.1:8085/data.json`, locale-safe), and still uses WMI for
+  OpenHardwareMonitor and older LHM versions.
+- **Free translation kept hitting "rate limited / free quota used up (429)".** Live OCR and
+  speech-to-text could ask several times a second, and a rate-limited service was asked
+  again every time. A service that answers 429 is now paused (30 s, doubling up to 10 min,
+  or as long as it asks) while the next free service is used; when all are paused nothing
+  is sent. Translation errors are also no longer printed as a full stack trace on every
+  attempt — one short line per kind of error per minute.
+- **OCR log spam** ("failed to load ./ita.special-words", "Image too small to scale!!",
+  "Line cannot be recognized!!"): Tesseract's harmless internal warnings are no longer
+  printed. Recognition is unchanged.
 - **Unstyled search boxes.** The Screenshot Gallery, instance history, met players, feed and
   ToN search boxes (and Auto Launch's argument boxes) ignored the theme and showed as plain
   white boxes: they had no `type` attribute, and the theme only styled `type="text"`. They

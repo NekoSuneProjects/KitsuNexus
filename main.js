@@ -166,6 +166,19 @@ const photoUploader = createPhotoUploader({
   historyPath: path.join(app.getPath('userData'), 'KitsuNexus-photo-uploads.json'),
   onEvent: e => push('photoUpload:event', e)
 })
+// CPU temperature without running KitsuNexus as admin: LibreHardwareMonitor does the admin
+// part (one UAC prompt, or none once its start-up task is registered), KitsuNexus reads its
+// local web server. See modules/stats/hardwareMonitor.js.
+const hardwareMonitor = require('./modules/stats/hardwareMonitor').createHardwareMonitor({
+  baseDir: path.join(app.getPath('userData'), 'LibreHardwareMonitor'),
+  openElevated: file => shell.openPath(file), // ShellExecute → Windows shows UAC (LHM requires admin)
+  readTemp: () => require('./modules/stats/hwSources').readHardwareMonitorCpuTemp()
+})
+ipcMain.handle('hwmon:status', () => hardwareMonitor.status())
+ipcMain.handle('hwmon:install', async () => { const r = await hardwareMonitor.install(); if (r.ok && settings.get('hwmon.startAfterInstall', true)) r.start = await hardwareMonitor.start(); return r })
+ipcMain.handle('hwmon:start', () => hardwareMonitor.start())
+ipcMain.handle('hwmon:stop', () => hardwareMonitor.stop())
+ipcMain.handle('hwmon:setAutoStart', (e, on) => hardwareMonitor.setAutoStart(!!on))
 // One-time move of the old Photo Relay webhook into the new destination list.
 function migratePhotoRelay () {
   const old = settings.get('photoRelay', null)
@@ -723,6 +736,7 @@ app.whenReady().then(async () => {
   amplitudeWatcher.start()
   migratePhotoRelay()
   photoUploader.start()
+  setTimeout(() => { hardwareMonitor.startIfAutomatic().catch(() => {}) }, 4000)
   startVrcWorld(w => {
     massLeaveAlerts.update(w)
     joinSafetyAlerts.update(w)
@@ -1785,8 +1799,21 @@ ipcMain.handle('translate:run', async (e, opts = {}) => {
       // fall back to the original text if the grammar-fix pass fails
     }
   }
-  return translateText({ ...opts, text })
+  // Failures come back as data, not a throw: Electron prints a full stack for every rejected
+  // handler, and OCR / speech-to-text can ask several times a second. preload.js turns
+  // `__error` back into a thrown Error, so callers' try/catch still work. One short line per
+  // kind of error per minute is still logged here.
+  try {
+    return await translateText({ ...opts, text })
+  } catch (err) {
+    const msg = String(err && err.message || err)
+    const kind = msg.replace(/\d+(\.\d+)*/g, '#').slice(0, 80)
+    const now = Date.now()
+    if (!translateWarned.has(kind) || now - translateWarned.get(kind) > 60000) { translateWarned.set(kind, now); console.warn('[translate]', msg) }
+    return { __error: msg }
+  }
 })
+const translateWarned = new Map()
 ipcMain.handle('translate:providers', () => TRANSLATE_PROVIDERS)
 ipcMain.handle('translate:tiers', () => TRANSLATE_TIER_LABELS)
 // OCR runs here in the main process (see modules/integrations/osc/ocr/ocrEngine.js for why).

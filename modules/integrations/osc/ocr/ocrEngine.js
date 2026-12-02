@@ -41,7 +41,10 @@ async function getWorker (lang) {
       opts.cachePath = path.join(cacheDir, 'tesseract')
       try { require('fs').mkdirSync(opts.cachePath, { recursive: true }) } catch (_) {}
     }
-    const p = tesseract.createWorker(key, undefined, opts).catch(err => { workers.delete(key); throw err })
+    // Tesseract's own warnings ("failed to load ./ita.special-words", "Image too small to scale!!",
+    // "Line cannot be recognized!!") go to its debug_file; they are harmless and printed constantly
+    // during live OCR, so send them nowhere. Recognition itself is unaffected.
+    const p = tesseract.createWorker(key, undefined, opts, { debug_file: '/dev/null' }).catch(err => { workers.delete(key); throw err })
     workers.set(key, p)
   }
   return workers.get(key)

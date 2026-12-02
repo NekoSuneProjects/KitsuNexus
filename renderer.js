@@ -1462,7 +1462,7 @@ api.on('stats:update', s => {
   ]
   // Windows doesn't give normal apps the CPU temperature; say how to get it
   // instead of showing a fake 0°C.
-  if (!(Number.isFinite(s.cpuTemp) && s.cpuTemp > 0)) lines.push('CPU temp: run LibreHardwareMonitor (or OpenHardwareMonitor) in the background to show it.')
+  if (!(Number.isFinite(s.cpuTemp) && s.cpuTemp > 0)) lines.push('CPU temp: not available yet — set it up in the CPU temperature card.')
   setText('statsOut', lines.join('\n'))
   composer.update({
     cpu: s.cpuLoad, cpuTemp: s.cpuTemp || 0, gpu: s.gpuLoad, gpuTemp: s.gpuTemp || 0,
@@ -3391,6 +3391,48 @@ document.querySelectorAll('.ess-bool').forEach(cb => cb.addEventListener('change
   essSend(cb.dataset.ess, cb.checked, 'bool')
   setText('essOut', `rf_ESS/${cb.dataset.ess} = ${cb.checked}`)
 }))
+
+/* ---------------- CPU temperature via LibreHardwareMonitor (modules/stats/hardwareMonitor.js) ---------------- */
+;(function setupHwmon () {
+  if (!$('hwmonCard')) return
+  let busy = false
+  async function refresh (note) {
+    let s
+    try { s = await api.hwmonStatus() } catch (_) { return }
+    if (!s || !s.supported) { setText('hwmonOut', 'Windows only.'); setPill('hwmonState', false, '', 'n/a'); return }
+    const temp = Number.isFinite(s.cpuTemp) ? `${s.cpuTemp}°C` : ''
+    setPill('hwmonState', !!temp, temp || 'on', s.running ? 'starting' : 'off')
+    const parts = []
+    if (s.otherMonitor) parts.push(`${s.otherMonitor} is running${temp ? '' : ' — if no temperature shows, use LibreHardwareMonitor instead'}.`)
+    if (!s.installed) parts.push('LibreHardwareMonitor is not downloaded yet.')
+    else parts.push(`LibreHardwareMonitor ${s.version || ''} is ${s.running ? 'running' : 'installed but not running'}.`)
+    if (s.running && !temp) parts.push('Waiting for its first reading… (its web server must be on — KitsuNexus sets that up)')
+    if (temp) parts.push(`CPU ${temp}`)
+    if (s.busy) parts.push(`(${s.busy}…)`)
+    if (note) parts.push(note)
+    setText('hwmonOut', parts.join(' '))
+    $('hwmonInstall').textContent = s.installed ? 'Update' : 'Download & start'
+    $('hwmonStart').disabled = !s.installed || s.running
+    $('hwmonStop').disabled = !s.running
+    $('hwmonAuto').checked = !!s.autoStart
+    $('hwmonAuto').disabled = !s.installed
+  }
+  async function act (label, fn) {
+    if (busy) return
+    busy = true; setText('hwmonOut', label + '…')
+    try {
+      const r = await fn()
+      const note = r && r.ok === false ? `⚠ ${r.error}` : (r && r.start && r.start.ok === false ? `⚠ ${r.start.error}` : (r && (r.via === 'uac' || (r.start && r.start.via === 'uac')) ? 'Accept the Windows admin prompt to let it read the sensors.' : ''))
+      await refresh(note)
+    } finally { busy = false }
+  }
+  $('hwmonInstall').addEventListener('click', () => act('Downloading LibreHardwareMonitor', () => api.hwmonInstall()))
+  $('hwmonStart').addEventListener('click', () => act('Starting', () => api.hwmonStart()))
+  $('hwmonStop').addEventListener('click', () => act('Stopping', () => api.hwmonStop()))
+  $('hwmonAuto').addEventListener('change', () => act($('hwmonAuto').checked ? 'Setting up (accept the admin prompt)' : 'Removing (accept the admin prompt)', () => api.hwmonSetAutoStart($('hwmonAuto').checked)))
+  refresh()
+  setInterval(() => { if (!busy && $('stats') && $('stats').classList.contains('active')) refresh() }, 10000)
+})()
 
 /* ---------------- tools: Photo auto-upload (modules/integrations/media/photoUploader.js) ---------------- */
 ;(function setupPhotoUpload () {

@@ -175,6 +175,23 @@ const isTransient = err => { const st = err?.response?.status; return !st || st 
 const cache = new Map()
 const CACHE_MAX = 500
 
+// A provider that answers 429 (rate limited / free quota used up) is left alone for a while
+// instead of being asked again on every OCR frame: 30 s, doubling up to 10 min, or whatever
+// its Retry-After says. The next free provider is used meanwhile; when every provider in the
+// chain is paused, nothing is sent at all.
+const COOLDOWN_MIN_MS = 30 * 1000
+const COOLDOWN_MAX_MS = 10 * 60 * 1000
+const cooldowns = new Map() // provider -> { until, delay }
+let clock = () => Date.now()
+function noteRateLimit (prov, err) {
+  const prev = cooldowns.get(prov)
+  const delay = Math.min(COOLDOWN_MAX_MS, prev ? prev.delay * 2 : COOLDOWN_MIN_MS)
+  const retryAfter = Number(err?.response?.headers?.['retry-after'])
+  const wait = Math.max(delay, Number.isFinite(retryAfter) ? Math.min(retryAfter * 1000, COOLDOWN_MAX_MS) : 0)
+  cooldowns.set(prov, { until: clock() + wait, delay })
+}
+const coolingFor = prov => { const c = cooldowns.get(prov); return c && c.until > clock() ? c.until - clock() : 0 }
+
 // The NekoSuneVR LibreTranslate server was taken down. Settings that still
 // point at it (provider "libretranslate" with its URL or no URL) use Google's
 // free endpoint instead; a "libretranslate" with someone's own URL keeps working.
@@ -206,7 +223,10 @@ async function translateText (rawOpts = {}) {
 
   const chain = [provider, ...(FREE_CHAIN.includes(provider) && opts.fallback !== false ? FREE_CHAIN.filter(p => p !== provider) : [])]
   let lastErr
+  let paused = 0
   for (const prov of chain) {
+    const wait = coolingFor(prov)
+    if (wait) { paused = paused ? Math.min(paused, wait) : wait; continue }
     const p = TRANSLATE_PROVIDERS[prov]
     const args = { ...opts, provider: prov, text: input, target, endpoint: prov === provider ? (opts.endpoint || (p && p.endpoint) || '') : ((p && p.endpoint) || '') }
     try {
@@ -214,17 +234,27 @@ async function translateText (rawOpts = {}) {
       const detected = result.detectedSourceLang || ''
       result.sameLanguage = !!detected && baseLang(detected) === baseLang(target)
       result.provider = prov
+      cooldowns.delete(prov)
       if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value)
       cache.set(key, result)
       return result
     } catch (err) {
       lastErr = err
+      if (err?.response?.status === 429) noteRateLimit(prov, err)
       if (!isTransient(err)) break
     }
+  }
+  if (!lastErr && paused) {
+    const e = new Error(`Translation paused: free translation is rate-limited (too many requests). Trying again in ${Math.ceil(paused / 1000)} s.`)
+    e.code = 'RATE_LIMITED'
+    throw e
   }
   const err = lastErr
   const detail = err?.response?.data?.error?.message || (typeof err?.response?.data?.error === 'string' ? err.response.data.error : '') || (err?.response?.status ? explainError(err) : err?.message)
   throw new Error(`Translation failed: ${detail}`)
 }
 
-module.exports = { migrateTranslatorConfig, translateText, detectLanguage, detectLanguageLocal, TRANSLATE_PROVIDERS, TRANSLATE_TIER_LABELS, baseLang }
+module.exports = {
+  migrateTranslatorConfig, translateText, detectLanguage, detectLanguageLocal, TRANSLATE_PROVIDERS, TRANSLATE_TIER_LABELS, baseLang,
+  _setClock: fn => { clock = fn }, _resetCooldowns: () => { cooldowns.clear(); cache.clear() }, _runProvider: fn => { runProvider = fn }
+}

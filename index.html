@@ -1152,6 +1152,17 @@
             <label class="switch"><input type="checkbox" id="enableStats"> Enable polling</label>
             <div id="statsOut" class="muted" style="margin-top:10px;white-space:pre-line">—</div>
           </div>
+          <div class="card" id="hwmonCard">
+            <h3>🌡 CPU temperature <span class="pill" id="hwmonState">…</span></h3>
+            <div class="muted" style="font-size:.78rem">Windows only gives the CPU temperature to programs running as admin. KitsuNexus stays a normal app: the free, open-source <a href="https://github.com/LibreHardwareMonitor/LibreHardwareMonitor" target="_blank">LibreHardwareMonitor</a> reads the sensors (it asks for admin when it starts) and KitsuNexus reads its numbers locally. It's downloaded from its official GitHub release and checked against GitHub's SHA-256 before use, and it starts minimised to the tray. On its first start it may ask to install its sensor driver (PawnIO).</div>
+            <div class="muted" id="hwmonOut" style="margin:8px 0;font-size:.8rem"></div>
+            <div class="row" style="gap:6px;flex-wrap:wrap">
+              <button class="btn" id="hwmonInstall">Download &amp; start</button>
+              <button class="btn ghost" id="hwmonStart">Start</button>
+              <button class="btn ghost" id="hwmonStop">Stop</button>
+            </div>
+            <label class="switch" style="margin-top:8px"><input type="checkbox" id="hwmonAuto"> Start it with Windows and with KitsuNexus, without asking each time <span class="muted">(asks for admin once to set up)</span></label>
+          </div>
           <div class="card">
             <h3>🌐 Network <span class="pill" id="netState">off</span></h3>
             <label class="switch"><input type="checkbox" id="enableNet"> Enable polling</label>

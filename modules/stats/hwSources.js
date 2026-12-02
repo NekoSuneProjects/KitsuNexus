@@ -11,8 +11,11 @@
 //    counters (what Task Manager shows), summed per adapter. Slow (~3-4 s),
 //    so it's read in the background and the last value is used.
 //  - CPU temperature: Windows doesn't expose it to normal apps. When
-//    LibreHardwareMonitor or OpenHardwareMonitor is running, read it from
-//    their WMI namespace; otherwise it's unknown (null), never a fake 0.
+//    LibreHardwareMonitor is running, read it from its local web server
+//    (http://127.0.0.1:8085/data.json — current LHM releases have no WMI provider any
+//    more); OpenHardwareMonitor and older LHM versions via their WMI namespace. Otherwise
+//    it's unknown (null), never a fake 0. modules/stats/hardwareMonitor.js can download,
+//    configure and start LHM for the user.
 
 const { execFile } = require('child_process')
 const fs = require('fs')
@@ -100,8 +103,36 @@ function pickCpuTemp (out) {
   return Math.max(...rows.map(r => Number(r[1])))
 }
 
+// LibreHardwareMonitor's web server (enabled + bound to 127.0.0.1 by hardwareMonitor.js).
+const LHM_DATA_URL = 'http://127.0.0.1:8085/data.json'
+let httpSource = false
+// Walk LHM's data.json tree; values are formatted with the PC's locale ("45,5 °C").
+function cpuTempFromLhmJson (json) {
+  const rows = []
+  const walk = node => {
+    if (!node || typeof node !== 'object') return
+    if (node.Type === 'Temperature' && /cpu/i.test(String(node.SensorId || ''))) {
+      const v = parseFloat(String(node.RawValue != null && node.RawValue !== '' ? node.RawValue : node.Value || '').replace(',', '.'))
+      if (Number.isFinite(v) && v > 0) rows.push(`${String(node.Text || '').replace(/\|/g, ' ')}|${v}`)
+    }
+    if (Array.isArray(node.Children)) node.Children.forEach(walk)
+  }
+  walk(json)
+  return pickCpuTemp(rows.join('\n'))
+}
+async function readLhmHttp () {
+  try {
+    const res = await fetch(LHM_DATA_URL, { signal: AbortSignal.timeout(1500) })
+    if (!res.ok) return null
+    return cpuTempFromLhmJson(await res.json())
+  } catch (_) { return null } // not running / web server off
+}
+
 async function readHardwareMonitorCpuTemp () {
   if (!isWin) return null
+  const viaHttp = await readLhmHttp()
+  httpSource = viaHttp !== null
+  if (viaHttp !== null) return viaHttp
   const now = Date.now()
   if (hmNamespace === undefined || (hmNamespace === '' && now - hmProbedAt > HM_REPROBE_MS)) {
     hmProbedAt = now
@@ -119,6 +150,6 @@ async function readHardwareMonitorCpuTemp () {
   return t
 }
 
-function cpuTempSource () { return hmNamespace ? hmNamespace.split('/')[1] : '' }
+function cpuTempSource () { return httpSource ? 'LibreHardwareMonitor' : (hmNamespace ? hmNamespace.split('/')[1] : '') }
 
-module.exports = { readNvidia, readGpuEngineLoad, readHardwareMonitorCpuTemp, cpuTempSource, parseNvidiaCsv, parseGpuEngineCsv, pickCpuTemp }
+module.exports = { readNvidia, readGpuEngineLoad, readHardwareMonitorCpuTemp, cpuTempSource, parseNvidiaCsv, parseGpuEngineCsv, pickCpuTemp, cpuTempFromLhmJson, LHM_DATA_URL }

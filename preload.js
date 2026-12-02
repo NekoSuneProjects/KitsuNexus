@@ -189,7 +189,7 @@ window.electronAPI = {
   avatarScalingClearHotkeys: () => ipcRenderer.invoke('avatarScaling:clearHotkeys'),
 
   // translator
-  translate: opts => ipcRenderer.invoke('translate:run', opts),
+  translate: opts => ipcRenderer.invoke('translate:run', opts).then(r => { if (r && r.__error) throw new Error(r.__error); return r }),
   translateTiers: () => ipcRenderer.invoke('translate:tiers'),
   hudTranslation: t => ipcRenderer.invoke('hud:translation', t),
   ocrRecognize: (lang, image) => ipcRenderer.invoke('ocr:recognize', { lang, image }),
@@ -377,6 +377,12 @@ window.electronAPI = {
   greeterSet: cfg => ipcRenderer.invoke('greeter:set', cfg),
 
   // photo relay
+  // LibreHardwareMonitor helper for CPU temperatures (modules/stats/hardwareMonitor.js)
+  hwmonStatus: () => ipcRenderer.invoke('hwmon:status'),
+  hwmonInstall: () => ipcRenderer.invoke('hwmon:install'),
+  hwmonStart: () => ipcRenderer.invoke('hwmon:start'),
+  hwmonStop: () => ipcRenderer.invoke('hwmon:stop'),
+  hwmonSetAutoStart: on => ipcRenderer.invoke('hwmon:setAutoStart', on),
   // Photo auto-upload (modules/integrations/media/photoUploader.js). Keys go in, never come back out.
   photoUploadState: () => ipcRenderer.invoke('photoUpload:state'),
   photoUploadSetOptions: o => ipcRenderer.invoke('photoUpload:setOptions', o),
