@@ -73,6 +73,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   kitsunexus.nekosunevr.co.uk; the device token is never sent to any other server.
 
 ### Fixed
+- **Inventory stayed on "Log in on the VRChat tab" while logged in.** Opening any user profile
+  cleared the selected tab on every `.mtab` button in the app — including Inventory's
+  Icons/Emoji/Stickers/Prints and My Content's Avatars/Worlds — so opening Inventory afterwards
+  threw before loading anything and left the placeholder text. The profile dialog now only
+  touches its own tabs, and Inventory falls back to Icons if nothing is selected.
 - **Unstyled search boxes.** The Screenshot Gallery, instance history, met players, feed and
   ToN search boxes (and Auto Launch's argument boxes) ignored the theme and showed as plain
   white boxes: they had no `type` attribute, and the theme only styled `type="text"`. They

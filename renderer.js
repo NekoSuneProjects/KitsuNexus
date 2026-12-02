@@ -4376,7 +4376,12 @@ document.querySelectorAll('[data-inv]').forEach(b => b.addEventListener('click',
   document.querySelectorAll('[data-inv]').forEach(x => x.classList.toggle('active', x === b))
   loadInventory(b.dataset.inv)
 }))
-document.querySelector('[data-tab="inventory"]').addEventListener('click', () => loadInventory(document.querySelector('[data-inv].active').dataset.inv))
+function activeInventoryKind () {
+  const b = document.querySelector('[data-inv].active') || document.querySelector('[data-inv]')
+  document.querySelectorAll('[data-inv]').forEach(x => x.classList.toggle('active', x === b))
+  return b.dataset.inv
+}
+document.querySelector('[data-tab="inventory"]').addEventListener('click', () => loadInventory(activeInventoryKind()))
 
 /* ---------------- Avatar browse (avtrdb + custom providers) ---------------- */
 let avProviders = []
@@ -5198,7 +5203,9 @@ async function openUserModal (id) {
   renderMTab('info')
 }
 async function renderMTab (tab) {
-  document.querySelectorAll('.mtab').forEach(t => t.classList.toggle('active', t.dataset.mtab === tab))
+  // Only the profile modal's own tabs: Inventory ([data-inv]) and My Content ([data-ctab]) reuse the
+  // .mtab style, and clearing their `active` class broke Inventory after any profile was opened.
+  document.querySelectorAll('.mtab[data-mtab]').forEach(t => t.classList.toggle('active', t.dataset.mtab === tab))
   const body = $('umTabBody'); const u = umUser; if (!u) return
   if (tab === 'info') {
     const links = (u.bioLinks || []).filter(Boolean).map(l => { let h = l; try { h = new URL(l).hostname } catch (_) {} return `<a href="${esc(safeHttpUrl(l))}" target="_blank" class="btn ghost" style="padding:3px 10px;font-size:.74rem">🔗 ${esc(h)}</a>` }).join('')
