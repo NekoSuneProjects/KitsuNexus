@@ -58,6 +58,15 @@ This project follows [Semantic Versioning](https://semver.org/).
   photo is never posted twice — even after a restart. Photos already on disk are never
   auto-uploaded. Keys and webhook URLs are encrypted for your Windows user and never shown
   again. The Screenshot Gallery has a **📤 Upload to Discord** button for any photo.
+- **World and player counts for the chatbox.** The chatbox World line now shows how many
+  people are in your instance (out of its capacity), how many joined and left since you
+  arrived, and how many people are in the world across all its instances:
+  `🌍 The Great Pug | 👥 5/32 | ↗3 ↘1 | 🌐 1,234 in world`. New tokens for status presets:
+  `{players}` `{capacity}` `{joins}` `{leaves}` `{seen}` (different people seen) `{peak}`
+  (most at once) `{worldtotal}`. Joins only count people who arrive after you — the ones
+  already there when you join aren't counted — and the counts come from the VRChat log, so
+  they're right even if KitsuNexus starts while you're already in a world. Capacity and the
+  world total come from the VRChat API (refreshed every 5 minutes while you stay).
 - **One User-Agent for the whole app:** `KitsuNexus/<version> (+https://github.com/NekoSuneProjects/KitsuNexus)`.
   Every main-process request that doesn't set its own now sends it — the KitsuNexus server
   (cloud sync, safety lists, Just B Club, avatar relay, Discord status), the avatar uploader,

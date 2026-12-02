@@ -728,7 +728,7 @@ app.whenReady().then(async () => {
     joinSafetyAlerts.update(w)
     kitsunexusSafety.updateWorld(w)
     recordWorldHistory(w)
-    push('vrc:world', w)
+    push('vrc:world', worldForWindows(w))
     hudWindow.broadcast({
       activityEvents: w.activityEvents || [],
       activitySequence: w.activitySequence || 0,
@@ -2020,7 +2020,7 @@ ipcMain.handle('discord:activity', (e, activity) => { updateActivity(activity); 
 // Live VRChat status / world-visibility changes from the Discord card.
 ipcMain.handle('discord:vrc', (e, ctx) => { setVrcContext(ctx || {}); return true })
 ipcMain.handle('discord:live', (e, ctx) => { setVrcContext(ctx || {}); return true }) // { nowPlaying, hrBpm }
-ipcMain.handle('vrc:get', () => getVrcWorld())
+ipcMain.handle('vrc:get', () => worldForWindows(getVrcWorld()))
 
 /* ------------------------------------------------------------------ */
 /* Discord identity login (official bot + Activity status push)        */
@@ -2513,16 +2513,26 @@ let lastWorldIdLogged = ''
 // type (for privacy), player count + world capacity (party "N of M") and
 // VR/Desktop mode. Capacity needs the VRChat API (only fetched when logged in);
 // VR mode is read from VRChat.exe's command line once per instance.
-const _presenceWorld = { worldId: '', capacity: 0, platformFor: '', platform: '' }
+// `occupants` = everyone in this world across all its instances (VRChat API), for the chatbox
+// {worldtotal} token; refreshed every 5 minutes while you stay (getWorld is cached for 5 min).
+const _presenceWorld = { worldId: '', capacity: 0, occupants: 0, fetchedAt: 0, platformFor: '', platform: '' }
+const WORLD_STATS_REFRESH_MS = 5 * 60 * 1000
+// World state plus the API-only numbers, as sent to windows ('vrc:world').
+function worldForWindows (w) { return { ...w, capacity: w.inWorld ? _presenceWorld.capacity : 0, worldOccupants: w.inWorld ? _presenceWorld.occupants : 0 } }
 function worldPresenceContext (w) {
   const inst = w.inWorld && w.worldId ? vrchatApi.parseInstance(`${w.worldId}:${w.instanceId}`) : { type: '' }
-  if (w.inWorld && w.worldId && w.worldId !== _presenceWorld.worldId) {
-    _presenceWorld.worldId = w.worldId
-    _presenceWorld.capacity = 0
+  const changed = w.inWorld && w.worldId && w.worldId !== _presenceWorld.worldId
+  if (changed) { _presenceWorld.worldId = w.worldId; _presenceWorld.capacity = 0; _presenceWorld.occupants = 0; _presenceWorld.fetchedAt = 0 }
+  if (w.inWorld && w.worldId && Date.now() - _presenceWorld.fetchedAt > WORLD_STATS_REFRESH_MS) {
+    _presenceWorld.fetchedAt = Date.now()
     const wid = w.worldId
     Promise.resolve(vrchatApi.isLoggedIn()).then(ok => ok ? vrchatApi.getWorld(wid) : null).then(r => {
-      if (r && r.ok && _presenceWorld.worldId === wid) { _presenceWorld.capacity = Number(r.world.capacity) || 0; setVrcContext({ capacity: _presenceWorld.capacity }) }
-    }).catch(() => {})
+      if (!r || !r.ok || _presenceWorld.worldId !== wid) return
+      _presenceWorld.capacity = Number(r.world.capacity) || 0
+      _presenceWorld.occupants = Number(r.world.occupants) || 0
+      setVrcContext({ capacity: _presenceWorld.capacity })
+      push('vrc:world', worldForWindows(getVrcWorld()))
+    }).catch(() => { _presenceWorld.fetchedAt = 0 })
   }
   const location = w.inWorld ? `${w.worldId}:${w.instanceId}` : ''
   if (location && location !== _presenceWorld.platformFor) {

@@ -2944,7 +2944,16 @@ function applyWorld (w) {
   renderRadar(w)
   if (w) {
     // world feeds the chatbox World line / {world} token (off unless the user enables it).
-    composer.update({ players: (w.players || []).length, world: w.inWorld ? (w.worldName || '') : '' })
+    composer.update({
+      world: w.inWorld ? (w.worldName || '') : '',
+      players: (w.players || []).length,
+      capacity: Number(w.capacity) || 0,
+      joins: Number(w.instanceJoins) || 0,
+      leaves: Number(w.instanceLeaves) || 0,
+      seen: Number(w.instanceSeen) || 0,
+      peak: Number(w.instancePeak) || 0,
+      worldTotal: Number(w.worldOccupants) || 0
+    })
     const loc = (w.worldId && w.instanceId) ? `${w.worldId}:${w.instanceId}` : ''
     window.__myLocation = loc
     if ($('rbWorld')) {
