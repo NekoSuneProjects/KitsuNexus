@@ -136,6 +136,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   kitsunexus.nekosunevr.co.uk; the device token is never sent to any other server.
 
 ### Fixed
+- **Security: node-tar advisories (18, incl. symlink escapes and PAX header injection).**
+  `tar` is only used by the build tools (electron-builder / node-gyp), not by the app at
+  runtime, but it is now forced to 8.0.5 (fixes ≥ 8.0.2) in both the app and updater
+  lockfiles via `overrides`. tar 8 needs Node 22+, which the project already requires.
 - **Inventory stayed on "Log in on the VRChat tab" while logged in.** Opening any user profile
   cleared the selected tab on every `.mtab` button in the app — including Inventory's
   Icons/Emoji/Stickers/Prints and My Content's Avatars/Worlds — so opening Inventory afterwards

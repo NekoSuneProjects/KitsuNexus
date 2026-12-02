@@ -46,6 +46,8 @@ function setup ({ respond, config = {}, meta = META } = {}) {
 }
 
 const photo = 'VRChat_2026-12-01_19-59-58.123_1920x1080'
+// Made-up, deliberately low-entropy test key (a random-looking one trips the secret scanner).
+const FAKE_SERVER_KEY = 'nkvrc_' + 'test'.repeat(4)
 
 test('payload matches what Nekumi / the original bot expect', () => {
   const p = buildPayload(META, { includePlayers: true, takenAt: Date.now(), now: Date.now() })
@@ -81,7 +83,7 @@ test('keys are encrypted at rest and never appear in state()', () => {
 test('a new photo renamed by VRCX is uploaded once, as the final file, with Nekumi fields', async () => {
   const s = setup({ respond: c => (c.url.endsWith('/info') ? { status: 404 } : { status: 200, body: '{"ok":true}' }) })
   fs.writeFileSync(path.join(s.dir, 'VRChat_2026-11-30_10-00-00.000_1920x1080.png'), PNG) // already there before start
-  s.up.addDestination({ kind: 'server', key: 'nkvrc_key1234567890abcd' })
+  s.up.addDestination({ kind: 'server', key: FAKE_SERVER_KEY })
   assert.equal(s.up.start(), true)
   fs.writeFileSync(path.join(s.dir, `${photo}.png`), PNG)
   s.up._onFileEvent(s.dir, `${photo}.png`)
@@ -92,7 +94,7 @@ test('a new photo renamed by VRCX is uploaded once, as the final file, with Neku
   await s.up._pump()
   const uploads = s.net.calls.filter(c => c.url === NEKUMI_UPLOAD_URL)
   assert.equal(uploads.length, 1)
-  assert.equal(uploads[0].auth, 'Bearer nkvrc_key1234567890abcd')
+  assert.equal(uploads[0].auth, `Bearer ${FAKE_SERVER_KEY}`)
   assert.equal(uploads[0].fields.isEmbed, 'false')
   assert.equal(JSON.parse(uploads[0].fields.vrcjson).worldId, META.world.id)
   assert.match(uploads[0].fields.file.name, /_wrld_/)
@@ -109,7 +111,7 @@ test('server rules pause a destination until accepted; info fills in server › 
   const s = setup({ respond: c => (c.url.endsWith('/info')
     ? { status: 200, body: JSON.stringify({ guild: { name: 'Neko Lounge' }, channel: { name: 'vrchat-photos' }, visibility: 'public', rules: ['No NSFW', 'Credit people'] }) }
     : { status: 200, body: '{}' }) })
-  const d = s.up.addDestination({ kind: 'community', key: 'nkvrm_member1234567890' })
+  const d = s.up.addDestination({ kind: 'community', key: 'nkvrm_' + 'memb'.repeat(4) })
   await s.up.refreshInfo(d.id)
   let pub = s.up.state().destinations[0]
   assert.equal(pub.where, 'Neko Lounge › #vrchat-photos')
