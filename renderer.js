@@ -3383,19 +3383,102 @@ document.querySelectorAll('.ess-bool').forEach(cb => cb.addEventListener('change
   setText('essOut', `rf_ESS/${cb.dataset.ess} = ${cb.checked}`)
 }))
 
-/* ---------------- tools: Photo Relay ---------------- */
-function applyPhotoRelay () {
-  const cfg = { enabled: $('photoRelayEnable').checked, webhook: $('photoWebhook').value.trim() }
-  api.saveSetting('photoRelay', cfg)
-  api.photoRelaySet(cfg)
-  setText('photoRelayOut', cfg.enabled ? (cfg.webhook ? 'Watching for new VRChat photos…' : 'Enter a webhook URL.') : 'Off')
-}
-;['photoRelayEnable', 'photoWebhook'].forEach(id => $(id).addEventListener('change', applyPhotoRelay))
-api.on('photoRelay:event', s => {
-  if (s.sent) setText('photoRelayOut', '✅ Sent ' + s.sent)
-  else if (s.error) setText('photoRelayOut', 'Error: ' + s.error)
-  else if (s.watching) setText('photoRelayOut', 'Watching for new VRChat photos…')
-})
+/* ---------------- tools: Photo auto-upload (modules/integrations/media/photoUploader.js) ---------------- */
+;(function setupPhotoUpload () {
+  if (!$('photoUploadCard')) return
+  const KIND_HELP = {
+    community: 'Join the NekoSune Community Discord, run /vrchatupload key and paste your personal key (nkvrm_…). Run it again if the key ever leaks — the old one stops working.',
+    server: 'Invite Nekumi to your server, open the Nekumi dashboard → your server → Integrations → VRChat, create an integration for a channel and paste its key (nkvrc_…). Each key always posts to the channel it was made for.',
+    webhook: 'Discord: channel settings → Integrations → Webhooks → New webhook → Copy webhook URL. Anyone with the URL can post to that channel, so keep it private.',
+    custom: 'Any compatible upload URL (the old bot or a self-hosted one). {serverId} and {channelId} in the URL are filled in from the boxes below.'
+  }
+  const KEY_LABEL = { community: ['Community key', 'nkvrm_…'], server: ['Server integration key', 'nkvrc_…'], webhook: ['Webhook URL', 'https://discord.com/api/webhooks/…'], custom: ['Key (sent as Bearer)', 'key'] }
+  const el = (tag, props = {}, ...kids) => { const n = document.createElement(tag); Object.assign(n, props); for (const k of kids) n.append(k); return n }
+  function kindChanged () {
+    const k = $('photoUpKind').value
+    setText('photoUpKindHelp', KIND_HELP[k])
+    $('photoUpCustomBox').style.display = k === 'custom' ? '' : 'none'
+    setText('photoUpKeyLabel', KEY_LABEL[k][0]); $('photoUpKey').placeholder = KEY_LABEL[k][1]
+  }
+  function renderDest (d) {
+    const row = el('div', { className: 'rb-card' })
+    row.style.cssText = 'padding:8px 10px'
+    const top = el('div', { className: 'row' }); top.style.cssText = 'align-items:center;gap:8px;flex-wrap:wrap'
+    const toggle = el('input', { type: 'checkbox', checked: d.enabled, title: 'Upload to this destination' })
+    toggle.addEventListener('change', async () => { await api.photoUploadUpdateDestination(d.id, { enabled: toggle.checked }); refresh() })
+    const status = d.needsRules ? '⚠ review the rules first' : (!d.hasKey ? '⚠ no key' : (d.ready ? '✓ ready' : 'paused'))
+    top.append(toggle, el('b', { textContent: d.name }), el('span', { className: 'pill', textContent: d.kindLabel }), el('span', { className: 'muted', textContent: status }))
+    const info = el('div', { className: 'muted' }); info.style.cssText = 'font-size:.76rem;margin-top:3px'
+    info.textContent = [d.where, d.visibility === 'public' ? 'Public' : d.visibility === 'private' ? 'Private' : '', `${d.keyType}: ${d.keyHint}`, d.rules.length && !d.needsRules ? `${d.rules.length} rule(s) accepted` : '', d.infoError ? `⚠ ${d.infoError}` : ''].filter(Boolean).join('  ·  ')
+    const actions = el('div', { className: 'row' }); actions.style.cssText = 'gap:6px;margin-top:6px;flex-wrap:wrap'
+    const out = el('span', { className: 'muted' }); out.style.fontSize = '.76rem'
+    const btn = (label, fn, cls = 'btn ghost') => { const b = el('button', { className: cls, textContent: label }); b.style.cssText = 'padding:3px 10px;font-size:.75rem'; b.addEventListener('click', fn); return b }
+    row.append(top, info)
+    if (d.needsRules) {
+      const rules = el('ol'); rules.style.cssText = 'margin:6px 0 0 18px;font-size:.78rem'
+      for (const r of d.rules) rules.append(el('li', { textContent: r }))
+      row.append(el('div', { className: 'muted', textContent: `${d.where || d.name} has rules for posted photos. Uploads to it are paused until you accept them (and again if they change):` }), rules)
+      actions.append(btn('Accept rules', async () => { await api.photoUploadAcceptRules(d.id); refresh() }, 'btn'))
+    }
+    actions.append(
+      btn('Test', async () => { out.textContent = 'Checking…'; const r = await api.photoUploadTest(d.id); out.textContent = (r.ok ? '✓ ' : '✗ ') + r.message; refresh(false) }),
+      btn('Change key', async () => {
+        const key = prompt(`New ${d.kind === 'webhook' ? 'webhook URL' : 'key'} for ${d.name}:`)
+        if (key && key.trim()) { const r = await api.photoUploadUpdateDestination(d.id, { key: key.trim() }); out.textContent = r.ok ? 'Key updated' : r.error; refresh() }
+      }),
+      btn('Remove', async () => { if (confirm(`Remove ${d.name}?`)) { await api.photoUploadRemoveDestination(d.id); refresh() } }),
+      out)
+    row.append(actions)
+    return row
+  }
+  function renderHistory (list) {
+    const box = $('photoUpHistory'); box.replaceChildren()
+    if (!list.length) { box.textContent = 'Nothing uploaded yet.'; return }
+    for (const h of list.slice(0, 15)) {
+      const when = clockSync.format(new Date(h.time), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+      const dests = h.results.map(r => (r.success ? '✓ ' : '✗ ') + r.name + (r.duplicate ? ' (already there)' : '')).join(' · ')
+      const line = el('div', { textContent: `${when} · ${h.worldName || h.worldId || 'No world info'}${h.playerCount ? ` · 👥 ${h.playerCount}` : ''} · ${dests}` })
+      line.title = h.error || h.file
+      if (!h.success) line.style.color = '#f59e0b'
+      box.append(line)
+    }
+  }
+  async function refresh (redrawDests = true) {
+    let s
+    try { s = await api.photoUploadState() } catch (_) { return }
+    $('photoUpEnabled').checked = s.enabled
+    $('photoUpMeta').checked = s.includeMetadata
+    $('photoUpPlayers').checked = s.includePlayers
+    setPill('photoUpState', s.watching, 'on', 'off')
+    setText('photoUpActivity', s.activity + (s.queued ? ` · ${s.queued} waiting` : ''))
+    if (redrawDests) {
+      const box = $('photoUpDests'); box.replaceChildren()
+      if (!s.destinations.length) box.append(el('div', { className: 'muted', textContent: 'No destinations yet — add one below.' }))
+      for (const d of s.destinations) box.append(renderDest(d))
+    }
+    renderHistory(s.history)
+  }
+  for (const [id, key] of [['photoUpEnabled', 'enabled'], ['photoUpMeta', 'includeMetadata'], ['photoUpPlayers', 'includePlayers']]) {
+    $(id).addEventListener('change', async () => { await api.photoUploadSetOptions({ [key]: $(id).checked }); refresh() })
+  }
+  $('photoUpKind').addEventListener('change', kindChanged)
+  $('photoUpAdd').addEventListener('click', async () => {
+    const r = await api.photoUploadAddDestination({
+      kind: $('photoUpKind').value, name: $('photoUpName').value, key: $('photoUpKey').value,
+      url: $('photoUpUrl').value, serverId: $('photoUpServerId').value, channelId: $('photoUpChannelId').value
+    })
+    if (!r.ok) { setText('photoUpAddOut', r.error); return }
+    for (const id of ['photoUpName', 'photoUpKey', 'photoUpUrl', 'photoUpServerId', 'photoUpChannelId']) $(id).value = ''
+    setText('photoUpAddOut', `✓ Added ${r.destination.name} — checking the server…`)
+    refresh()
+  })
+  api.on('photoUpload:event', e => {
+    if (e.type === 'activity') setText('photoUpActivity', e.activity)
+    else refresh(e.type === 'destinations' || e.type === 'uploaded')
+  })
+  kindChanged()
+  refresh()
+})()
 
 /* ---------------- tools: Screenshot Metadata (VRCX-style) ---------------- */
 // Screenshot gallery (main: screenshots:* IPC, modules/vrchat/tools/screenshotMetadata.js)
@@ -3430,11 +3513,21 @@ api.on('photoRelay:event', s => {
         <button class="btn ghost" data-act="open">Open</button>
         <button class="btn ghost" data-act="reveal">Show in folder</button>
         ${world.id ? '<button class="btn ghost" data-act="world">World page</button>' : ''}
+        <button class="btn ghost" data-act="upload" title="Post this photo to your Photo auto-upload destinations">📤 Upload to Discord</button>
+        <span class="muted" data-out="upload" style="font-size:.76rem"></span>
       </div>`
     el.querySelectorAll('button[data-act]').forEach(b => b.addEventListener('click', () => {
       if (b.dataset.act === 'open') api.screenshotsOpen(it.path)
       else if (b.dataset.act === 'reveal') api.screenshotsReveal(it.path)
       else if (b.dataset.act === 'world') api.openExternal(`https://vrchat.com/home/world/${encodeURIComponent(world.id)}`)
+      else if (b.dataset.act === 'upload') {
+        const out = el.querySelector('[data-out="upload"]')
+        b.disabled = true; out.textContent = 'Uploading…'
+        api.photoUploadFile(it.path).then(r => {
+          const dests = r.entry ? r.entry.results.map(x => (x.success ? '✓ ' : '✗ ') + x.name + (x.duplicate ? ' (already there)' : '')).join(' · ') : ''
+          out.textContent = dests || r.error || (r.ok ? 'Uploaded' : 'Failed')
+        }).catch(err => { out.textContent = String(err.message || err) }).finally(() => { b.disabled = false })
+      }
     }))
   }
   async function load (reset) {
@@ -6428,11 +6521,7 @@ async function init () {
   $('afkBackMessage').value = af.backMessage || '👋 Back!'
   if (af.enabled) api.afkStart({ thresholdSec: af.thresholdSec || 120 })
 
-  // Photo Relay restore
-  const pr = await api.getSetting('photoRelay', {})
-  $('photoWebhook').value = pr.webhook || ''
-  $('photoRelayEnable').checked = !!pr.enabled
-  if (pr.enabled && pr.webhook) api.photoRelaySet(pr)
+  // Photo auto-upload starts in the main process (photoUploader); its card loads its own state.
 
   // Screenshot Metadata restore (main process already started the watcher at
   // launch if this was enabled - just reflect the checkbox state here)
@@ -8022,7 +8111,7 @@ function renderAutoLaunch (apps) {
       <label class="switch" title="Enabled"><input type="checkbox" class="al-enabled"${a.enabled !== false ? ' checked' : ''}></label>
       <div class="grow" style="min-width:160px"><b>${esc(name)}</b><div class="muted" style="font-size:.7rem;overflow:hidden;text-overflow:ellipsis" title="${esc(a.path)}">${esc(a.path)}</div></div>
       <select class="al-mode" style="max-width:120px">${opt('always', 'Always')}${opt('vr', 'VR only')}${opt('desktop', 'Desktop only')}</select>
-      <input class="al-args" placeholder="arguments" value="${esc((a.args || []).map(x => /\s/.test(x) ? `"${x}"` : x).join(' '))}" style="max-width:160px">
+      <input type="text" class="al-args" placeholder="arguments" value="${esc((a.args || []).map(x => /\s/.test(x) ? `"${x}"` : x).join(' '))}" style="max-width:160px">
       <label class="switch" title="Close it when VRChat exits (programs started from a shortcut can't be closed)"><input type="checkbox" class="al-close"${a.closeWithVRChat ? ' checked' : ''}> close with VRChat</label>
       <button class="btn ghost al-test" title="Start it now">▶</button>
       <button class="btn danger al-remove" title="Remove">✕</button>

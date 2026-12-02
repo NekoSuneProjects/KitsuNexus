@@ -108,6 +108,7 @@ html[data-theme="halloween"] .home-quickbtn:hover {
 html[data-theme="halloween"] .bell,
 html[data-theme="halloween"] select,
 html[data-theme="halloween"] input[type="text"],
+html[data-theme="halloween"] input:not([type]),
 html[data-theme="halloween"] input[type="number"],
 html[data-theme="halloween"] input[type="password"],
 html[data-theme="halloween"] textarea {

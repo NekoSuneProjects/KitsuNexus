@@ -43,6 +43,21 @@ This project follows [Semantic Versioning](https://semver.org/).
   IDs every 2 minutes, and rate limits are respected. Per-provider counts and errors are
   shown in the card. Pick providers individually (or All / None); choices save as soon as
   they change, with a "✓ Saved" confirmation and a Save settings button.
+- **Photo auto-upload to Discord (replaces Photo Relay).** A port of NekoSune's
+  VRCHAT_AUTO_UPLOAD_DISCORD uploader, built into KitsuNexus (Tools tab). New VRChat photos
+  are posted, with their world and player list, to every enabled destination:
+  - **NekoSune Community** (your personal key from `/vrchatupload key`),
+  - **your own Discord server** via Nekumi (dashboard → Integrations → VRChat key),
+  - a **Discord webhook** (what Photo Relay did — an existing webhook is moved over
+    automatically), or a **custom upload URL**.
+  The server's name, channel, public/private status and rules are shown for Nekumi keys;
+  a destination with rules you haven't accepted (or that changed) is paused until you accept
+  them. Photos are handled the way the standalone app does: KitsuNexus waits for VRCX to
+  finish writing metadata and renaming the file, uploads one photo at a time, retries
+  server errors, treats "already posted there" as done, and keeps an upload history so a
+  photo is never posted twice — even after a restart. Photos already on disk are never
+  auto-uploaded. Keys and webhook URLs are encrypted for your Windows user and never shown
+  again. The Screenshot Gallery has a **📤 Upload to Discord** button for any photo.
 - **One User-Agent for the whole app:** `KitsuNexus/<version> (+https://github.com/NekoSuneProjects/KitsuNexus)`.
   Every main-process request that doesn't set its own now sends it — the KitsuNexus server
   (cloud sync, safety lists, Just B Club, avatar relay, Discord status), the avatar uploader,
@@ -58,6 +73,13 @@ This project follows [Semantic Versioning](https://semver.org/).
   kitsunexus.nekosunevr.co.uk; the device token is never sent to any other server.
 
 ### Fixed
+- **Unstyled search boxes.** The Screenshot Gallery, instance history, met players, feed and
+  ToN search boxes (and Auto Launch's argument boxes) ignored the theme and showed as plain
+  white boxes: they had no `type` attribute, and the theme only styled `type="text"`. They
+  now have one, and the theme also styles inputs without a type, so new ones can't miss it.
+- **"[DEP0040] The punycode module is deprecated" warning** on every Rich Presence start. It
+  comes from discord-rpc's bundled node-fetch (discord-rpc is unmaintained); only that one
+  warning code is now filtered, everything else still prints.
 - **Much faster startup.** The main process spent about 5–6 seconds loading code before the
   window could open; it is now about 1.5 s. Libraries for optional features — discord.js
   (personal Discord bot, ~2.5 s), systeminformation (hardware/network stats, ~1 s),

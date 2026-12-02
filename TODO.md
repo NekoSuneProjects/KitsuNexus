@@ -65,6 +65,10 @@
 
 ## Security
 - [x] KitsuNexus safety alerts (1.0.86): IP-grabber detection in video players and world string/image downloads (local check, built-in + server domain list), child-safety and crasher list alerts for players, avatars and groups, centre-screen popup + VR HUD feed. Lists and Just B Club tags only from kitsunexus.nekosunevr.co.uk.
+- [x] Photo auto-upload to Discord (1.0.86): port of VRCHAT_AUTO_UPLOAD_DISCORD (Nekumi community / own server / webhook / custom destinations, rules acceptance, VRCX rename handling, retries, persistent history, encrypted keys, gallery upload button). Replaces Photo Relay.
+- [ ] Photo auto-upload: use Nekumi's `/integration/vrchat/v1/check` to mark gallery photos already posted, and allow multi-select uploads from the gallery.
+- [ ] Photo auto-upload: import destinations from the standalone uploader's settings.json (names/URLs only — its keys are DPAPI-encrypted for that app and must be re-entered).
+- [ ] OCR: Tesseract prints "failed to load ./ita.special-words" when Italian is loaded (the language pack names an optional word list that isn't shipped). Harmless; silencing it needs an extra engine init.
 - [x] Optional avatar ID uploader (1.0.86): VRC-LOG's providers (NSVR, avtrDB, VRCDB, VRCWB, PAW, avtr.zip, KitsuneDB, CuteDB), credit to the anonymous KitsuNexus bot ID / Discord RPC account / manual ID. Off by default.
 - [ ] Avatar uploader: confirm avtr.zip accepts HTTPS (the uploader tries https first, then VRC-LOG's http URL) — could not be checked while Windows was out of sockets.
 - [x] Just B Club rank tag ("JBC VIP", "JBC Group Supporter", …) on user profiles (1.0.86).

@@ -123,6 +123,7 @@ html[data-theme="xmas"] .home-quickbtn:hover { border-color:#ffd23f; box-shadow:
 html[data-theme="xmas"] .bell,
 html[data-theme="xmas"] select,
 html[data-theme="xmas"] input[type="text"],
+html[data-theme="xmas"] input:not([type]),
 html[data-theme="xmas"] input[type="number"],
 html[data-theme="xmas"] input[type="password"],
 html[data-theme="xmas"] textarea { border-color:#2f6450; background-color:#0e2622; }

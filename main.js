@@ -4,6 +4,18 @@ const fs = require('fs')
 const { spawn, execFile } = require('child_process')
 const axios = require('axios')
 app.setName('KitsuNexus')
+// discord-rpc (unmaintained since 2020) bundles node-fetch 2 -> whatwg-url -> tr46, which loads
+// Node's deprecated built-in `punycode` and prints DEP0040 on every Rich Presence start. It is
+// harmless and there is no newer discord-rpc to move to, so only that one code is filtered;
+// every other warning still prints through Node's default handler.
+{
+  const defaultWarningHandlers = process.listeners('warning')
+  process.removeAllListeners('warning')
+  process.on('warning', warning => {
+    if (warning && warning.code === 'DEP0040') return
+    for (const handler of defaultWarningHandlers) handler(warning)
+  })
+}
 // Every main-process request without its own User-Agent identifies as
 // "KitsuNexus/<version> (+GitHub link)" so servers can recognise/whitelist the app.
 const { USER_AGENT } = require('./modules/diagnostics/userAgent')
@@ -126,7 +138,43 @@ const vrcTools = require('./modules/vrchat/tools/vrcTools')
 const screenshotMetadata = require('./modules/vrchat/tools/screenshotMetadata')
 const pawprints = require('./modules/vrchat/tools/pawprints')
 const gamelog = require('./modules/history/gamelog')
-const photoRelay = require('./modules/integrations/media/photoRelay')
+// Photo auto-upload to Discord (Nekumi / NekoSune Community / webhooks) — port of
+// VRCHAT_AUTO_UPLOAD_DISCORD, replacing the old single-webhook Photo Relay.
+const { createPhotoUploader } = require('./modules/integrations/media/photoUploader')
+// Upload keys and webhook URLs are secrets: encrypted for this Windows user (safeStorage =
+// DPAPI on Windows). 'plain:' is only used where the OS offers no encryption.
+function protectSecret (text) {
+  try { if (safeStorage.isEncryptionAvailable()) return 'v1:' + safeStorage.encryptString(String(text)).toString('base64') } catch (_) {}
+  return 'plain:' + String(text)
+}
+function unprotectSecret (stored) {
+  const s = String(stored || '')
+  if (s.startsWith('v1:')) { try { return safeStorage.decryptString(Buffer.from(s.slice(3), 'base64')) } catch (_) { return '' } }
+  return s.startsWith('plain:') ? s.slice(6) : ''
+}
+const photoUploader = createPhotoUploader({
+  getConfig: () => settings.get('photoUpload', {}),
+  saveConfig: cfg => settings.set('photoUpload', cfg),
+  protect: protectSecret,
+  unprotect: unprotectSecret,
+  getPhotosDir: () => require('./modules/vrchat/tools/vrcTools').resolvePhotosDir(),
+  // KitsuNexus metadata is embedded first when that feature is on; otherwise VRCX / VRChat's own.
+  readMetadata: async file => {
+    if (screenshotMetadata.isEnabled()) { const m = await screenshotMetadata.embedForFile(file).catch(() => null); if (m) return m }
+    try { const m = screenshotMetadata.readMetadata(file); return m && (m.source || (m.world && m.world.id)) ? m : null } catch (_) { return null }
+  },
+  historyPath: path.join(app.getPath('userData'), 'KitsuNexus-photo-uploads.json'),
+  onEvent: e => push('photoUpload:event', e)
+})
+// One-time move of the old Photo Relay webhook into the new destination list.
+function migratePhotoRelay () {
+  const old = settings.get('photoRelay', null)
+  if (!old || settings.get('photoUpload', null)) return
+  const webhook = String(old.webhook || '').trim()
+  settings.set('photoUpload', { enabled: !!old.enabled && !!webhook, includeMetadata: true, includePlayers: true, destinations: [] })
+  if (webhook) { try { photoUploader.addDestination({ kind: 'webhook', name: 'Discord webhook', key: webhook }) } catch (err) { console.warn('[photo upload] migrate webhook:', err.message) } }
+  settings.delete('photoRelay')
+}
 const avatarDb = require('./modules/vrchat/avatars/avatarDb')
 const crashGuard = require('./modules/vrchat/tools/crashGuard')
 const quickLaunch = require('./modules/vrchat/launcher/quickLaunch')
@@ -673,6 +721,8 @@ app.whenReady().then(async () => {
   if (settings.get('tonAutoManager', false)) tonManager.ensureRunning().then(r => { if (r && r.ok) push('tonmgr:status', { installed: true, running: true }) }).catch(() => {})
   if (settings.get('screenshotMetadata', false)) screenshotMetadata.start()
   amplitudeWatcher.start()
+  migratePhotoRelay()
+  photoUploader.start()
   startVrcWorld(w => {
     massLeaveAlerts.update(w)
     joinSafetyAlerts.update(w)
@@ -766,7 +816,7 @@ app.on('before-quit', () => {
   if (blePairingCallback) { const callback = blePairingCallback; blePairingCallback = null; callback({ confirmed: false }) }
   stopComponentStats(); stopNetworkStats(); stopPulsoid(); stopHyperate(); stopDeviceBridge(); stopWindowActivity(); stopTon()
   disconnectTikTok(); stopTwitch(); twitchInteractive.stop(false); stopKick(); stopDiscord(); stopVrBattery(); stopVrcWorld(); stopAfk()
-  stopWeather(); stopVrcStatusPoll(); stopBot(); stopOfficialBot(); stopStatusPush(); pawprints.tickCommit(); stopFriendDiff(); pipeline.stop(); autoLauncher.stop(); vrcServerStatus.stop(); stopTracking(); trackerWin.destroy(); friendFeed.flush(); stopGreeter(); gamelog.close(); photoRelay.stop(); stopGroupAlerts(); stopNotifPoll(); crashGuard.stop(); stopTonLog(); ranks.close(); screenshotMetadata.stop(); screenshotMetadata.flushCache(); try { require('./modules/integrations/osc/ocr/ocrEngine').shutdown() } catch (_) {} try { translateOverlay.hide() } catch (_) {} localFavoritesDb.close()
+  stopWeather(); stopVrcStatusPoll(); stopBot(); stopOfficialBot(); stopStatusPush(); pawprints.tickCommit(); stopFriendDiff(); pipeline.stop(); autoLauncher.stop(); vrcServerStatus.stop(); stopTracking(); trackerWin.destroy(); friendFeed.flush(); stopGreeter(); gamelog.close(); photoUploader.stop(); stopGroupAlerts(); stopNotifPoll(); crashGuard.stop(); stopTonLog(); ranks.close(); screenshotMetadata.stop(); screenshotMetadata.flushCache(); try { require('./modules/integrations/osc/ocr/ocrEngine').shutdown() } catch (_) {} try { translateOverlay.hide() } catch (_) {} localFavoritesDb.close()
   ruskLaserdome.stop(false)
   if (unsubHotkeyHold) { unsubHotkeyHold(); unsubHotkeyHold = null }
   stopHotkeyTick()
@@ -2987,7 +3037,25 @@ ipcMain.handle('soundpad:list', async () => {
 ipcMain.handle('media:key', (e, action) => pressMediaKey(action).then(() => ({ ok: true })).catch(err => ({ ok: false, error: err.message })))
 
 // Photo Relay (VRChat screenshots -> Discord webhook)
-ipcMain.handle('photoRelay:set', (e, cfg) => { photoRelay.start(cfg || {}, s => push('photoRelay:event', s)); return true })
+ipcMain.handle('photoUpload:state', () => photoUploader.state())
+ipcMain.handle('photoUpload:setOptions', (e, o = {}) => {
+  const cur = settings.get('photoUpload', {})
+  const next = { ...cur }
+  for (const k of ['enabled', 'includeMetadata', 'includePlayers']) if (typeof o[k] === 'boolean') next[k] = o[k]
+  settings.set('photoUpload', next)
+  photoUploader.start()
+  return photoUploader.state()
+})
+ipcMain.handle('photoUpload:addDestination', (e, d) => { try { return { ok: true, destination: photoUploader.addDestination(d || {}) } } catch (err) { return { ok: false, error: err.message } } })
+ipcMain.handle('photoUpload:updateDestination', (e, { id, patch } = {}) => { try { return { ok: true, destination: photoUploader.updateDestination(id, patch || {}) } } catch (err) { return { ok: false, error: err.message } } })
+ipcMain.handle('photoUpload:removeDestination', (e, id) => photoUploader.removeDestination(id))
+ipcMain.handle('photoUpload:acceptRules', (e, id) => { try { return { ok: true, destination: photoUploader.acceptRules(id) } } catch (err) { return { ok: false, error: err.message } } })
+ipcMain.handle('photoUpload:test', (e, id) => photoUploader.testDestination(id))
+// Manual upload from the Screenshot Gallery — only files inside the VRChat photos folder.
+ipcMain.handle('photoUpload:uploadFile', async (e, file) => {
+  if (typeof file !== 'string' || !/\.png$/i.test(file) || !screenshotMetadata.isInPhotosDir(file)) return { ok: false, error: 'Only VRChat photos can be uploaded' }
+  try { const entry = await photoUploader.uploadFile(file); return entry ? { ok: entry.success, entry, error: entry.error } : { ok: false, error: 'Nothing was uploaded' } } catch (err) { return { ok: false, error: err.message } }
+})
 
 // Screenshot metadata (VRCX-compatible world/instance/players embedded into new screenshots)
 // Screenshot gallery: list photos with the metadata embedded in them (ours,

@@ -377,7 +377,15 @@ window.electronAPI = {
   greeterSet: cfg => ipcRenderer.invoke('greeter:set', cfg),
 
   // photo relay
-  photoRelaySet: cfg => ipcRenderer.invoke('photoRelay:set', cfg),
+  // Photo auto-upload (modules/integrations/media/photoUploader.js). Keys go in, never come back out.
+  photoUploadState: () => ipcRenderer.invoke('photoUpload:state'),
+  photoUploadSetOptions: o => ipcRenderer.invoke('photoUpload:setOptions', o),
+  photoUploadAddDestination: d => ipcRenderer.invoke('photoUpload:addDestination', d),
+  photoUploadUpdateDestination: (id, patch) => ipcRenderer.invoke('photoUpload:updateDestination', { id, patch }),
+  photoUploadRemoveDestination: id => ipcRenderer.invoke('photoUpload:removeDestination', id),
+  photoUploadAcceptRules: id => ipcRenderer.invoke('photoUpload:acceptRules', id),
+  photoUploadTest: id => ipcRenderer.invoke('photoUpload:test', id),
+  photoUploadFile: file => ipcRenderer.invoke('photoUpload:uploadFile', file),
   screenshotMetadataSet: enabled => ipcRenderer.invoke('screenshotMetadata:set', enabled),
   screenshotsList: opts => ipcRenderer.invoke('screenshots:list', opts),
   screenshotsThumb: (p, mtimeMs) => ipcRenderer.invoke('screenshots:thumb', p, mtimeMs),
