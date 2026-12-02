@@ -64,7 +64,7 @@ function createAvatarRelay ({ getConfig, api, onStatus = () => {}, now = Date.no
     }
     if (blockedKey === c.key || now() < reconnectAt) return
     try {
-      const candidate = socket = makeSocket(relayUrl(c.baseUrl), { headers: { Authorization: `Bearer ${c.token}` }, handshakeTimeout: 10000, maxPayload: 4096, followRedirects: false, perMessageDeflate: false })
+      const candidate = socket = makeSocket(relayUrl(c.baseUrl), { headers: { Authorization: `Bearer ${c.token}`, 'User-Agent': require('../diagnostics/userAgent').USER_AGENT }, handshakeTimeout: 10000, maxPayload: 4096, followRedirects: false, perMessageDeflate: false })
       status('Connecting…')
       candidate.on('open', () => {
         if (!active(candidate, c.key)) { candidate.terminate(); return }

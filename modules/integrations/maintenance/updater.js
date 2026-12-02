@@ -66,7 +66,7 @@ async function check (currentVersion, backendUrl, http = axios) {
       // self-hosted installation is still running an older API version.
       const response = await http.get(API, {
         timeout: 12000,
-        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'KitsuNexus-Updater' }
+        headers: { Accept: 'application/vnd.github+json', 'User-Agent': require('../../diagnostics/userAgent').USER_AGENT }
       })
       data = response.data
     }
@@ -373,7 +373,7 @@ const STATIC_COLLABORATORS = [
 async function contributors () {
   try {
     const { data } = await axios.get(`https://api.github.com/repos/${REPO}/contributors?per_page=30`, {
-      timeout: 12000, headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'KitsuNexus-About' }
+      timeout: 12000, headers: { Accept: 'application/vnd.github+json', 'User-Agent': require('../../diagnostics/userAgent').USER_AGENT }
     })
     if (!Array.isArray(data)) return { ok: true, contributors: STATIC_COLLABORATORS }
     const fromApi = data

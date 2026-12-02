@@ -90,7 +90,7 @@ function extractAvatarIds (text) {
 function createAvatarUploader ({
   getOptions, // () => { enabled, attribution: 'bot'|'rpc'|'manual', discordId, providers: { key: bool } }
   getRpcUserId = () => '',
-  userAgent = 'KitsuNexus',
+  userAgent = require('../../diagnostics/userAgent').USER_AGENT,
   cachePath = '',
   fetchImpl = (...a) => fetch(...a),
   now = () => Date.now(),

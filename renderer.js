@@ -2765,7 +2765,26 @@ $('massLeaveAlertsEnabled').addEventListener('change', () => api.saveSetting('ma
 $('massLeaveAlertTest').addEventListener('click', () => api.testMassLeaveAlert())
 /* ---------------- Avatar ID uploader (modules/vrchat/avatars/avatarUploader.js) ---------------- */
 let avUpCfg = { enabled: false, attribution: 'bot', discordId: '', providers: {} }
-async function saveAvUp () { await api.saveSetting('avatarUpload', avUpCfg); refreshAvUp() }
+let avUpSavedTimer = null
+// Settings save on every change; the "Save settings" button re-saves the whole form (including
+// a Discord ID that hasn't lost focus yet). Either way the user sees it was stored.
+async function saveAvUp () {
+  try {
+    await api.saveSetting('avatarUpload', avUpCfg)
+    setText('avUpSaved', '✓ Saved')
+  } catch (err) { setText('avUpSaved', 'Could not save: ' + (err.message || err)) }
+  clearTimeout(avUpSavedTimer); avUpSavedTimer = setTimeout(() => setText('avUpSaved', ''), 2500)
+  refreshAvUp()
+}
+function avUpReadForm () {
+  avUpCfg.enabled = $('avUpEnabled').checked
+  avUpCfg.attribution = $('avUpAttribution').value
+  const id = $('avUpDiscordId').value.trim()
+  if (!id || /^\d{17,20}$/.test(id)) avUpCfg.discordId = id
+  const providers = {}
+  $('avUpProviders').querySelectorAll('input[data-provider]').forEach(box => { providers[box.dataset.provider] = box.checked })
+  avUpCfg.providers = providers
+}
 function renderAvUp (st) {
   if (!st) return
   setPill('avUpState', st.enabled, 'on', 'off')
@@ -2809,6 +2828,18 @@ $('avUpDiscordId').addEventListener('change', () => {
   if (id && !/^\d{17,20}$/.test(id)) { setText('avUpOut', 'A Discord user ID is 17–20 digits (Discord: Settings › Advanced › Developer Mode, then right-click your name › Copy User ID).'); return }
   avUpCfg.discordId = id; saveAvUp()
 })
+$('avUpSave').addEventListener('click', () => {
+  const id = $('avUpDiscordId').value.trim()
+  if (avUpCfg.attribution === 'manual' && id && !/^\d{17,20}$/.test(id)) { setText('avUpSaved', 'Discord ID must be 17–20 digits'); return }
+  avUpReadForm(); saveAvUp()
+})
+for (const [btn, on] of [['avUpAll', true], ['avUpNone', false]]) {
+  $(btn).addEventListener('click', event => {
+    event.preventDefault()
+    $('avUpProviders').querySelectorAll('input[data-provider]').forEach(box => { box.checked = on })
+    avUpReadForm(); saveAvUp()
+  })
+}
 $('avUpFlush').addEventListener('click', async () => { setText('avUpOut', 'Sending…'); try { renderAvUp(await api.avatarUploadFlush()) } catch (err) { setText('avUpOut', String(err.message || err)) } })
 setInterval(() => { if ($('vrctools') && $('vrctools').classList.contains('active')) refreshAvUp() }, 5000)
 

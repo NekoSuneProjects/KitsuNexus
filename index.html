@@ -2011,10 +2011,10 @@
             <option value="manual">A Discord user ID I enter</option>
           </select>
           <input type="text" id="avUpDiscordId" placeholder="Discord user ID (17–20 digits)" maxlength="20" style="margin-top:6px;display:none">
-          <label style="margin-top:8px">Providers</label>
+          <label style="margin-top:8px">Upload to these providers <button class="btn ghost" id="avUpAll" style="padding:1px 8px;font-size:.7rem">All</button> <button class="btn ghost" id="avUpNone" style="padding:1px 8px;font-size:.7rem">None</button></label>
           <div id="avUpProviders" style="display:grid;grid-template-columns:1fr;gap:2px;font-size:.82rem"></div>
           <div class="muted" id="avUpOut" style="margin-top:8px;font-size:.78rem"></div>
-          <div class="row" style="margin-top:8px"><button class="btn ghost" id="avUpFlush">Send pending now</button></div>
+          <div class="row" style="margin-top:8px;align-items:center;gap:8px"><button class="btn" id="avUpSave">Save settings</button><button class="btn ghost" id="avUpFlush">Send pending now</button><span class="muted" id="avUpSaved" style="font-size:.78rem"></span></div>
         </div>
       </section>
 

@@ -41,7 +41,17 @@ This project follows [Semantic Versioning](https://semver.org/).
   (read from Discord RPC) or a Discord ID you enter. Only avatar IDs and that credit ID are
   sent. Each ID is sent once (remembered across restarts); batch providers get up to 100
   IDs every 2 minutes, and rate limits are respected. Per-provider counts and errors are
-  shown in the card.
+  shown in the card. Pick providers individually (or All / None); choices save as soon as
+  they change, with a "✓ Saved" confirmation and a Save settings button.
+- **One User-Agent for the whole app:** `KitsuNexus/<version> (+https://github.com/NekoSuneProjects/KitsuNexus)`.
+  Every main-process request that doesn't set its own now sends it — the KitsuNexus server
+  (cloud sync, safety lists, Just B Club, avatar relay, Discord status), the avatar uploader,
+  avatar search, the updater, lyrics/artwork, ToN downloads, tracking models and more — so
+  servers can recognise and whitelist KitsuNexus. Previously most of these sent Node's
+  default agent or ad-hoc ones (`KitsuNexus`, `KitsuNexus/1.0.0`, `KitsuNexus-Updater`).
+  VRChat API requests keep their own agent with the contact email VRChat requires, and the
+  few sites that only answer browser-like agents (Kick, TikTok, VRChat's blog, the ToN wiki)
+  are unchanged.
 - **Overlay › KitsuNexus safety alerts settings card.** Switches for the whole feature,
   IP grabbers, the lists, JBC tags and the centre-screen popup, plus a status line,
   "Test safety alert" and "Refresh lists". The lists and JBC tags talk only to

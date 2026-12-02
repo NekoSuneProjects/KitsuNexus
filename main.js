@@ -4,6 +4,10 @@ const fs = require('fs')
 const { spawn, execFile } = require('child_process')
 const axios = require('axios')
 app.setName('KitsuNexus')
+// Every main-process request without its own User-Agent identifies as
+// "KitsuNexus/<version> (+GitHub link)" so servers can recognise/whitelist the app.
+const { USER_AGENT } = require('./modules/diagnostics/userAgent')
+require('./modules/diagnostics/userAgent').installDefaultUserAgent({ axios: require('axios') })
 // A duplicate launch must exit before initializing collectors or windows.
 const isPrimaryInstance = app.requestSingleInstanceLock()
 if (!isPrimaryInstance) { app.quit(); process.exit(0) }
@@ -178,7 +182,7 @@ const { createAvatarUploader } = require('./modules/vrchat/avatars/avatarUploade
 const avatarUploader = createAvatarUploader({
   getOptions: () => settings.get('avatarUpload', {}),
   getRpcUserId: () => getDiscordUserId(),
-  userAgent: `KitsuNexus/${app.getVersion()} (+https://github.com/NekoSuneProjects/KitsuNexus)`,
+  userAgent: USER_AGENT,
   cachePath: path.join(app.getPath('userData'), 'KitsuNexus-avatar-upload-cache.json')
 })
 setVrcWorldLineListener((line, meta) => {
@@ -1266,7 +1270,7 @@ ipcMain.handle('app:collaborations', async () => {
   let coAuthors = []; let error = ''
   try {
     const { data } = await require('axios').get('https://api.github.com/repos/NekoSuneProjects/KitsuNexus/commits?per_page=100', {
-      timeout: 12000, headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'KitsuNexus-About' }
+      timeout: 12000, headers: { Accept: 'application/vnd.github+json', 'User-Agent': USER_AGENT }
     })
     if (Array.isArray(data)) coAuthors = collab.parseCoAuthors(data.map(c => c && c.commit && c.commit.message))
   } catch (err) { error = err.message }

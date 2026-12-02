@@ -63,7 +63,7 @@ async function install (url) {
     await killAll()
     await wait(800)
     fs.mkdirSync(baseDir, { recursive: true })
-    const res = await axios.get(url || DOWNLOAD_URL, { responseType: 'arraybuffer', timeout: 600000, maxRedirects: 5, headers: { 'User-Agent': 'KitsuNexus' } })
+    const res = await axios.get(url || DOWNLOAD_URL, { responseType: 'arraybuffer', timeout: 600000, maxRedirects: 5, headers: { 'User-Agent': require('../../diagnostics/userAgent').USER_AGENT } })
     const zipPath = path.join(baseDir, ZIP)
     fs.writeFileSync(zipPath, Buffer.from(res.data))
     await extract(zipPath, baseDir)
