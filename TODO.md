@@ -71,6 +71,17 @@
 - [x] OCR: Tesseract's harmless warnings ("failed to load ./ita.special-words", "Image too small to scale!!") silenced via debug_file=/dev/null (1.0.86).
 - [x] CPU temperature: LibreHardwareMonitor download (SHA-256 verified) / start (UAC) / start-up task (no prompt), read via its local web server — LHM 0.9.x dropped WMI (1.0.86).
 - [x] Translation: 429 cooldown per provider with fallback; no stack-trace spam (1.0.86).
+- [x] More STT (Mistral Voxtral, Deepgram, ElevenLabs Scribe, Together, DeepInfra, self-hosted OpenAI-compatible, Whisper ASR Webservice), translators (Apertium, Yandex Cloud) and TTS (VoiceRSS) (1.0.86).
+- [ ] Researched but not added yet (1.0.86), and why:
+  - AssemblyAI / Rev.ai / Speechmatics STT: upload-then-poll APIs, slower for live captions — add with a polling client.
+  - Azure Speech / Google Cloud STT: need WAV/OGG or service-account auth; the live clip is WebM/Opus — add with a WAV path (the local engine already decodes to PCM).
+  - whisper.cpp server STT: wants WAV (or --convert with ffmpeg) — same WAV path.
+  - Amazon Translate: SigV4 signing → @aws-sdk/client-translate (new dependency).
+  - Papago, Baidu, Tencent translation: request signing / regional sign-up.
+  - ModernMT: being replaced by Lara Translate — add Lara instead.
+  - DeepLX, free Bing/Edge translator and Edge TTS endpoints: unofficial access to services that block third-party use — not built in (Edge voices are supported through a self-hosted openai-edge-tts).
+  - Fish Speech / F5-TTS / StyleTTS2 / Chatterbox / Kokoro / Orpheus / AllTalk TTS servers: most already work through the "OpenAI-compatible TTS" engine; give the popular ones presets.
+  - Paid TTS still missing: Rime, Inworld, MiniMax, Sarvam (Indian languages), PlayHT (check it still exists).
 - [x] Optional avatar ID uploader (1.0.86): VRC-LOG's providers (NSVR, avtrDB, VRCDB, VRCWB, PAW, avtr.zip, KitsuneDB, CuteDB), credit to the anonymous KitsuNexus bot ID / Discord RPC account / manual ID. Off by default.
 - [ ] Avatar uploader: confirm avtr.zip accepts HTTPS (the uploader tries https first, then VRC-LOG's http URL) — could not be checked while Windows was out of sockets.
 - [x] Just B Club rank tag ("JBC VIP", "JBC Group Supporter", …) on user profiles (1.0.86).

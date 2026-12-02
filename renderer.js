@@ -6812,6 +6812,8 @@ const TRANSLATOR_ROWS = {
   libretranslate_custom: ['translatorEndpointRow', 'translatorKeyRow'],
   libretranslate_com: ['translatorKeyRow'],
   lingva: ['translatorEndpointRow'],
+  apertium: ['translatorEndpointRow'],
+  yandex: ['translatorKeyRow'],
   deepl: ['translatorKeyRow', 'translatorDeeplTypeRow'],
   google: ['translatorKeyRow'],
   microsoft: ['translatorKeyRow', 'translatorRegionRow'],
@@ -6826,7 +6828,9 @@ const TRANSLATOR_NOTES = {
   ai: 'Translates with your AI provider; good with slang and names.',
   libretranslate_com: 'Paid key from libretranslate.com.',
   libretranslate_custom: 'Your own LibreTranslate server (e.g. docker run -p 5000:5000 libretranslate/libretranslate).',
-  lingva: 'Your own Lingva server (a private Google Translate front-end).'
+  lingva: 'Your own Lingva server (a private Google Translate front-end).',
+  apertium: 'Free, no key, open source (apertium.org). Only some language pairs — with English: Spanish, Catalan, Galician, Esperanto, Basque, Welsh, Serbo-Croatian, Icelandic, Macedonian. Leave the URL as is, or point it at your own APy server (docker, port 2737).',
+  yandex: 'Yandex Cloud Translate: create a service account with the ai.translate.user role and an API key for it (console.yandex.cloud). Strong for Russian and Eastern European languages.'
 }
 function updateTranslatorRows () {
   const provider = $('translatorProvider').value
@@ -6997,6 +7001,7 @@ const TTS_GENERATED = {
   murf: { label: 'Murf AI (cloud)', hint: 'Voice ids look like en-US-natalie, en-UK-hazel…', fields: [['apiKey', 'API key', 'password'], ['voice', 'Voice id', 'text', 'en-US-natalie']] },
   gtts: { label: 'gTTS — Google Translate voice with accents & slow mode (free, no key)', hint: 'The free voice the gTTS Python library uses. Accent picks the Google domain: com = US, co.uk = British, com.au = Australian, ca = Canadian, co.in = Indian, ie = Irish, co.za = South African; com.br / pt for Portuguese, com.mx / es for Spanish, fr / ca for French. Speed: normal or slow.', fields: [['languageCode', 'Language', 'text', 'en', 'list'], ['accent', 'Accent (Google domain)', 'text', 'com', 'list'], ['speed', 'Speed', 'text', 'normal', 'list']] },
   xtts: { label: 'XTTS v2 — xtts-api-server (self-hosted, voice cloning)', hint: 'Run xtts-api-server (github.com/daswer123/xtts-api-server, default port 8020). Speaker = a WAV name in its speakers folder (that is the voice it clones; "female" / "male" come with it) — the box lists them once the server is reachable. Languages: en es fr de it pt pl tr ru nl cs ar zh-cn ja hu ko hi.', fields: [['endpoint', 'Server URL', 'text', 'http://localhost:8020'], ['voice', 'Speaker (WAV name)', 'text', 'female', 'list'], ['language', 'Language', 'text', 'en', 'list']] },
+  voicerss: { label: 'VoiceRSS (free key, 350 requests/day)', hint: 'Free key at voicerss.org (350 requests a day). Language like en-us, en-gb, de-de, ja-jp; Voice like Linda, Amy, Mary, John (blank = the language\'s default); Speed -10 … 10.', fields: [['apiKey', 'API key', 'password'], ['languageCode', 'Language', 'text', 'en-us', 'list'], ['voice', 'Voice (optional)', 'text', ''], ['speed', 'Speed (-10 … 10)', 'text', '0']] },
   voicestudio: { label: 'VoiceStudio (self-hosted, voice cloning & design)', hint: 'Run VoiceStudio (github.com/debpalash/VoiceStudio, default port 3900). Voice = one of your VoiceStudio voice profiles (blank = the engine\'s default voice); Engine = omnivoice, voxcpm2, cosyvoice, kittentts, indextts2… (blank = whichever engine is active in VoiceStudio). Both boxes list what your VoiceStudio has once it is reachable. The API key is only needed when VoiceStudio runs on another machine.', fields: [['endpoint', 'Server URL', 'text', 'http://localhost:3900'], ['voice', 'Voice profile', 'text', '', 'list'], ['model', 'Engine (optional)', 'text', '', 'list'], ['language', 'Language (optional, e.g. en)', 'text', ''], ['speed', 'Speed (0.25 – 4)', 'text', '1'], ['apiKey', 'API key (remote only)', 'password']] },
   edgetts: { label: 'Edge TTS voices — openai-edge-tts (self-hosted, 400+ neural voices)', hint: 'Microsoft Edge\'s free neural voices through openai-edge-tts, which you run: docker run -d -p 5050:5050 travisvn/openai-edge-tts:latest. Voice = any Edge voice (en-US-AvaNeural, en-GB-SoniaNeural, ja-JP-NanamiNeural…) — the box lists them all once the server is reachable. API key = the API_KEY it was started with (blank = its default "your_api_key_here"). rvc-python also defaults to port 5050: run one of them on another port (e.g. -p 5055:5050) if you use both.', fields: [['endpoint', 'Server URL', 'text', 'http://localhost:5050'], ['voice', 'Voice', 'text', 'en-US-AvaNeural', 'list'], ['speed', 'Speed (0.25 – 4)', 'text', '1'], ['apiKey', 'API key', 'password']] },
   pipertts_api: { label: 'Piper TTS API — piper-tts-api (self-hosted)', hint: 'github.com/azim-charaniya/piper-tts-api (default port 17100). Voice = a key from its engines/piper_tts.py: en_us, en_gb (en_us_female has a typo in its file path there). To add your own Piper voice, add it to that list and put the .onnx + .onnx.json in its voices folder — or use the "Piper HTTP server" engine, which loads any voice file directly. Length scale: 1 = normal, higher = slower.', fields: [['endpoint', 'Server URL', 'text', 'http://localhost:17100'], ['voice', 'Voice key', 'text', 'en_us', 'list'], ['speakerId', 'Speaker id (multi-speaker voices)', 'text', ''], ['lengthScale', 'Length scale', 'text', '1']] },
@@ -7038,6 +7043,7 @@ const TTS_GENERATED = {
   }
   if ($('ttsGenXttsEndpoint')) $('ttsGenXttsEndpoint').addEventListener('change', loadXttsSpeakers)
   fillList('ttsGenPipertts_apiVoiceList', ['en_us', 'en_gb', 'en_us_female'])
+  fillList('ttsGenVoicerssLanguageCodeList', ['en-us', 'en-gb', 'en-au', 'en-ca', 'en-in', 'en-ie', 'de-de', 'fr-fr', 'fr-ca', 'es-es', 'es-mx', 'it-it', 'pt-br', 'pt-pt', 'nl-nl', 'pl-pl', 'ru-ru', 'ja-jp', 'ko-kr', 'zh-cn', 'zh-tw', 'sv-se', 'da-dk', 'nb-no', 'fi-fi', 'tr-tr', 'ar-sa', 'hi-in'])
   // Edge voices come from the openai-edge-tts server.
   const loadEdgeVoices = () => {
     const url = ($('ttsGenEdgettsEndpoint') && $('ttsGenEdgettsEndpoint').value.trim()) || 'http://localhost:5050'
@@ -7074,7 +7080,7 @@ const TTS_GENERATED = {
 // Plans change, so these are a guide - each provider's site has the details.
 const TTS_TIERS = [
   ['Free — no key', ['sapi', 'googletranslate', 'gtts', 'tiktok']],
-  ['Free tier — free account / key', ['streamelements', 'geminitts', 'unrealspeech', 'elevenlabs', 'azure', 'google', 'ibmwatson']],
+  ['Free tier — free account / key', ['voicerss', 'streamelements', 'geminitts', 'unrealspeech', 'elevenlabs', 'azure', 'google', 'ibmwatson']],
   ['Free trial / starter credits', ['deepgram', 'polly', 'cartesia', 'fishaudio', 'lmnt', 'hume', 'speechify', 'murf', 'ttsmonster']],
   ['Paid', ['openai', 'voiceforge', 'uberduck']],
   ['Self-hosted — free, on your PC / server', ['openaicompat', 'voicestudio', 'edgetts', 'xtts', 'coqui', 'piper', 'pipertts_api', 'marytts', 'selfhosted', 'glados', 'moonbase']]
@@ -7366,14 +7372,39 @@ function renderSttState (s) {
   setText('sttLastText', s.lastText ? `Heard: "${s.lastText}"${s.lastTranslated ? ` → "${s.lastTranslated}"` : ''}` : '')
   $('sttToggle').textContent = s.live ? 'Stop listening' : 'Start listening'
 }
+const STT_PROVIDER_HINTS = {
+  openai: 'platform.openai.com/api-keys. Model: whisper-1, gpt-4o-mini-transcribe, gpt-4o-transcribe.',
+  groq: 'Free key at console.groq.com. Model: whisper-large-v3 or whisper-large-v3-turbo.',
+  mistral: 'Free-tier key at console.mistral.ai. Voxtral is very accurate and cheap.',
+  deepgram: 'Key at console.deepgram.com (free starting credit). Model: nova-3, nova-2.',
+  elevenlabs: 'Key at elevenlabs.io (free tier). Model: scribe_v2.',
+  together: 'Key at api.together.ai.',
+  deepinfra: 'Key at deepinfra.com.',
+  selfhosted: 'Any OpenAI-compatible speech server you run: Speaches / faster-whisper-server (docker run -p 8000:8000 ghcr.io/speaches-ai/speaches, URL http://localhost:8000/v1), LocalAI, VoiceStudio (http://localhost:3900/v1). Key only if your server wants one.',
+  whisper_asr: 'github.com/ahmetoner/whisper-asr-webservice: docker run -p 9000:9000 onerahmet/openai-whisper-asr-webservice. The model is chosen when you start the server.'
+}
+let _sttProviders = null
+async function sttProviders () { return _sttProviders || (_sttProviders = await api.sttCloudProviders()) }
+async function updateSttCloudFields () {
+  const all = await sttProviders()
+  const p = all[$('sttCloudProvider').value] || all.openai
+  $('sttCloudUrlBox').style.display = p.selfHosted ? '' : 'none'
+  $('sttCloudBaseUrl').placeholder = p.baseUrl || ''
+  $('sttCloudModel').placeholder = p.model || '(set on the server)'
+  $('sttCloudKey').placeholder = p.keyOptional ? 'only if your server needs one' : 'key'
+  setText('sttCloudHint', STT_PROVIDER_HINTS[$('sttCloudProvider').value] || '')
+}
 async function saveSttConfig () {
-  const cloudProviders = await api.sttCloudProviders()
+  const cloudProviders = await sttProviders()
   const provider = cloudProviders[$('sttCloudProvider').value] || cloudProviders.openai
+  await updateSttCloudFields()
   const cfg = {
     engine: $('sttEngine').value,
     cloudProvider: $('sttCloudProvider').value,
-    cloudBaseUrl: provider.baseUrl,
-    cloudModel: provider.model,
+    cloudBaseUrl: (provider.selfHosted && $('sttCloudBaseUrl').value.trim()) || provider.baseUrl,
+    cloudModel: $('sttCloudModel').value.trim() || provider.model,
+    cloudBaseUrlInput: $('sttCloudBaseUrl').value.trim(),
+    cloudModelInput: $('sttCloudModel').value.trim(),
     cloudApiKey: $('sttCloudKey').value,
     localModel: $('sttLocalModel').value,
     sourceLang: $('sttSourceLang').value,
@@ -7395,8 +7426,13 @@ async function setupDesktopStt () {
     sourceLang: 'auto', clipSeconds: 6, toChatbox: false, speakTranslation: false
   })
   $('sttEngine').value = saved.engine || 'cloud'
-  $('sttCloudProvider').value = saved.cloudProvider || 'openai'
+  // Provider list comes from main (modules/ai/speechToText.js STT_CLOUD_PROVIDERS).
+  const sttAll = await sttProviders()
+  $('sttCloudProvider').replaceChildren(...Object.entries(sttAll).map(([id, p]) => new Option(p.label, id)))
+  $('sttCloudProvider').value = sttAll[saved.cloudProvider] ? saved.cloudProvider : 'openai'
   $('sttCloudKey').value = saved.cloudApiKey || ''
+  $('sttCloudBaseUrl').value = saved.cloudBaseUrlInput || ''
+  $('sttCloudModel').value = saved.cloudModelInput || ''
   $('sttLocalModel').value = saved.localModel || 'tiny'
   $('sttClipSeconds').value = saved.clipSeconds || 6
   $('sttToChatbox').checked = !!saved.toChatbox
@@ -7411,7 +7447,7 @@ async function setupDesktopStt () {
   await saveSttConfig()
 
   $('sttEngine').addEventListener('change', async () => { updateSttRows(); await saveSttConfig() })
-  ;['sttCloudProvider', 'sttCloudKey', 'sttLocalModel', 'sttSourceLang', 'sttClipSeconds', 'sttToChatbox', 'sttSpeakTranslation', 'sttTarget', 'sttAutoTranslate', 'sttToOverlay']
+  ;['sttCloudProvider', 'sttCloudKey', 'sttCloudBaseUrl', 'sttCloudModel', 'sttLocalModel', 'sttSourceLang', 'sttClipSeconds', 'sttToChatbox', 'sttSpeakTranslation', 'sttTarget', 'sttAutoTranslate', 'sttToOverlay']
     .forEach(id => $(id).addEventListener('change', saveSttConfig))
 }
 // Medium/Large/Turbo are multi-GB first-time downloads - without this, a

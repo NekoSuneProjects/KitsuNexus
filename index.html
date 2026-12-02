@@ -1056,8 +1056,11 @@
             <option value="local">Local (offline, downloads a model on first use)</option>
           </select>
           <div id="sttCloudRow" class="grid cols-2" style="margin-top:8px">
-            <div><label>Provider</label><select id="sttCloudProvider"><option value="openai">OpenAI</option><option value="groq">Groq</option></select></div>
+            <div><label>Provider</label><select id="sttCloudProvider"><option value="openai">OpenAI Whisper</option><option value="groq">Groq Whisper</option></select></div>
             <div><label>API key</label><input type="password" id="sttCloudKey" placeholder="key" /></div>
+            <div id="sttCloudUrlBox"><label>Server URL</label><input type="text" id="sttCloudBaseUrl" placeholder="http://localhost:8000/v1" /></div>
+            <div><label>Model <span class="muted" style="font-size:.7rem">(blank = default)</span></label><input type="text" id="sttCloudModel" placeholder="" /></div>
+            <div class="muted" id="sttCloudHint" style="font-size:.72rem;grid-column:1 / -1"></div>
           </div>
           <div id="sttLocalRow" style="margin-top:8px">
             <label>Model size</label>

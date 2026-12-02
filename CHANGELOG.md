@@ -67,6 +67,19 @@ This project follows [Semantic Versioning](https://semver.org/).
   without asking** registers a start-up task once (one admin prompt); after that it starts
   with no prompt at all. KitsuNexus itself stays a normal app and reads the temperature
   from LibreHardwareMonitor locally.
+- **More speech-to-text services (7 new).** Desktop speech-to-text could only use OpenAI or
+  Groq (or the offline model). Now also:
+  - **Mistral Voxtral** (free-tier key), **Deepgram Nova-3** (free credit), **ElevenLabs
+    Scribe** (free tier), **Together AI** and **DeepInfra** Whisper.
+  - **Self-hosted, OpenAI-compatible** — Speaches / faster-whisper-server, LocalAI or
+    VoiceStudio, at any URL, no key needed.
+  - **Whisper ASR Webservice** (self-hosted).
+  A Model box overrides each service's default model, and a Server URL box appears for
+  self-hosted ones.
+- **More translators.** **Apertium** (free, no key, open source — Spanish, Catalan,
+  Galician and other European pairs; or your own Apertium server) and **Yandex Cloud
+  Translate** (paid key; strong for Russian and Eastern European languages).
+- **VoiceRSS TTS** (free key, 350 requests a day) with language, voice and speed.
 - **Edge TTS voices and piper-tts-api.**
   - **Edge TTS** — Microsoft Edge's free neural voices (400+, every language) through
     openai-edge-tts, which you run yourself (`docker run -d -p 5050:5050

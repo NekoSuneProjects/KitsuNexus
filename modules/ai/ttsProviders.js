@@ -23,6 +23,7 @@ const TTS_PROVIDERS = {
   sapi: { label: 'Windows built-in (SAPI)' },
   googletranslate: { label: 'Google Translate voice (free, no key)' },
   gtts: { label: 'gTTS — Google Translate voice with accents & slow mode (free, no key)' },
+  voicerss: { label: 'VoiceRSS (free key, 350 requests/day)', needsKey: true },
   tiktok: { label: 'TikTok TTS (free, 73 voices)' },
   streamelements: { label: 'StreamElements (Brian etc., free account token)', needsKey: true },
   openaicompat: { label: 'OpenAI-compatible TTS (Groq free tier, Kokoro, LocalAI…)', needsEndpoint: true },
@@ -405,6 +406,21 @@ async function speakGtts ({ text, languageCode, accent, speed }, fetchImpl = fet
   return { audio: Buffer.concat(pieces).toString('base64'), mime: 'audio/mpeg' }
 }
 
+// VoiceRSS (voicerss.org): free key, 350 requests a day. Errors come back as HTTP 200 with
+// a plain-text "ERROR: …" body instead of audio.
+async function speakVoiceRss ({ text, apiKey, languageCode, voice, speed }, fetchImpl = fetch) {
+  const key = String(apiKey || '').trim()
+  if (!key) throw new Error('VoiceRSS needs a free API key (voicerss.org)')
+  const q = new URLSearchParams({ key, hl: String(languageCode || 'en-us').trim().toLowerCase() || 'en-us', src: String(text).slice(0, 3000), c: 'MP3', f: '44khz_16bit_mono' })
+  if (String(voice || '').trim()) q.set('v', String(voice).trim())
+  const r = parseInt(speed, 10)
+  if (Number.isFinite(r) && r !== 0) q.set('r', String(Math.max(-10, Math.min(10, r))))
+  const res = await fetchImpl('https://api.voicerss.org/', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: q.toString() })
+  const buf = Buffer.from(await res.arrayBuffer())
+  if (!res.ok || buf.slice(0, 6).toString() === 'ERROR:') throw new Error(`VoiceRSS: ${res.ok ? buf.toString('utf8').slice(0, 200) : res.status}`)
+  return { audio: buf.toString('base64'), mime: 'audio/mpeg' }
+}
+
 // Any OpenAI-compatible /audio/speech endpoint: Groq (free tier), OpenAI-format
 // servers like Kokoro-FastAPI, LocalAI, Speaches, openedai-speech, AllTalk...
 async function speakOpenAiCompatible ({ text, baseUrl, apiKey, model, voice, format }) {
@@ -760,6 +776,7 @@ async function speak (opts = {}) {
     case 'selfhosted': return speakSelfHosted(opts)
     case 'googletranslate': return speakGoogleTranslate({ ...opts, text: input })
     case 'gtts': return speakGtts({ ...opts, text: input })
+    case 'voicerss': return speakVoiceRss({ ...opts, text: input })
     case 'xtts': return speakXtts({ ...opts, text: input })
     case 'voicestudio': return speakVoiceStudio({ ...opts, text: input })
     case 'edgetts': return speakEdgeTts({ ...opts, text: input })
@@ -781,4 +798,4 @@ async function speak (opts = {}) {
   }
 }
 
-module.exports = { speak, listSapiVoices, listStreamElementsVoices, speakStreamElements, speakGtts, speakXtts, listXttsSpeakers, speakVoiceStudio, listVoiceStudio, speakEdgeTts, listEdgeTtsVoices, speakPiperTtsApi, TTS_PROVIDERS, GTTS_ACCENTS, XTTS_LANGUAGES, splitForTts, pcmToWav }
+module.exports = { speak, listSapiVoices, listStreamElementsVoices, speakStreamElements, speakGtts, speakVoiceRss, speakXtts, listXttsSpeakers, speakVoiceStudio, listVoiceStudio, speakEdgeTts, listEdgeTtsVoices, speakPiperTtsApi, TTS_PROVIDERS, GTTS_ACCENTS, XTTS_LANGUAGES, splitForTts, pcmToWav }
