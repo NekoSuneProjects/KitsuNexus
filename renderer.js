@@ -7192,6 +7192,46 @@ async function routeTtsToVrchatMic () {
 // Speak text using the saved TTS settings. Returns quietly on failure (the
 // callers - Live Typing, the assistant, etc. - shouldn't crash if TTS isn't
 // configured or a request fails).
+// ---- RVC voice conversion for TTS (main: modules/ai/rvcClient.js) ----
+// Any audio the browser can decode (MP3, OGG, WAV…) → 16-bit mono WAV, base64, for RVC.
+async function audioToWavBase64 (base64, mime) {
+  if (/wav/i.test(mime || '')) return base64
+  const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0))
+  const ctx = new AudioContext()
+  let buf
+  try { buf = await ctx.decodeAudioData(bytes.buffer) } finally { ctx.close().catch(() => {}) }
+  const len = buf.length; const rate = buf.sampleRate; const chans = buf.numberOfChannels
+  const pcm = new Int16Array(len)
+  for (let i = 0; i < len; i++) {
+    let v = 0
+    for (let c = 0; c < chans; c++) v += buf.getChannelData(c)[i]
+    v = Math.max(-1, Math.min(1, v / chans))
+    pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff
+  }
+  const out = new DataView(new ArrayBuffer(44 + pcm.length * 2))
+  const str = (o, s) => { for (let i = 0; i < s.length; i++) out.setUint8(o + i, s.charCodeAt(i)) }
+  str(0, 'RIFF'); out.setUint32(4, 36 + pcm.length * 2, true); str(8, 'WAVE'); str(12, 'fmt ')
+  out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true); out.setUint32(24, rate, true)
+  out.setUint32(28, rate * 2, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true); str(36, 'data'); out.setUint32(40, pcm.length * 2, true)
+  for (let i = 0; i < pcm.length; i++) out.setInt16(44 + i * 2, pcm[i], true)
+  let bin = ''
+  const u8 = new Uint8Array(out.buffer)
+  for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000))
+  return btoa(bin)
+}
+async function rvcSettings () { return (await api.getSetting('ttsRvc', null)) || {} }
+// Returns the RVC-converted audio, or the original when RVC is off or fails.
+async function applyRvc (result, rvc) {
+  if (!rvc.enabled || !result?.audio) return result
+  try {
+    const audio = await audioToWavBase64(result.audio, result.mime)
+    const r = await api.rvcConvert({ endpoint: rvc.endpoint, model: rvc.model, pitch: rvc.pitch, method: rvc.method, indexRate: rvc.indexRate, protect: rvc.protect, audio })
+    if (r && r.ok) { setText('rvcOut', ''); return { audio: r.audio, mime: r.mime } }
+    setText('rvcOut', `⚠ RVC: ${(r && r.error) || 'failed'} — played the normal voice`)
+  } catch (err) { setText('rvcOut', `⚠ RVC: ${err.message} — played the normal voice`) }
+  return result
+}
+
 async function speakWithSettings (text) {
   const t = await api.getSetting('tts', null)
   if (!t || !t.engine) return
@@ -7203,9 +7243,13 @@ async function speakWithSettings (text) {
       opts[optKey] = TTS_NUMERIC_FIELDS.has(elId) ? (parseInt(raw, 10) || 0) : raw
     })
 
-    const result = await api.ttsSpeak(opts)
+    const rvc = await rvcSettings()
+    // With RVC on, the Windows voice renders to audio instead of playing directly.
+    if (rvc.enabled && t.engine === 'sapi') opts.toWav = true
+    let result = await api.ttsSpeak(opts)
     if (result?.playedLocally) return // SAPI already played through the OS directly
     if (!result?.audio) return
+    result = await applyRvc(result, rvc)
     const audioEl = $('ttsEngineAudio')
     if (typeof audioEl.setSinkId === 'function') {
       // '' = system default (also resets a device chosen earlier this session).
@@ -7223,6 +7267,39 @@ async function speakWithSettings (text) {
     await audioEl.play().catch(() => {})
   } catch (_) {}
 }
+;(function setupRvc () {
+  if (!$('rvcBox')) return
+  const ids = { enabled: 'rvcEnabled', endpoint: 'rvcEndpoint', model: 'rvcModel', pitch: 'rvcPitch', method: 'rvcMethod', indexRate: 'rvcIndexRate', protect: 'rvcProtect' }
+  const read = () => ({
+    enabled: $('rvcEnabled').checked, endpoint: $('rvcEndpoint').value.trim(), model: $('rvcModel').value.trim(),
+    pitch: Number($('rvcPitch').value) || 0, method: $('rvcMethod').value,
+    indexRate: Number($('rvcIndexRate').value), protect: Number($('rvcProtect').value)
+  })
+  const show = c => { setPill('rvcState', !!c.enabled && !!c.model, c.model ? `on · ${c.model}` : 'on', 'off'); if ($('rvcBox') && c.enabled) $('rvcBox').open = true }
+  async function loadModels () {
+    setText('rvcOut', 'Asking the RVC server for its models…')
+    const r = await api.rvcModels($('rvcEndpoint').value.trim() || 'http://localhost:5050')
+    if (!r.ok) { setText('rvcOut', `⚠ ${r.error} — is rvc-python running?`); return }
+    $('rvcModelList').replaceChildren(...r.models.map(m => new Option(m, m)))
+    setText('rvcOut', r.models.length ? `${r.models.length} model(s): ${r.models.join(', ')}` : 'The server has no models yet — put one in its rvc_models folder.')
+    if (!$('rvcModel').value && r.models.length === 1) { $('rvcModel').value = r.models[0]; save() }
+  }
+  async function save () { const c = read(); await api.saveSetting('ttsRvc', c); show(c) }
+  api.getSetting('ttsRvc', {}).then(c => {
+    c = c || {}
+    $('rvcEnabled').checked = !!c.enabled
+    $('rvcEndpoint').value = c.endpoint || ''
+    $('rvcModel').value = c.model || ''
+    $('rvcPitch').value = Number.isFinite(c.pitch) ? c.pitch : 0
+    $('rvcMethod').value = c.method || 'rmvpe'
+    $('rvcIndexRate').value = Number.isFinite(c.indexRate) ? c.indexRate : 0.5
+    $('rvcProtect').value = Number.isFinite(c.protect) ? c.protect : 0.33
+    show(c)
+  })
+  Object.values(ids).forEach(id => $(id).addEventListener('change', save))
+  $('rvcRefresh').addEventListener('click', e => { e.preventDefault(); loadModels() })
+  $('rvcEndpoint').addEventListener('change', loadModels)
+})()
 $('ttsEngineTestSpeak').addEventListener('click', async () => {
   const text = $('ttsEngineTestText').value.trim()
   if (!text) return

@@ -1030,6 +1030,21 @@
           </div>
           <audio id="ttsEngineAudio" style="display:none"></audio>
           <div class="muted" id="ttsEngineStatus" style="margin-top:6px;font-size:.78rem"></div>
+          <details id="rvcBox" style="margin-top:10px">
+            <summary style="cursor:pointer">🎭 RVC voice <span class="pill" id="rvcState">off</span></summary>
+            <div class="muted" style="font-size:.75rem;margin:6px 0">Re-voices whatever the TTS engine above says with an RVC voice model (Retrieval-based Voice Conversion). Needs an <a href="https://github.com/daswer123/rvc-python" target="_blank">rvc-python</a> server: <code>python -m rvc_python api -p 5050</code>, with each model in its <code>rvc_models</code> folder (a .pth, plus an .index for better quality). If conversion fails, the original voice plays.</div>
+            <label class="switch"><input type="checkbox" id="rvcEnabled"> Speak with an RVC voice</label>
+            <div class="grid cols-2" style="margin-top:6px">
+              <div><label>RVC server URL</label><input type="text" id="rvcEndpoint" placeholder="http://localhost:5050"></div>
+              <div><label>Voice model</label><div class="row" style="gap:6px"><input type="text" id="rvcModel" list="rvcModelList" placeholder="model folder name" style="flex:1"><button class="btn ghost" id="rvcRefresh" title="Load the server's models" style="padding:4px 10px">↻</button></div><datalist id="rvcModelList"></datalist></div>
+              <div><label>Pitch (semitones, -24 … 24)</label><input type="number" id="rvcPitch" min="-24" max="24" step="1" value="0"></div>
+              <div><label>Pitch method</label><select id="rvcMethod"><option value="rmvpe">rmvpe (best, recommended)</option><option value="harvest">harvest</option><option value="crepe">crepe</option><option value="pm">pm (fastest)</option></select></div>
+              <div><label>Index rate (0 … 1)</label><input type="number" id="rvcIndexRate" min="0" max="1" step="0.05" value="0.5"></div>
+              <div><label>Protect consonants (0 … 0.5)</label><input type="number" id="rvcProtect" min="0" max="0.5" step="0.01" value="0.33"></div>
+            </div>
+            <div class="muted" style="font-size:.72rem;margin-top:4px">Tip: +12 turns a male TTS voice into a female model's range, -12 the other way. With the Windows built-in voice, KitsuNexus renders the speech to audio first so it can be converted.</div>
+            <div class="muted" id="rvcOut" style="font-size:.78rem;margin-top:6px"></div>
+          </details>
         </div>
 
         <div class="card">

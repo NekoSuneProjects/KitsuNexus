@@ -53,7 +53,9 @@ const TTS_PROVIDERS = {
   marytts: { label: 'MaryTTS (self-hosted)', needsEndpoint: true }
 }
 
-function speakSapi ({ text, voice, rate, volume }) {
+// toWav: render to a WAV and return it (so RVC can re-voice it) instead of playing it
+// straight through Windows. The file path goes in as an environment variable.
+function speakSapi ({ text, voice, rate, volume, toWav }) {
   return new Promise((resolve, reject) => {
     if (process.platform !== 'win32') {
       reject(new Error('Windows built-in TTS is only available on Windows'))
@@ -67,19 +69,30 @@ function speakSapi ({ text, voice, rate, volume }) {
     if (voice) psLines.push(`try { $s.SelectVoice('${String(voice).replace(/'/g, "''")}') } catch {};`)
     if (Number.isFinite(rate)) psLines.push(`$s.Rate = ${Math.max(-10, Math.min(10, Math.round(rate)))};`)
     if (Number.isFinite(volume)) psLines.push(`$s.Volume = ${Math.max(0, Math.min(100, Math.round(volume)))};`)
+    const wavPath = toWav ? require('path').join(require('os').tmpdir(), `kitsunexus-sapi-${process.pid}-${Date.now()}.wav`) : ''
+    if (wavPath) psLines.push('$s.SetOutputToWaveFile($env:KN_WAV);')
     psLines.push('$t = [Console]::In.ReadToEnd();', '$s.Speak($t);')
+    if (wavPath) psLines.push('$s.Dispose();')
 
     // stdout is unused here - 'ignore' it so its pipe doesn't linger and keep
     // this process (or its parent) referenced after the child exits.
     const proc = spawn('powershell', ['-NoProfile', '-NonInteractive', '-Command', psLines.join(' ')], {
       windowsHide: true,
-      stdio: ['pipe', 'ignore', 'pipe']
+      stdio: ['pipe', 'ignore', 'pipe'],
+      env: wavPath ? { ...process.env, KN_WAV: wavPath } : process.env
     })
     let stderr = ''
     proc.stderr.on('data', d => { stderr += d.toString() })
     proc.on('error', reject)
     proc.on('exit', code => {
-      if (code === 0) resolve({ playedLocally: true })
+      if (code === 0 && wavPath) {
+        try {
+          const fs = require('fs')
+          const buf = fs.readFileSync(wavPath)
+          try { fs.unlinkSync(wavPath) } catch (_) {}
+          resolve({ audio: buf.toString('base64'), mime: 'audio/wav' })
+        } catch (err) { reject(new Error('SAPI did not write the WAV: ' + err.message)) }
+      } else if (code === 0) resolve({ playedLocally: true })
       else reject(new Error(`SAPI speech failed (exit ${code}): ${stderr.trim().slice(0, 300)}`))
     })
     proc.stdin.write(String(text || ''))

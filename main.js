@@ -1859,6 +1859,11 @@ ipcMain.handle('i18n:strings', (e, lang) => i18n.getStrings(lang))
 /* Text-to-speech (SAPI / TikTok / ElevenLabs / self-hosted)           */
 /* ------------------------------------------------------------------ */
 ipcMain.handle('tts:speak', (e, opts) => speak(opts))
+// RVC voice conversion for TTS output (rvc-python API server). See modules/ai/rvcClient.js.
+let rvcClient = null
+const getRvc = () => rvcClient || (rvcClient = require('./modules/ai/rvcClient').createRvcClient())
+ipcMain.handle('rvc:models', async (e, endpoint) => { try { return { ok: true, models: await getRvc().listModels(endpoint) } } catch (err) { return { ok: false, error: err.message, models: [] } } })
+ipcMain.handle('rvc:convert', async (e, opts = {}) => { try { return { ok: true, ...(await getRvc().convert(opts)) } } catch (err) { return { ok: false, error: err.message } } })
 // Speaker names an xtts-api-server has, for the XTTS Speaker box. Only http(s) URLs.
 ipcMain.handle('tts:xttsSpeakers', async (e, endpoint) => {
   try {

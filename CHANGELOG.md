@@ -67,6 +67,14 @@ This project follows [Semantic Versioning](https://semver.org/).
   without asking** registers a start-up task once (one admin prompt); after that it starts
   with no prompt at all. KitsuNexus itself stays a normal app and reads the temperature
   from LibreHardwareMonitor locally.
+- **RVC voices for TTS.** Whatever the chosen TTS engine says can now be re-voiced with an
+  RVC (Retrieval-based Voice Conversion) voice model before it plays — chatbox TTS,
+  speech-to-text read-back and the test button alike. It uses an rvc-python server
+  (`python -m rvc_python api -p 5050`; models in its `rvc_models` folder). Pick the model
+  (listed from the server), pitch shift (±24 semitones), pitch method (rmvpe / harvest /
+  crepe / pm), index rate and consonant protection under Text-to-Speech › RVC voice. Works
+  with every engine, including the Windows built-in voice (rendered to audio first). If the
+  RVC server is down, the normal voice plays and the card says why.
 - **Two more TTS engines: gTTS and XTTS.**
   - **gTTS** (free, no key): the Google Translate voice the gTTS Python library uses, with
     its extras — a regional **accent** (British, Australian, Canadian, Indian, Irish, South
