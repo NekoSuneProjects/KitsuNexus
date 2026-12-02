@@ -1872,6 +1872,14 @@ ipcMain.handle('tts:xttsSpeakers', async (e, endpoint) => {
     return { ok: true, speakers: await require('./modules/ai/ttsProviders').listXttsSpeakers(u.href) }
   } catch (err) { return { ok: false, error: err.message, speakers: [] } }
 })
+// VoiceStudio voice profiles + installed engines, for its Voice / Engine boxes.
+ipcMain.handle('tts:voiceStudioLists', async (e, { endpoint, apiKey } = {}) => {
+  try {
+    const u = new URL(String(endpoint || 'http://localhost:3900'))
+    if (!/^https?:$/.test(u.protocol)) throw new Error('Server URL must start with http:// or https://')
+    return { ok: true, ...(await require('./modules/ai/ttsProviders').listVoiceStudio(u.href, apiKey)) }
+  } catch (err) { return { ok: false, error: err.message, voices: [], engines: [] } }
+})
 ipcMain.handle('tts:streamElementsVoices', async () => { try { return { ok: true, voices: await listStreamElementsVoices() } } catch (err) { return { ok: false, error: err.message, voices: [] } } })
 ipcMain.handle('tts:providers', () => TTS_PROVIDERS)
 ipcMain.handle('tts:sapiVoices', () => listSapiVoices())

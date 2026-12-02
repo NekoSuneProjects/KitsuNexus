@@ -67,6 +67,12 @@ This project follows [Semantic Versioning](https://semver.org/).
   without asking** registers a start-up task once (one admin prompt); after that it starts
   with no prompt at all. KitsuNexus itself stays a normal app and reads the temperature
   from LibreHardwareMonitor locally.
+- **VoiceStudio TTS engine.** Speak with VoiceStudio (the open-source, local ElevenLabs
+  alternative — voice cloning and voice design) through its OpenAI-compatible API
+  (default port 3900). Your VoiceStudio voice profiles and installed engines (OmniVoice,
+  VoxCPM2, CosyVoice, KittenTTS, IndexTTS2…) are listed once it's reachable; blank picks
+  VoiceStudio's active engine and its default voice. Language and speed are passed through.
+  An API key is only needed when VoiceStudio runs on another machine.
 - **RVC voices for TTS.** Whatever the chosen TTS engine says can now be re-voiced with an
   RVC (Retrieval-based Voice Conversion) voice model before it plays — chatbox TTS,
   speech-to-text read-back and the test button alike. It uses an rvc-python server

@@ -208,6 +208,7 @@ window.electronAPI = {
   ttsSpeak: opts => ipcRenderer.invoke('tts:speak', opts),
   ttsStreamElementsVoices: () => ipcRenderer.invoke('tts:streamElementsVoices'),
   ttsXttsSpeakers: endpoint => ipcRenderer.invoke('tts:xttsSpeakers', endpoint),
+  ttsVoiceStudioLists: (endpoint, apiKey) => ipcRenderer.invoke('tts:voiceStudioLists', { endpoint, apiKey }),
   rvcModels: endpoint => ipcRenderer.invoke('rvc:models', endpoint),
   rvcConvert: opts => ipcRenderer.invoke('rvc:convert', opts),
   ttsProviders: () => ipcRenderer.invoke('tts:providers'),

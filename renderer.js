@@ -6997,6 +6997,7 @@ const TTS_GENERATED = {
   murf: { label: 'Murf AI (cloud)', hint: 'Voice ids look like en-US-natalie, en-UK-hazel…', fields: [['apiKey', 'API key', 'password'], ['voice', 'Voice id', 'text', 'en-US-natalie']] },
   gtts: { label: 'gTTS — Google Translate voice with accents & slow mode (free, no key)', hint: 'The free voice the gTTS Python library uses. Accent picks the Google domain: com = US, co.uk = British, com.au = Australian, ca = Canadian, co.in = Indian, ie = Irish, co.za = South African; com.br / pt for Portuguese, com.mx / es for Spanish, fr / ca for French. Speed: normal or slow.', fields: [['languageCode', 'Language', 'text', 'en', 'list'], ['accent', 'Accent (Google domain)', 'text', 'com', 'list'], ['speed', 'Speed', 'text', 'normal', 'list']] },
   xtts: { label: 'XTTS v2 — xtts-api-server (self-hosted, voice cloning)', hint: 'Run xtts-api-server (github.com/daswer123/xtts-api-server, default port 8020). Speaker = a WAV name in its speakers folder (that is the voice it clones; "female" / "male" come with it) — the box lists them once the server is reachable. Languages: en es fr de it pt pl tr ru nl cs ar zh-cn ja hu ko hi.', fields: [['endpoint', 'Server URL', 'text', 'http://localhost:8020'], ['voice', 'Speaker (WAV name)', 'text', 'female', 'list'], ['language', 'Language', 'text', 'en', 'list']] },
+  voicestudio: { label: 'VoiceStudio (self-hosted, voice cloning & design)', hint: 'Run VoiceStudio (github.com/debpalash/VoiceStudio, default port 3900). Voice = one of your VoiceStudio voice profiles (blank = the engine\'s default voice); Engine = omnivoice, voxcpm2, cosyvoice, kittentts, indextts2… (blank = whichever engine is active in VoiceStudio). Both boxes list what your VoiceStudio has once it is reachable. The API key is only needed when VoiceStudio runs on another machine.', fields: [['endpoint', 'Server URL', 'text', 'http://localhost:3900'], ['voice', 'Voice profile', 'text', '', 'list'], ['model', 'Engine (optional)', 'text', '', 'list'], ['language', 'Language (optional, e.g. en)', 'text', ''], ['speed', 'Speed (0.25 – 4)', 'text', '1'], ['apiKey', 'API key (remote only)', 'password']] },
   coqui: { label: 'Coqui TTS server (self-hosted, XTTS / VITS)', hint: 'Run "tts-server --model_name …" (default port 5002). Speaker / language only for multi-speaker or multilingual models.', fields: [['endpoint', 'Server URL', 'text', 'http://localhost:5002'], ['voice', 'Speaker id (optional)', 'text', ''], ['language', 'Language id (optional)', 'text', '']] },
   piper: { label: 'Piper HTTP server (self-hosted)', hint: 'Run "python -m piper.http_server -m en_GB-alan-medium" (default port 5000). Fast, light, fully offline.', fields: [['endpoint', 'Server URL', 'text', 'http://localhost:5000'], ['voice', 'Voice (optional)', 'text', '']] },
   marytts: { label: 'MaryTTS (self-hosted)', hint: 'Default port 59125. Locale like en_US / en_GB / de.', fields: [['endpoint', 'Server URL', 'text', 'http://localhost:59125'], ['voice', 'Voice (optional)', 'text', 'cmu-slt-hsmm'], ['language', 'Locale', 'text', 'en_US']] }
@@ -7034,6 +7035,19 @@ const TTS_GENERATED = {
     api.ttsXttsSpeakers(url).then(r => { if (r && r.ok && r.speakers.length) fillList('ttsGenXttsVoiceList', r.speakers) }).catch(() => {})
   }
   if ($('ttsGenXttsEndpoint')) $('ttsGenXttsEndpoint').addEventListener('change', loadXttsSpeakers)
+  // VoiceStudio: voice profiles and installed engines come from the server.
+  const loadVoiceStudio = () => {
+    const url = ($('ttsGenVoicestudioEndpoint') && $('ttsGenVoicestudioEndpoint').value.trim()) || 'http://localhost:3900'
+    const key = $('ttsGenVoicestudioApiKey') ? $('ttsGenVoicestudioApiKey').value : ''
+    api.ttsVoiceStudioLists(url, key).then(r => {
+      if (!r || !r.ok) return
+      const vl = $('ttsGenVoicestudioVoiceList')
+      if (vl) vl.replaceChildren(...r.voices.map(v => new Option(`${v.name}${v.language ? ' · ' + v.language : ''}`, v.id)))
+      fillList('ttsGenVoicestudioModelList', r.engines)
+    }).catch(() => {})
+  }
+  ;['ttsGenVoicestudioEndpoint', 'ttsGenVoicestudioApiKey'].forEach(id => { if ($(id)) $(id).addEventListener('change', loadVoiceStudio) })
+  ;['ttsGenVoicestudioVoice', 'ttsGenVoicestudioModel'].forEach(id => { if ($(id)) $(id).addEventListener('focus', loadVoiceStudio) })
   if ($('ttsGenXttsVoice')) $('ttsGenXttsVoice').addEventListener('focus', loadXttsSpeakers)
   // StreamElements' voice list is public: fill the Voice box with all of them.
   api.ttsStreamElementsVoices().then(r => {
@@ -7049,7 +7063,7 @@ const TTS_TIERS = [
   ['Free tier — free account / key', ['streamelements', 'geminitts', 'unrealspeech', 'elevenlabs', 'azure', 'google', 'ibmwatson']],
   ['Free trial / starter credits', ['deepgram', 'polly', 'cartesia', 'fishaudio', 'lmnt', 'hume', 'speechify', 'murf', 'ttsmonster']],
   ['Paid', ['openai', 'voiceforge', 'uberduck']],
-  ['Self-hosted — free, on your PC / server', ['openaicompat', 'xtts', 'coqui', 'piper', 'marytts', 'selfhosted', 'glados', 'moonbase']]
+  ['Self-hosted — free, on your PC / server', ['openaicompat', 'voicestudio', 'xtts', 'coqui', 'piper', 'marytts', 'selfhosted', 'glados', 'moonbase']]
 ]
 ;(function groupTtsEngines () {
   const sel = $('ttsEngine')

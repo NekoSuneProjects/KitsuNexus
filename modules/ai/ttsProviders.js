@@ -48,6 +48,7 @@ const TTS_PROVIDERS = {
   moonbase: { label: 'Moonbase Voices (local app)', needsEndpoint: true },
   selfhosted: { label: 'Self-hosted (Piper / XTTS / other)', needsEndpoint: true },
   xtts: { label: 'XTTS v2 — xtts-api-server (self-hosted, voice cloning)', needsEndpoint: true },
+  voicestudio: { label: 'VoiceStudio (self-hosted, voice cloning & design)', needsEndpoint: true },
   coqui: { label: 'Coqui TTS server (self-hosted, XTTS / VITS)', needsEndpoint: true },
   piper: { label: 'Piper HTTP server (self-hosted)', needsEndpoint: true },
   marytts: { label: 'MaryTTS (self-hosted)', needsEndpoint: true }
@@ -611,6 +612,52 @@ async function listXttsSpeakers (endpoint, fetchImpl = fetch) {
   return (Array.isArray(data) ? data : []).map(s => (typeof s === 'string' ? s : (s && (s.name || s.voice_id)) || '')).filter(Boolean)
 }
 
+// VoiceStudio (github.com/debpalash/VoiceStudio, AGPL-3.0, default port 3900): its
+// OpenAI-compatible POST /v1/audio/speech. model = one of its engines (omnivoice, voxcpm2,
+// cosyvoice, kittentts, indextts2…) or "tts-1" = whichever engine is active; voice = a
+// VoiceStudio voice profile (id or name) or an OpenAI voice name (= the engine's default).
+// From this PC no key is needed; a remote VoiceStudio wants its API key as a Bearer token.
+const VOICESTUDIO_URL = 'http://localhost:3900'
+const voiceStudioBase = endpoint => trimBase(endpoint, VOICESTUDIO_URL).replace(/\/v1$/i, '')
+function voiceStudioHeaders (apiKey, json) {
+  const h = json ? { 'Content-Type': 'application/json' } : {}
+  if (String(apiKey || '').trim()) h.Authorization = `Bearer ${String(apiKey).trim()}`
+  return h
+}
+async function speakVoiceStudio ({ text, endpoint, apiKey, model, voice, language, speed }, fetchImpl = fetch) {
+  const body = {
+    model: String(model || '').trim() || 'tts-1',
+    input: text,
+    voice: String(voice || '').trim() || 'alloy',
+    response_format: 'wav'
+  }
+  const sp = Number(speed)
+  if (Number.isFinite(sp) && sp > 0) body.speed = Math.min(4, Math.max(0.25, sp))
+  if (String(language || '').trim()) body.language = String(language).trim()
+  const res = await fetchImpl(`${voiceStudioBase(endpoint)}/v1/audio/speech`, { method: 'POST', headers: voiceStudioHeaders(apiKey, true), body: JSON.stringify(body) })
+  if (!res.ok) {
+    const raw = await res.text().catch(() => '')
+    let msg = raw.slice(0, 200)
+    try { const j = JSON.parse(raw); msg = (j.error && j.error.message) || j.detail || msg } catch (_) {}
+    if (res.status === 401) msg = 'VoiceStudio wants its API key (only needed when it runs on another machine)'
+    throw new Error(`VoiceStudio: ${res.status} ${msg}`.trim())
+  }
+  return asAudio(res, 'audio/wav')
+}
+// Voice profiles and installed TTS engines, for the Voice / Engine boxes.
+async function listVoiceStudio (endpoint, apiKey, fetchImpl = fetch) {
+  const base = voiceStudioBase(endpoint)
+  const get = async path => {
+    const res = await fetchImpl(`${base}${path}`, { headers: voiceStudioHeaders(apiKey, false), signal: AbortSignal.timeout(6000) })
+    if (!res.ok) throw new Error(`VoiceStudio answered ${res.status}${res.status === 401 ? ' (API key needed)' : ''}`)
+    return res.json()
+  }
+  const [v, m] = await Promise.all([get('/v1/audio/voices'), get('/v1/models').catch(() => ({ data: [] }))])
+  const voices = (Array.isArray(v && v.voices) ? v.voices : []).map(x => ({ id: String(x.id || x.voice_id || ''), name: String(x.name || x.id || x.voice_id || ''), language: String(x.language || '') })).filter(x => x.id)
+  const engines = (Array.isArray(m && m.data) ? m.data : []).filter(x => x && x.voicestudio && x.voicestudio.kind === 'tts' && !x.voicestudio.alias_for_active_engine).map(x => String(x.id))
+  return { voices, engines }
+}
+
 // Piper's HTTP server ("python -m piper.http_server"): POST the text, get WAV.
 async function speakPiper ({ text, endpoint, voice }) {
   const base = trimBase(endpoint, 'http://localhost:5000')
@@ -660,6 +707,7 @@ async function speak (opts = {}) {
     case 'googletranslate': return speakGoogleTranslate({ ...opts, text: input })
     case 'gtts': return speakGtts({ ...opts, text: input })
     case 'xtts': return speakXtts({ ...opts, text: input })
+    case 'voicestudio': return speakVoiceStudio({ ...opts, text: input })
     case 'openaicompat': return speakOpenAiCompatible({ ...opts, text: input })
     case 'geminitts': return speakGeminiTts({ ...opts, text: input })
     case 'unrealspeech': return speakUnrealSpeech({ ...opts, text: input })
@@ -677,4 +725,4 @@ async function speak (opts = {}) {
   }
 }
 
-module.exports = { speak, listSapiVoices, listStreamElementsVoices, speakStreamElements, speakGtts, speakXtts, listXttsSpeakers, TTS_PROVIDERS, GTTS_ACCENTS, XTTS_LANGUAGES, splitForTts, pcmToWav }
+module.exports = { speak, listSapiVoices, listStreamElementsVoices, speakStreamElements, speakGtts, speakXtts, listXttsSpeakers, speakVoiceStudio, listVoiceStudio, TTS_PROVIDERS, GTTS_ACCENTS, XTTS_LANGUAGES, splitForTts, pcmToWav }
