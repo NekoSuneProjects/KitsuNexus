@@ -5,6 +5,14 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Fixed
+- **Nightly packaging skips Discord RPC's unused native protocol helper.** Before
+  rebuilding native dependencies, packaging removes only the optional register-scheme
+  module: Discord RPC uses Electron's built-in protocol registration instead. This
+  avoids node-gyp's incompatible tar stream API without downgrading the tar 8
+  security fixes or disabling other native rebuilds. Nightly builds keep the 1.0.86
+  base version and advance only the nightly attempt suffix, including failed runs.
+
 ## [1.0.86] - 2026-12-01
 
 ### Added

@@ -1,5 +1,7 @@
 ## Independent KitsuNexus HUD work
 
+- [x] Fix Nightly packaging's tar/node-gyp API mismatch by removing only Discord RPC's unused optional native protocol helper before rebuilding; retain tar 8 security fixes, the 1.0.86 base version, and advance the nightly attempt suffix after failed runs.
+
 - [x] Make the ToN lifetime-stat regression test independent of the ignored local research folder by tracking a synthetic fixture.
 
 - [x] Add a priority 20-second possible-lobby-crash overlay for more than five distinct players leaving in one second, with disconnect audio, cooldown, replay/own-exit suppression and Overlay controls.
