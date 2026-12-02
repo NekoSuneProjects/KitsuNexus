@@ -119,9 +119,9 @@ function createAvatarUploader ({
     if (o.attribution === 'rpc') {
       const id = String(getRpcUserId() || '')
       if (SNOWFLAKE.test(id)) return { id, source: 'rpc' }
-      return { id: KITSUNEXUS_BOT_ID, source: 'bot', note: 'Discord RPC not connected — using the anonymous KitsuNexus id' }
+      return { id: KITSUNEXUS_BOT_ID, source: 'bot', note: 'Discord RPC not connected - using the anonymous KitsuNexus id' }
     }
-    if (o.attribution === 'manual') return { id: KITSUNEXUS_BOT_ID, source: 'bot', note: 'No valid Discord id entered — using the anonymous KitsuNexus id' }
+    if (o.attribution === 'manual') return { id: KITSUNEXUS_BOT_ID, source: 'bot', note: 'No valid Discord id entered - using the anonymous KitsuNexus id' }
     return { id: KITSUNEXUS_BOT_ID, source: 'bot' }
   }
 
@@ -172,7 +172,7 @@ function createAvatarUploader ({
       const { status, text } = await http(p.request(id, attr))
       if (status === 429) {
         st.pausedUntil = now() + p.rateLimitMs
-        fail(key, 'Rate limited — pausing')
+        fail(key, 'Rate limited - pausing')
         if (!retried) return sendSingle(key, id, attr, true)
         return
       }

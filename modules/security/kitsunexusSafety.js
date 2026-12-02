@@ -167,7 +167,7 @@ function createKitsuNexusSafety ({
     return fire(`list:${entry.targetId}`, {
       kind: 'safety-list',
       severity: entry.severity === 'critical' ? 'critical' : 'high',
-      title: `⚠ ${entry.label || entry.category} — ${noun}`,
+      title: `⚠ ${entry.label || entry.category} - ${noun}`,
       name: name || entry.displayName || entry.targetId,
       detail: `${where}. ${entry.reason || ''}`.trim().slice(0, 200),
       targetId: entry.targetId
@@ -220,7 +220,7 @@ function createKitsuNexusSafety ({
           severity: hit.severity,
           title: hit.verdict === 'raw_ip' ? '⚠ Media from a raw IP address' : '⚠ IP grabber detected',
           name: source + (who ? ` · ${who}` : ''),
-          detail: `${what}. Your IP may be logged if it loads${hit.verdict === 'raw_ip' ? ' — this can also be a normal stream' : ''}.`,
+          detail: `${what}. Your IP may be logged if it loads${hit.verdict === 'raw_ip' ? ' - this can also be a normal stream' : ''}.`,
           host: hit.host
         }))
       }

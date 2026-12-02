@@ -13,7 +13,7 @@ const { detectLanguageLocal } = require('./langDetect')
 const TRANSLATE_PROVIDERS = {
   google_free: { label: 'Google Translate (free, no key)', tier: 'free', needsEndpoint: false, needsKey: false },
   mymemory: { label: 'MyMemory (free, no key)', tier: 'free', needsEndpoint: false, needsKey: false },
-  apertium: { label: 'Apertium (free, no key — Spanish, Catalan, Galician & other European pairs)', tier: 'free', needsEndpoint: false, needsKey: false, endpoint: 'https://apertium.org/apy' },
+  apertium: { label: 'Apertium (free, no key - Spanish, Catalan, Galician & other European pairs)', tier: 'free', needsEndpoint: false, needsKey: false, endpoint: 'https://apertium.org/apy' },
   deepl: { label: 'DeepL (free tier key, or Pro)', tier: 'free-key', needsEndpoint: false, needsKey: true },
   microsoft: { label: 'Microsoft Translator (Azure, free tier)', tier: 'free-key', needsEndpoint: false, needsKey: true, needsRegion: true },
   google: { label: 'Google Cloud Translation (free tier key)', tier: 'free-key', needsEndpoint: false, needsKey: true },
@@ -24,7 +24,7 @@ const TRANSLATE_PROVIDERS = {
   lingva: { label: 'Lingva Translate (self-hosted)', tier: 'selfhost', needsEndpoint: true, needsKey: false, endpoint: 'http://localhost:3000' }
 }
 
-const TRANSLATE_TIER_LABELS = { free: 'Free — no key', 'free-key': 'Free tier — free account / key', paid: 'Paid', selfhost: 'Self-hosted — free, on your PC / server' }
+const TRANSLATE_TIER_LABELS = { free: 'Free - no key', 'free-key': 'Free tier - free account / key', paid: 'Paid', selfhost: 'Self-hosted - free, on your PC / server' }
 
 // "zh-CN" / "pt_BR" / "EN-GB" -> "zh" / "pt" / "en", for comparing languages.
 const baseLang = l => String(l || '').toLowerCase().replace('_', '-').split('-')[0]
@@ -167,7 +167,7 @@ async function translateApertium ({ endpoint, source, target, text }) {
   let src = source && source !== 'auto' ? source : ''
   if (!src) {
     const d = detectLanguageLocal(text)
-    if (!d.lang) throw new Error('Apertium needs to know the source language — choose it instead of Auto')
+    if (!d.lang) throw new Error('Apertium needs to know the source language - choose it instead of Auto')
     src = d.lang
   }
   const s = APERTIUM_CODES[baseLang(src)]

@@ -139,7 +139,7 @@ const queue = []
 
 function rateLimitedResult () {
   const s = Math.max(1, Math.ceil((rateLimitedUntil - Date.now()) / 1000))
-  return { ok: false, status: 429, rateLimited: true, error: `VRChat asked KitsuNexus to slow down — try again in ${s}s` }
+  return { ok: false, status: 429, rateLimited: true, error: `VRChat asked KitsuNexus to slow down - try again in ${s}s` }
 }
 
 function schedule (label, fn) {

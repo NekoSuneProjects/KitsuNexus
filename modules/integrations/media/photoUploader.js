@@ -369,7 +369,7 @@ function createPhotoUploader ({
     if (p) p.lastEvent = t
     else {
       pending.set(base, { dir: path.dirname(full), firstSeen: t, lastEvent: t })
-      setActivity('New photo — waiting for VRCX / metadata…')
+      setActivity('New photo - waiting for VRCX / metadata…')
     }
   }
   async function pump () {
@@ -509,7 +509,7 @@ function createPhotoUploader ({
     try {
       if (d.kind === 'webhook') {
         const res = await fetchImpl(urlOf(d), { signal: AbortSignal.timeout(15000) }) // GET returns the webhook's info, posts nothing
-        if (!res.ok) return { ok: false, message: `Discord answered ${res.status} — the webhook may have been deleted` }
+        if (!res.ok) return { ok: false, message: `Discord answered ${res.status} - the webhook may have been deleted` }
         const j = await res.json().catch(() => ({}))
         return { ok: true, message: `Webhook OK${j.name ? ` (“${j.name}”)` : ''}` }
       }
@@ -519,7 +519,7 @@ function createPhotoUploader ({
       if (!res.ok) return { ok: false, message: `Server answered ${res.status}` }
       const info = await refreshInfo(id)
       if (info && info.infoError) return { ok: false, message: info.infoError }
-      return { ok: true, message: info && info.where ? `Nekumi is reachable — posts to ${info.where}` : 'Nekumi is reachable.' }
+      return { ok: true, message: info && info.where ? `Nekumi is reachable - posts to ${info.where}` : 'Nekumi is reachable.' }
     } catch (err) { return { ok: false, message: 'Can’t reach server: ' + err.message } }
   }
 
@@ -531,7 +531,7 @@ function createPhotoUploader ({
     while (processing || inFlight.has(base)) await sleep(200)
     const c = cfg()
     const ids = onlyIds || c.destinations.filter(ready).map(d => d.id)
-    if (!ids.length) throw new Error('No ready upload destination — add one and accept its rules first')
+    if (!ids.length) throw new Error('No ready upload destination - add one and accept its rules first')
     return processPhoto(base, dir, { explicitPath: file, onlyIds: ids })
   }
 

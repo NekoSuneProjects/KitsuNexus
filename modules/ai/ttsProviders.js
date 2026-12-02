@@ -22,7 +22,7 @@ const { getTikTokTtsAudio } = require('../live/tiktokTts')
 const TTS_PROVIDERS = {
   sapi: { label: 'Windows built-in (SAPI)' },
   googletranslate: { label: 'Google Translate voice (free, no key)' },
-  gtts: { label: 'gTTS — Google Translate voice with accents & slow mode (free, no key)' },
+  gtts: { label: 'gTTS - Google Translate voice with accents & slow mode (free, no key)' },
   voicerss: { label: 'VoiceRSS (free key, 350 requests/day)', needsKey: true },
   tiktok: { label: 'TikTok TTS (free, 73 voices)' },
   streamelements: { label: 'StreamElements (Brian etc., free account token)', needsKey: true },
@@ -48,10 +48,10 @@ const TTS_PROVIDERS = {
   glados: { label: 'GLaDOS TTS (self-hosted)', needsEndpoint: true },
   moonbase: { label: 'Moonbase Voices (local app)', needsEndpoint: true },
   selfhosted: { label: 'Self-hosted (Piper / XTTS / other)', needsEndpoint: true },
-  xtts: { label: 'XTTS v2 — xtts-api-server (self-hosted, voice cloning)', needsEndpoint: true },
+  xtts: { label: 'XTTS v2 - xtts-api-server (self-hosted, voice cloning)', needsEndpoint: true },
   voicestudio: { label: 'VoiceStudio (self-hosted, voice cloning & design)', needsEndpoint: true },
-  edgetts: { label: 'Edge TTS voices — openai-edge-tts (self-hosted, 400+ neural voices)', needsEndpoint: true },
-  pipertts_api: { label: 'Piper TTS API — piper-tts-api (self-hosted)', needsEndpoint: true },
+  edgetts: { label: 'Edge TTS voices - openai-edge-tts (self-hosted, 400+ neural voices)', needsEndpoint: true },
+  pipertts_api: { label: 'Piper TTS API - piper-tts-api (self-hosted)', needsEndpoint: true },
   coqui: { label: 'Coqui TTS server (self-hosted, XTTS / VITS)', needsEndpoint: true },
   piper: { label: 'Piper HTTP server (self-hosted)', needsEndpoint: true },
   marytts: { label: 'MaryTTS (self-hosted)', needsEndpoint: true }
@@ -399,7 +399,7 @@ async function speakGtts ({ text, languageCode, accent, speed }, fetchImpl = fet
     if (slow) q.set('ttsspeed', '0.24')
     // Google only answers browser-like agents on this endpoint.
     const res = await fetchImpl(`https://translate.google.${tld}/translate_tts?${q}`, { headers: { 'User-Agent': 'Mozilla/5.0' } })
-    if (!res.ok) throw new Error(`gTTS request failed: ${res.status}${res.status === 429 ? ' (Google is rate-limiting free voice requests — wait a bit)' : ''}`)
+    if (!res.ok) throw new Error(`gTTS request failed: ${res.status}${res.status === 429 ? ' (Google is rate-limiting free voice requests - wait a bit)' : ''}`)
     pieces.push(Buffer.from(await res.arrayBuffer()))
   }
   if (!pieces.length) throw new Error('Nothing to speak')
@@ -617,7 +617,7 @@ async function speakXtts ({ text, endpoint, voice, language }, fetchImpl = fetch
   const res = await fetchImpl(`${base}/tts_to_audio/`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'audio/wav' }, body: JSON.stringify(body) })
   if (!res.ok) {
     const detail = (await res.text().catch(() => '')).slice(0, 200)
-    throw new Error(`XTTS request failed: ${res.status}${res.status === 422 || res.status === 400 ? ' — check the speaker name and language' : ''} ${detail}`.trim())
+    throw new Error(`XTTS request failed: ${res.status}${res.status === 422 || res.status === 400 ? ' - check the speaker name and language' : ''} ${detail}`.trim())
   }
   return asAudio(res, 'audio/wav')
 }
@@ -695,7 +695,7 @@ async function speakEdgeTts ({ text, endpoint, apiKey, voice, speed }, fetchImpl
     const raw = await res.text().catch(() => '')
     let msg = raw.slice(0, 200)
     try { const j = JSON.parse(raw); msg = [j.error, j.details].filter(Boolean).join(': ') || msg } catch (_) {}
-    if (res.status === 401) msg = 'openai-edge-tts rejected the API key — enter the API_KEY your server was started with'
+    if (res.status === 401) msg = 'openai-edge-tts rejected the API key - enter the API_KEY your server was started with'
     throw new Error(`Edge TTS: ${res.status} ${msg}`.trim())
   }
   return asAudio(res, 'audio/mpeg')

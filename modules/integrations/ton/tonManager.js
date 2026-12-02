@@ -82,7 +82,7 @@ async function install (url) {
 // windowsHide keeps it from stealing focus — it lives in the tray per its own settings).
 async function start () {
   if (process.platform !== 'win32') return { ok: false, error: 'ToNSaveManager is Windows-only.' }
-  if (!fs.existsSync(exePath)) return { ok: false, error: 'Not installed — run Install first.' }
+  if (!fs.existsSync(exePath)) return { ok: false, error: 'Not installed - run Install first.' }
   if (await isRunning()) return { ok: true, already: true }
   try {
     const child = spawn(exePath, [], { cwd: baseDir, detached: true, windowsHide: true, stdio: 'ignore' })

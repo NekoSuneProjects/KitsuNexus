@@ -82,3 +82,14 @@ test('CPU temperature from LHM data.json (locale decimals, CPU sensors only)', (
   assert.equal(cpuTempFromLhmJson(json), 57.5)
   assert.equal(cpuTempFromLhmJson({ Children: [] }), null)
 })
+
+test('LHM 0.9.6 data.json (no Type/RawValue): temps from SensorId + Value; all "N/A" = needs admin', () => {
+  const { lhmCpuTemps } = require('../modules/stats/hwSources')
+  const cpu = values => ({ Children: [{ Text: 'PC', Children: [{ Text: 'Intel Core i7-6700K', HardwareId: '/intelcpu/0', Children: [
+    { Text: 'Core Max', SensorId: '/intelcpu/0/temperature/0', Value: values[0] },
+    { Text: 'CPU Package', SensorId: '/intelcpu/0/temperature/6', Value: values[1] },
+    { Text: 'CPU Core #1 Distance to TjMax', SensorId: '/intelcpu/0/temperature/7', Value: values[2] },
+    { Text: 'CPU Total', SensorId: '/intelcpu/0/load/0', Value: '98 %' }] }] }] })
+  assert.deepEqual(lhmCpuTemps(cpu(['61,0 °C', '58,0 °C', '39,0 °C'])), { sensors: 2, readable: 2, temp: 58 }, 'package preferred, TjMax distance ignored, comma decimals')
+  assert.deepEqual(lhmCpuTemps(cpu(['N/A', 'N/A', 'N/A'])), { sensors: 2, readable: 0, temp: null }, 'running without admin')
+})

@@ -7,8 +7,8 @@ function friendState (friend) {
 function friendSections ({ online = [], offline = [], favorites = new Set(), groups = {}, groupNames = {}, location = '', query = '' }) {
   const sections = new Map([
     ['same', { key: 'same', title: '🏠 Same World', friends: [] }],
-    ['online', { key: 'online', title: '🟢 Online — in a world', friends: [] }],
-    ['web', { key: 'web', title: '🌐 Active — on the website', friends: [] }],
+    ['online', { key: 'online', title: '🟢 Online - in a world', friends: [] }],
+    ['web', { key: 'web', title: '🌐 Active - on the website', friends: [] }],
     ['offline', { key: 'offline', title: '⚫ Offline', friends: [] }]
   ])
   const favoriteSections = new Map()

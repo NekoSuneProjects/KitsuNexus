@@ -106,19 +106,39 @@ function pickCpuTemp (out) {
 // LibreHardwareMonitor's web server (enabled + bound to 127.0.0.1 by hardwareMonitor.js).
 const LHM_DATA_URL = 'http://127.0.0.1:8085/data.json'
 let httpSource = false
-// Walk LHM's data.json tree; values are formatted with the PC's locale ("45,5 °C").
-function cpuTempFromLhmJson (json) {
+// Walk LHM's data.json tree. Older/newer LHM builds differ: 0.9.6 has no "Type"/"RawValue"
+// (the sensor kind is only in SensorId, e.g. /intelcpu/0/temperature/6); newer ones add
+// them. Values are formatted with the PC's locale ("45,5 °C") or "N/A" when unreadable.
+const isCpuTempSensor = node => {
+  const id = String(node.SensorId || '')
+  return /cpu/i.test(id) && (node.Type === 'Temperature' || /\/temperature\//i.test(id)) && !/distance to tjmax/i.test(String(node.Text || ''))
+}
+function lhmCpuTemps (json) {
   const rows = []
+  let sensors = 0
   const walk = node => {
     if (!node || typeof node !== 'object') return
-    if (node.Type === 'Temperature' && /cpu/i.test(String(node.SensorId || ''))) {
-      const v = parseFloat(String(node.RawValue != null && node.RawValue !== '' ? node.RawValue : node.Value || '').replace(',', '.'))
+    if (node.SensorId && isCpuTempSensor(node)) {
+      sensors++
+      const raw = node.RawValue != null && node.RawValue !== '' ? node.RawValue : node.Value
+      const v = parseFloat(String(raw || '').replace(',', '.'))
       if (Number.isFinite(v) && v > 0) rows.push(`${String(node.Text || '').replace(/\|/g, ' ')}|${v}`)
     }
     if (Array.isArray(node.Children)) node.Children.forEach(walk)
   }
   walk(json)
-  return pickCpuTemp(rows.join('\n'))
+  return { sensors, readable: rows.length, temp: pickCpuTemp(rows.join('\n')) }
+}
+function cpuTempFromLhmJson (json) { return lhmCpuTemps(json).temp }
+// What LHM can see right now: reachable, how many CPU temperature sensors it has and how many
+// actually have a value. Sensors that all read "N/A" mean LHM runs without admin (or its
+// PawnIO driver isn't loaded), so it can't read the CPU.
+async function lhmState () {
+  try {
+    const res = await fetch(LHM_DATA_URL, { signal: AbortSignal.timeout(1500) })
+    if (!res.ok) return { reachable: false }
+    return { reachable: true, ...lhmCpuTemps(await res.json()) }
+  } catch (_) { return { reachable: false } }
 }
 async function readLhmHttp () {
   try {
@@ -152,4 +172,4 @@ async function readHardwareMonitorCpuTemp () {
 
 function cpuTempSource () { return httpSource ? 'LibreHardwareMonitor' : (hmNamespace ? hmNamespace.split('/')[1] : '') }
 
-module.exports = { readNvidia, readGpuEngineLoad, readHardwareMonitorCpuTemp, cpuTempSource, parseNvidiaCsv, parseGpuEngineCsv, pickCpuTemp, cpuTempFromLhmJson, LHM_DATA_URL }
+module.exports = { readNvidia, readGpuEngineLoad, readHardwareMonitorCpuTemp, cpuTempSource, parseNvidiaCsv, parseGpuEngineCsv, pickCpuTemp, cpuTempFromLhmJson, lhmCpuTemps, lhmState, LHM_DATA_URL }

@@ -8,9 +8,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [1.0.86] - 2026-12-01
 
 ### Added
-- **IP grabber alerts.** KitsuNexus now checks every URL VRChat writes to its log —
+- **IP grabber alerts.** KitsuNexus now checks every URL VRChat writes to its log - 
   video players (AVPro, USharpVideo, ProTV, "User X added URL"), world String Downloads
-  and Image Downloads, and anything else — against known IP-logger domains (grabify,
+  and Image Downloads, and anything else - against known IP-logger domains (grabify,
   iplogger, yip.su and more, including subdomains). It also catches lookalike domains that
   imitate a trusted site with look-alike letters (a YouTube address spelled with a Cyrillic
   "о", for example) and obfuscated links like `grabify[.]link`. A hit shows a red
@@ -24,7 +24,7 @@ This project follows [Semantic Versioning](https://semver.org/).
   admin-run safety lists and warns when a listed player is in your instance, the instance
   belongs to a listed group, or a listed avatar shows up. Avatars are matched by id from
   VRChat's analytics queue (`%TEMP%\VRChat\VRChatmplitude.cache`, which pairs an
-  avatar id with the player wearing it — e.g. Show Avatar / Reset to default), by avtr_ id
+  avatar id with the player wearing it - e.g. Show Avatar / Reset to default), by avtr_ id
   in the log, or by the listed avatar's exact name (marked as a name match). The cache is
   only read and checked on this PC; nothing from it is uploaded. The full list is
   re-downloaded every 10 minutes so removed entries drop off, and it is cached for
@@ -48,22 +48,22 @@ This project follows [Semantic Versioning](https://semver.org/).
   are posted, with their world and player list, to every enabled destination:
   - **NekoSune Community** (your personal key from `/vrchatupload key`),
   - **your own Discord server** via Nekumi (dashboard → Integrations → VRChat key),
-  - a **Discord webhook** (what Photo Relay did — an existing webhook is moved over
+  - a **Discord webhook** (what Photo Relay did - an existing webhook is moved over
     automatically), or a **custom upload URL**.
   The server's name, channel, public/private status and rules are shown for Nekumi keys;
   a destination with rules you haven't accepted (or that changed) is paused until you accept
   them. Photos are handled the way the standalone app does: KitsuNexus waits for VRCX to
   finish writing metadata and renaming the file, uploads one photo at a time, retries
   server errors, treats "already posted there" as done, and keeps an upload history so a
-  photo is never posted twice — even after a restart. Photos already on disk are never
+  photo is never posted twice - even after a restart. Photos already on disk are never
   auto-uploaded. Keys and webhook URLs are encrypted for your Windows user and never shown
   again. The Screenshot Gallery has a **📤 Upload to Discord** button for any photo.
 - **CPU temperature without running KitsuNexus as admin (Stats tab).** Windows only gives
   the CPU temperature to programs running as admin, so a new CPU temperature card sets up the
   free, open-source LibreHardwareMonitor to do that part: **Download & start** fetches it
   from its official GitHub release (checked against GitHub's SHA-256 before use), unpacks it,
-  sets it to start minimised to the tray with its local web server on — bound to this PC only
-  — and starts it (one Windows admin prompt). **Start it with Windows and with KitsuNexus,
+  sets it to start minimised to the tray with its local web server on - bound to this PC only
+ - and starts it (one Windows admin prompt). **Start it with Windows and with KitsuNexus,
   without asking** registers a start-up task once (one admin prompt); after that it starts
   with no prompt at all. KitsuNexus itself stays a normal app and reads the temperature
   from LibreHardwareMonitor locally.
@@ -71,32 +71,32 @@ This project follows [Semantic Versioning](https://semver.org/).
   Groq (or the offline model). Now also:
   - **Mistral Voxtral** (free-tier key), **Deepgram Nova-3** (free credit), **ElevenLabs
     Scribe** (free tier), **Together AI** and **DeepInfra** Whisper.
-  - **Self-hosted, OpenAI-compatible** — Speaches / faster-whisper-server, LocalAI or
+  - **Self-hosted, OpenAI-compatible** - Speaches / faster-whisper-server, LocalAI or
     VoiceStudio, at any URL, no key needed.
   - **Whisper ASR Webservice** (self-hosted).
   A Model box overrides each service's default model, and a Server URL box appears for
   self-hosted ones.
-- **More translators.** **Apertium** (free, no key, open source — Spanish, Catalan,
+- **More translators.** **Apertium** (free, no key, open source - Spanish, Catalan,
   Galician and other European pairs; or your own Apertium server) and **Yandex Cloud
   Translate** (paid key; strong for Russian and Eastern European languages).
 - **VoiceRSS TTS** (free key, 350 requests a day) with language, voice and speed.
 - **Edge TTS voices and piper-tts-api.**
-  - **Edge TTS** — Microsoft Edge's free neural voices (400+, every language) through
+  - **Edge TTS** - Microsoft Edge's free neural voices (400+, every language) through
     openai-edge-tts, which you run yourself (`docker run -d -p 5050:5050
     travisvn/openai-edge-tts:latest`). All its voices are listed; speed adjustable; its
     default API key is used when none is entered. KitsuNexus doesn't call Microsoft's
     token-protected Edge service directly.
-  - **Piper TTS API** (piper-tts-api, port 17100) — voice key, speaker id and length scale.
+  - **Piper TTS API** (piper-tts-api, port 17100) - voice key, speaker id and length scale.
     Its voices are fixed in its own code; for custom Piper voices the existing "Piper HTTP
     server" engine loads any voice file directly.
 - **VoiceStudio TTS engine.** Speak with VoiceStudio (the open-source, local ElevenLabs
-  alternative — voice cloning and voice design) through its OpenAI-compatible API
+  alternative - voice cloning and voice design) through its OpenAI-compatible API
   (default port 3900). Your VoiceStudio voice profiles and installed engines (OmniVoice,
   VoxCPM2, CosyVoice, KittenTTS, IndexTTS2…) are listed once it's reachable; blank picks
   VoiceStudio's active engine and its default voice. Language and speed are passed through.
   An API key is only needed when VoiceStudio runs on another machine.
 - **RVC voices for TTS.** Whatever the chosen TTS engine says can now be re-voiced with an
-  RVC (Retrieval-based Voice Conversion) voice model before it plays — chatbox TTS,
+  RVC (Retrieval-based Voice Conversion) voice model before it plays - chatbox TTS,
   speech-to-text read-back and the test button alike. It uses an rvc-python server
   (`python -m rvc_python api -p 5050`; models in its `rvc_models` folder). Pick the model
   (listed from the server), pitch shift (±24 semitones), pitch method (rmvpe / harvest /
@@ -105,26 +105,26 @@ This project follows [Semantic Versioning](https://semver.org/).
   RVC server is down, the normal voice plays and the card says why.
 - **Two more TTS engines: gTTS and XTTS.**
   - **gTTS** (free, no key): the Google Translate voice the gTTS Python library uses, with
-    its extras — a regional **accent** (British, Australian, Canadian, Indian, Irish, South
+    its extras - a regional **accent** (British, Australian, Canadian, Indian, Irish, South
     African; Brazilian/European Portuguese, Mexican/Spain Spanish, French/Canadian French)
     and a **slow** speed. Long text is sent in 100-character pieces like gTTS does.
   - **XTTS v2** (self-hosted, voice cloning) through xtts-api-server (default port 8020):
-    pick a speaker — a WAV in the server's speakers folder, listed automatically once the
-    server is reachable — and one of its 17 languages. (The existing "Coqui TTS server"
+    pick a speaker - a WAV in the server's speakers folder, listed automatically once the
+    server is reachable - and one of its 17 languages. (The existing "Coqui TTS server"
     option only covers XTTS running inside Coqui's own tts-server.)
 - **World and player counts for the chatbox.** The chatbox World line now shows how many
   people are in your instance (out of its capacity), how many joined and left since you
   arrived, and how many people are in the world across all its instances:
   `🌍 The Great Pug | 👥 5/32 | ↗3 ↘1 | 🌐 1,234 in world`. New tokens for status presets:
   `{players}` `{capacity}` `{joins}` `{leaves}` `{seen}` (different people seen) `{peak}`
-  (most at once) `{worldtotal}`. Joins only count people who arrive after you — the ones
-  already there when you join aren't counted — and the counts come from the VRChat log, so
+  (most at once) `{worldtotal}`. Joins only count people who arrive after you - the ones
+  already there when you join aren't counted - and the counts come from the VRChat log, so
   they're right even if KitsuNexus starts while you're already in a world. Capacity and the
   world total come from the VRChat API (refreshed every 5 minutes while you stay).
 - **One User-Agent for the whole app:** `KitsuNexus/<version> (+https://github.com/NekoSuneProjects/KitsuNexus)`.
-  Every main-process request that doesn't set its own now sends it — the KitsuNexus server
+  Every main-process request that doesn't set its own now sends it - the KitsuNexus server
   (cloud sync, safety lists, Just B Club, avatar relay, Discord status), the avatar uploader,
-  avatar search, the updater, lyrics/artwork, ToN downloads, tracking models and more — so
+  avatar search, the updater, lyrics/artwork, ToN downloads, tracking models and more - so
   servers can recognise and whitelist KitsuNexus. Previously most of these sent Node's
   default agent or ad-hoc ones (`KitsuNexus`, `KitsuNexus/1.0.0`, `KitsuNexus-Updater`).
   VRChat API requests keep their own agent with the contact email VRChat requires, and the
@@ -136,18 +136,26 @@ This project follows [Semantic Versioning](https://semver.org/).
   kitsunexus.nekosunevr.co.uk; the device token is never sent to any other server.
 
 ### Fixed
+- **CPU temperature stayed "not available" with LibreHardwareMonitor running.** Two causes:
+  LibreHardwareMonitor 0.9.6 doesn't ask for admin by itself, so starting it normally ran it
+  as a plain user and every CPU sensor read "N/A"; and its sensor list has no "Type" field,
+  which KitsuNexus relied on. KitsuNexus now always starts it with admin (one Windows
+  prompt, or none with the start-up task), reads both sensor list formats, and when it is
+  running without admin the CPU temperature card says so and offers "Restart as admin".
+- **No more long dashes (—) in the app's text.** Labels, hints, messages and placeholders now
+  use a normal hyphen.
 - **Security: node-tar advisories (18, incl. symlink escapes and PAX header injection).**
   `tar` is only used by the build tools (electron-builder / node-gyp), not by the app at
   runtime, but it is now forced to 8.0.5 (fixes ≥ 8.0.2) in both the app and updater
   lockfiles via `overrides`. tar 8 needs Node 22+, which the project already requires.
 - **Inventory stayed on "Log in on the VRChat tab" while logged in.** Opening any user profile
-  cleared the selected tab on every `.mtab` button in the app — including Inventory's
-  Icons/Emoji/Stickers/Prints and My Content's Avatars/Worlds — so opening Inventory afterwards
+  cleared the selected tab on every `.mtab` button in the app - including Inventory's
+  Icons/Emoji/Stickers/Prints and My Content's Avatars/Worlds - so opening Inventory afterwards
   threw before loading anything and left the placeholder text. The profile dialog now only
   touches its own tabs, and Inventory falls back to Icons if nothing is selected.
 - **OCR translate read other apps on top of VRChat.** With "Only read inside the VRChat
-  window" on, OCR still read any window lying over the game — Discord, a browser, KitsuNexus
-  itself — and translated its text as if it were in VRChat. OCR captures the screen (window
+  window" on, OCR still read any window lying over the game - Discord, a browser, KitsuNexus
+  itself - and translated its text as if it were in VRChat. OCR captures the screen (window
   capture gives a black frame for DirectX games) and only blanked KitsuNexus windows that
   were always-on-top or focused. It now follows Windows' real window order: every visible
   window above VRChat is blanked before OCR reads the frame. Click-through overlays (such as
@@ -161,7 +169,7 @@ This project follows [Semantic Versioning](https://semver.org/).
   again every time. A service that answers 429 is now paused (30 s, doubling up to 10 min,
   or as long as it asks) while the next free service is used; when all are paused nothing
   is sent. Translation errors are also no longer printed as a full stack trace on every
-  attempt — one short line per kind of error per minute.
+  attempt - one short line per kind of error per minute.
 - **OCR log spam** ("failed to load ./ita.special-words", "Image too small to scale!!",
   "Line cannot be recognized!!"): Tesseract's harmless internal warnings are no longer
   printed. Recognition is unchanged.
@@ -173,19 +181,19 @@ This project follows [Semantic Versioning](https://semver.org/).
   comes from discord-rpc's bundled node-fetch (discord-rpc is unmaintained); only that one
   warning code is now filtered, everything else still prints.
 - **Much faster startup.** The main process spent about 5–6 seconds loading code before the
-  window could open; it is now about 1.5 s. Libraries for optional features — discord.js
+  window could open; it is now about 1.5 s. Libraries for optional features - discord.js
   (personal Discord bot, ~2.5 s), systeminformation (hardware/network stats, ~1 s),
-  tiktok-live-connector (~1 s), Amazon Polly TTS and discord-rpc — now load only when that
+  tiktok-live-connector (~1 s), Amazon Polly TTS and discord-rpc - now load only when that
   feature is actually started.
 - **Settings are read from memory instead of disk.** electron-store (replaced by a small
   compatible store in `settings.js`) took ~0.5 s to load and re-read and re-parsed the whole
-  `config.json` on every single settings read — about 4 ms each with a typical 130 KB file
+  `config.json` on every single settings read - about 4 ms each with a typical 130 KB file
   (it holds the friend snapshot), hundreds of times during startup and constantly in pollers.
   The file is now read once and written back shortly after changes (atomically) and on exit.
   Same file, format and keys, so all existing settings carry over; a damaged `config.json`
   is kept as a backup instead of stopping the app from starting.
 - **VRChat logout failed** with "settings.delete is not a function" and left the saved
-  VRChat login behind — the settings store had no delete. It does now.
+  VRChat login behind - the settings store had no delete. It does now.
 - **Safety alerts no longer slow down startup.** The 1.0.86 IP-grabber scanner read four
   settings for every line of the VRChat log while it was being replayed at startup; old
   lines are now skipped before any settings are read.

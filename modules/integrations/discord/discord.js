@@ -437,10 +437,10 @@ async function startDiscord (opts = {}, listener) {
       // invalid_scope. Fall back to Rich Presence and explain clearly (no retry spam).
       const scopeBlocked = /invalid_scope|unauthorized|access/i.test(err.message || '')
       state.error = scopeBlocked
-        ? 'Voice needs Discord RPC allowlist approval — running Rich Presence only'
+        ? 'Voice needs Discord RPC allowlist approval - running Rich Presence only'
         : 'Voice unavailable: ' + err.message
       if (scopeBlocked) {
-        console.log('[discord] rpc.voice.read is not allowlisted for this app — using Rich Presence only (this is expected unless Discord approved your app).')
+        console.log('[discord] rpc.voice.read is not allowlisted for this app - using Rich Presence only (this is expected unless Discord approved your app).')
       } else {
         console.warn('[discord] voice login error, using Rich Presence only:', err.message)
       }

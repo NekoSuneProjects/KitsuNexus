@@ -194,7 +194,7 @@ function recompute (nsaUserId, opts = {}) {
 function buildRankPayload (user, score, rank, opts = {}) {
   return {
     rankSystem: 'KitsuNexus Community Ranks',
-    disclaimer: 'Independent community ranks — not affiliated with or endorsed by VRChat.',
+    disclaimer: 'Independent community ranks - not affiliated with or endorsed by VRChat.',
     user: { nsaUserId: user.nsa_user_id, displayName: user.display_name, vrcUserId: user.vrc_user_id },
     rank: { key: rank.key, label: rank.label, shortLabel: rank.shortLabel, tier: rank.tier, color: rank.color, accent: rank.accent },
     score: score.finalScore,

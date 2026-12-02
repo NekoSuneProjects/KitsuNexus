@@ -171,13 +171,13 @@ const photoUploader = createPhotoUploader({
 // local web server. See modules/stats/hardwareMonitor.js.
 const hardwareMonitor = require('./modules/stats/hardwareMonitor').createHardwareMonitor({
   baseDir: path.join(app.getPath('userData'), 'LibreHardwareMonitor'),
-  openElevated: file => shell.openPath(file), // ShellExecute → Windows shows UAC (LHM requires admin)
-  readTemp: () => require('./modules/stats/hwSources').readHardwareMonitorCpuTemp()
+  readState: () => require('./modules/stats/hwSources').lhmState()
 })
 ipcMain.handle('hwmon:status', () => hardwareMonitor.status())
 ipcMain.handle('hwmon:install', async () => { const r = await hardwareMonitor.install(); if (r.ok && settings.get('hwmon.startAfterInstall', true)) r.start = await hardwareMonitor.start(); return r })
 ipcMain.handle('hwmon:start', () => hardwareMonitor.start())
 ipcMain.handle('hwmon:stop', () => hardwareMonitor.stop())
+ipcMain.handle('hwmon:restartElevated', () => hardwareMonitor.restartElevated())
 ipcMain.handle('hwmon:setAutoStart', (e, on) => hardwareMonitor.setAutoStart(!!on))
 // One-time move of the old Photo Relay webhook into the new destination list.
 function migratePhotoRelay () {
@@ -233,7 +233,7 @@ const kitsunexusSafety = createKitsuNexusSafety({
     if (alert.severity !== 'warning' && settings.get('safetyAlertsPopup', true)) {
       joinAlertWindow.show({ kind: 'kitsunexus-safety', priority: alert.severity === 'critical', severity: alert.severity, title: alert.title, name: alert.name, detail: alert.detail })
     }
-    hudWindow.broadcast({ safetyAlert: { id: Date.now() * 100 + (safetyHudSeq++ % 100), at: alert.at, severity: alert.severity, name: String(alert.title || '').replace(/^⚠\s*/, '').slice(0, 160), detail: `${alert.name} — ${alert.detail}`.slice(0, 200) } })
+    hudWindow.broadcast({ safetyAlert: { id: Date.now() * 100 + (safetyHudSeq++ % 100), at: alert.at, severity: alert.severity, name: String(alert.title || '').replace(/^⚠\s*/, '').slice(0, 160), detail: `${alert.name} - ${alert.detail}`.slice(0, 200) } })
     push('safety:alert', alert)
   }
 })
@@ -270,7 +270,7 @@ ipcMain.handle('safety:refresh', async () => { await kitsunexusSafety.refresh({ 
 ipcMain.handle('safety:profile', (e, { userId, displayName } = {}) => kitsunexusSafety.profile(userId, displayName).catch(err => ({ safety: null, jbc: null, error: err.message })))
 ipcMain.handle('safety:test', () => {
   joinAlertWindow.show({ kind: 'kitsunexus-safety', priority: true, severity: 'critical', title: '⚠ IP grabber detected (test)', name: 'Video player', detail: 'grabify.link is a known IP grabber. Your IP may be logged if it loads.' })
-  hudWindow.broadcast({ safetyAlert: { id: Date.now() * 100 + (safetyHudSeq++ % 100), at: Date.now(), severity: 'critical', name: 'IP grabber detected (test)', detail: 'Video player — grabify.link is a known IP grabber.' } })
+  hudWindow.broadcast({ safetyAlert: { id: Date.now() * 100 + (safetyHudSeq++ % 100), at: Date.now(), severity: 'critical', name: 'IP grabber detected (test)', detail: 'Video player - grabify.link is a known IP grabber.' } })
   return { ok: true }
 })
 ipcMain.handle('join-alert:test', () => {
@@ -773,7 +773,7 @@ app.whenReady().then(async () => {
       const now = await getNowPlaying()
       hudLastMedia = now && typeof now === 'object' && now.found ? now : null
       if (!hudWindow.collectionState().music || demand.revision !== hudWindow.collectionState().revision) return
-      const track = typeof now === 'string' ? now : [now?.artist, now?.title].filter(Boolean).join(' — ')
+      const track = typeof now === 'string' ? now : [now?.artist, now?.title].filter(Boolean).join(' - ')
       hudWindow.broadcast({ music: track || 'No track' })
     } catch (_) { if (hudWindow.collectionState().music && demand.revision === hudWindow.collectionState().revision) hudWindow.broadcast({ music: 'No track' }) }
     finally { hudMediaBusy = false }
@@ -1410,7 +1410,7 @@ ipcMain.handle('hud:moveToDisplay', (_event, index) => hudWindow.moveToDisplay(i
 ipcMain.handle('hud:displays', () => {
   const { screen } = require('electron')
   const primary = screen.getPrimaryDisplay().id
-  return screen.getAllDisplays().map((d, i) => ({ index: i, label: `${d.label || 'Screen ' + (i + 1)} — ${d.size.width}×${d.size.height}${d.id === primary ? ' (main)' : ''}` }))
+  return screen.getAllDisplays().map((d, i) => ({ index: i, label: `${d.label || 'Screen ' + (i + 1)} - ${d.size.width}×${d.size.height}${d.id === primary ? ' (main)' : ''}` }))
 })
 ipcMain.handle('hud:exportWorld', async (_event, format = 'json') => {
   if (!['json', 'csv'].includes(format)) return { ok: false, error: 'Unsupported format' }
@@ -1482,7 +1482,7 @@ ipcMain.handle('hud:action', async (event, payload = {}) => {
       const t = settings.get('translator', {}) || {}
       const output = await translateText({ provider: t.provider || 'google_free', endpoint: t.endpoint, apiKey: t.apiKey, apiType: t.apiType, region: t.region,
         source: 'auto', target: String(payload.target || 'en').slice(0, 12), text })
-      return { ok: true, translatedText: String(output.translatedText || '').slice(0, 2000), message: 'Translated — review before sending' }
+      return { ok: true, translatedText: String(output.translatedText || '').slice(0, 2000), message: 'Translated - review before sending' }
     } catch (err) { return { ok: false, error: err.message } }
   }
   return { ok: false, error: 'Unknown quick action' }
@@ -2089,7 +2089,7 @@ ipcMain.handle('vrc:get', () => worldForWindows(getVrcWorld()))
 /* ------------------------------------------------------------------ */
 /* Discord identity login (official bot + Activity status push)        */
 /* ------------------------------------------------------------------ */
-// Called when statusPush gets a 401 back — the session token is dead and will never start
+// Called when statusPush gets a 401 back - the session token is dead and will never start
 // working again on its own, so clear it and tell the renderer instead of leaving the app
 // silently retrying (and logging "rejected: 401") every 20s until someone notices.
 function handleStatusPushUnauthorized () {
@@ -2112,11 +2112,11 @@ ipcMain.handle('oauth:discordLogout', async () => {
   await stopOfficialBot()
   return true
 })
-// UI-only status check — never sends the session token itself to the renderer.
+// UI-only status check - never sends the session token itself to the renderer.
 ipcMain.handle('oauth:discordLoginStatus', () => !!settings.get('discordSessionToken', ''))
 
 /* ------------------------------------------------------------------ */
-/* VRChat account — auto status detection                              */
+/* VRChat account - auto status detection                              */
 /* ------------------------------------------------------------------ */
 let vrcStatusTimer = null
 async function applyVrcStatus () {
@@ -2147,7 +2147,7 @@ const vrcServerStatus = createServerStatus({
     if (!settings.get('vrcServerStatusAlerts', true)) return
     const mode = settings.get('tonNotifyMode', 'auto')
     const what = [...cur.components, ...cur.incidents].slice(0, 4).join(', ')
-    if (!cur.ok && (!prev || prev.ok || prev.indicator !== cur.indicator)) vrNotify.notify('⚠️ VRChat service issue', `${cur.description}${what ? ' — ' + what : ''}`, mode).catch(() => {})
+    if (!cur.ok && (!prev || prev.ok || prev.indicator !== cur.indicator)) vrNotify.notify('⚠️ VRChat service issue', `${cur.description}${what ? ' - ' + what : ''}`, mode).catch(() => {})
     else if (cur.ok && prev && !prev.ok) vrNotify.notify('✅ VRChat is back to normal', 'All Systems Operational', mode).catch(() => {})
   }
 })
@@ -2217,7 +2217,7 @@ async function startTracking () {
   // GPU mode only with real hardware acceleration; otherwise MediaPipe's CPU (WASM/XNNPACK)
   // path, which is far faster than the software-emulated GPU.
   if (models.face || models.hand || models.pose) await trackerWin.start({ ...cam, gpu: !!cam.gpu && HW_ACCEL, models, face: !!models.face, hands: !!models.hand, pose: !!models.pose, mirror: cfg.mirror, preview: trackingPreview })
-  else { trackerWin.stop(); trackerState = { state: 'running', note: 'Webcam off — Kinect body only' } }
+  else { trackerWin.stop(); trackerState = { state: 'running', note: 'Webcam off - Kinect body only' } }
   if (kinectBody) getKinect().start({ seated: !!cfg.kinectSeated }).catch(e => console.warn('kinect:', e.message))
   else if (kinect) kinect.stop()
   clearInterval(trackingStatusTimer); trackingStatusTimer = setInterval(pushTrackingStatus, 500)
@@ -2272,7 +2272,7 @@ ipcMain.handle('tracking:preview', (e, on) => { trackingPreview = !!on; trackerW
 ipcMain.handle('tracking:calibrate', (e, seconds) => { trackingEngine.startCalibration(Math.min(10, Math.max(1, Number(seconds) || 2))); return true })
 ipcMain.handle('tracking:resetCalibration', () => { trackingEngine.resetCalibration(); return trackingStatus() })
 ipcMain.handle('tracking:reloadAvatar', () => { trackingEngine.loadNewestAvatar(); return trackingStatus() })
-// Unity avatar setup tool (unity/KitsuNexusTracking) — shipped as an extra resource in builds.
+// Unity avatar setup tool (unity/KitsuNexusTracking) - shipped as an extra resource in builds.
 ipcMain.handle('tracking:openUnityTool', async () => {
   const dir = app.isPackaged
     ? path.join(process.resourcesPath, 'unity', 'KitsuNexusTracking')
@@ -2311,7 +2311,7 @@ ipcMain.handle('autolaunch:add', async () => {
   settings.set('autoLaunchApps', apps)
   return apps
 })
-// Only toggles/options can change here — never the path.
+// Only toggles/options can change here - never the path.
 ipcMain.handle('autolaunch:update', (e, id, patch = {}) => {
   const apps = getAutoLaunchApps().map(a => {
     if (a.id !== id) return a
@@ -2337,7 +2337,7 @@ ipcMain.handle('vrchat:autostatus', (e, on) => { if (on) startVrcStatusPoll(); e
 
 /* Friend Den / Event Scout / Pawprints / Auto-Greeter (VRChat API) */
 ipcMain.handle('vrchat:friends', () => vrchatApi.getFriends())
-// Complete friend list (online + offline + reconciled stragglers) — see getAllFriends.
+// Complete friend list (online + offline + reconciled stragglers) - see getAllFriends.
 ipcMain.handle('vrchat:allFriends', () => vrchatApi.getAllFriends())
 ipcMain.handle('vrchat:groups', () => vrchatApi.getMyGroups())
 ipcMain.handle('vrchat:groupEvents', (e, groupId) => vrchatApi.getGroupEvents(groupId))
@@ -2367,7 +2367,7 @@ ipcMain.handle('vrchat:worldName', (e, id) => vrchatApi.getWorldName(id))
 ipcMain.handle('vrchat:group', (e, id) => vrchatApi.getGroup(id))
 ipcMain.handle('vrchat:updateProfile', async (e, fields) => {
   const r = await vrchatApi.updateProfile(fields || {})
-  // Immediately sync Discord RPC when status changes — don't wait for the 60s poll.
+  // Immediately sync Discord RPC when status changes - don't wait for the 60s poll.
   if (r.ok && fields && fields.status) setVrcContext({ vrcStatus: vrchatApi.mapStatus(fields.status) })
   return r
 })
@@ -2383,7 +2383,7 @@ ipcMain.handle('vrchat:unmoderate', (e, { userId, type } = {}) => vrchatApi.unmo
 ipcMain.handle('vrchat:favFriendIds', () => vrchatApi.getFavoriteFriendIds())
 ipcMain.handle('vrchat:favAvatars', () => vrchatApi.getFavoriteAvatars())
 
-// Local Favorites — app-local, independent of VRChat's own favorites API. Can hold
+// Local Favorites - app-local, independent of VRChat's own favorites API. Can hold
 // non-friends and arbitrary notes; see modules/favorites/localFavoritesDb.js.
 favoritesHandle('localfav:list', (e, opts) => localFavoritesDb.list(opts || {}), true)
 favoritesHandle('localfav:add', (e, entry) => localFavoritesDb.add(entry || {}))
@@ -2418,7 +2418,7 @@ favoritesHandle('localfav:import', async () => {
     return localFavoritesDb.importAll(data)
   } catch (err) { return { ok: false, error: err.message } }
 })
-// Cloud Sync — optional, opt-in sync of Local Favorites against a self-hosted
+// Cloud Sync - optional, opt-in sync of Local Favorites against a self-hosted
 // kitsunexus-server instance. See modules/favorites/cloudSync.js.
 ipcMain.handle('cloudsync:status', () => cloudSync.status())
 ipcMain.handle('cloudsync:startPairing', (e, { baseUrl, deviceName } = {}) => cloudSync.startPairing(baseUrl, deviceName))
@@ -2709,7 +2709,7 @@ historyHandle('history:importVrcx', (e, customPath) => {
 })
 
 /* ------------------------------------------------------------------ */
-/* Auto-Greeter — auto-accept friend requests                          */
+/* Auto-Greeter - auto-accept friend requests                          */
 /* ------------------------------------------------------------------ */
 let greeterTimer = null
 let greeterCfg = { enabled: false, mode: 'all', allow: [] }
@@ -2740,7 +2740,7 @@ ipcMain.handle('greeter:set', (e, cfg = {}) => {
 ipcMain.handle('app:launchVRChat', () => { shell.openExternal('steam://rungameid/438100'); return true })
 
 /* ------------------------------------------------------------------ */
-/* VRChat Quick Launch — multi-profile simultaneous VRChat launching   */
+/* VRChat Quick Launch - multi-profile simultaneous VRChat launching   */
 /* ------------------------------------------------------------------ */
 // A manually-set path (via Browse) always wins; otherwise auto-detect via
 // the registered "vrchat" protocol handler (see quickLaunch.js) each time,
@@ -2787,7 +2787,7 @@ ipcMain.handle('quickLaunch:browseExe', async () => {
 ipcMain.handle('quickLaunch:launch', async (e, { profile, instanceInfo } = {}) => {
   try {
     const exePath = await resolveQuickLaunchExe()
-    if (!exePath) throw new Error('VRChat executable not found — set the path in Quick Launch first.')
+    if (!exePath) throw new Error('VRChat executable not found - set the path in Quick Launch first.')
     const uri = await buildQuickLaunchInstanceUri(instanceInfo)
     const result = quickLaunch.launch(exePath, profile, uri)
     return { ok: true, ...result }
@@ -2799,7 +2799,7 @@ ipcMain.handle('quickLaunch:launch', async (e, { profile, instanceInfo } = {}) =
 ipcMain.handle('quickLaunch:launchAll', async (e, { profiles, instanceInfo } = {}) => {
   try {
     const exePath = await resolveQuickLaunchExe()
-    if (!exePath) throw new Error('VRChat executable not found — set the path in Quick Launch first.')
+    if (!exePath) throw new Error('VRChat executable not found - set the path in Quick Launch first.')
     // Resolved once so every selected profile in this batch joins the same
     // instance, rather than each spawning its own fresh Create-mode instance.
     const uri = await buildQuickLaunchInstanceUri(instanceInfo)
@@ -2845,7 +2845,7 @@ function qlAutoTileWhenReady (expected) {
 ipcMain.handle('quickLaunch:tile', () => qlTileNow())
 ipcMain.handle('quickLaunch:displays', () => {
   const { screen } = require('electron')
-  return screen.getAllDisplays().map((d, i) => ({ index: i, label: `${d.label || 'Display ' + (i + 1)} — ${d.size.width}×${d.size.height}${d.id === screen.getPrimaryDisplay().id ? ' (main)' : ''}` }))
+  return screen.getAllDisplays().map((d, i) => ({ index: i, label: `${d.label || 'Display ' + (i + 1)} - ${d.size.width}×${d.size.height}${d.id === screen.getPrimaryDisplay().id ? ' (main)' : ''}` }))
 })
 
 /* ------------------------------------------------------------------ */

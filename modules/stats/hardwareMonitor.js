@@ -12,7 +12,9 @@
 //    its SHA-256 against the digest GitHub publishes for that file, unpacks it into userData.
 //  - LHM's config is set so it starts minimised to the tray with its web server on, bound to
 //    127.0.0.1 only (its default would listen on every network interface).
-//  - start(): LHM's program manifest requires admin, so Windows shows one UAC prompt.
+//  - start(): LHM needs admin to read the CPU sensors (through its PawnIO driver), but its
+//    exe doesn't demand it — opened normally it runs as a plain user and every CPU sensor
+//    reads "N/A". So it is always started elevated (Start-Process -Verb RunAs: one UAC prompt).
 //    With "start without asking" a scheduled task (run with highest privileges, at logon)
 //    is registered once — one UAC prompt — after which KitsuNexus and Windows start LHM with
 //    no prompt at all.
@@ -59,9 +61,8 @@ function applySettings (xml) {
 
 function createHardwareMonitor ({
   baseDir, // e.g. <userData>/LibreHardwareMonitor
-  openElevated, // file => Promise — ShellExecute (Electron shell.openPath): shows UAC for admin-manifest exes
   fetchImpl = (...a) => fetch(...a),
-  readTemp = async () => null // hwSources.readHardwareMonitorCpuTemp
+  readState = async () => ({ reachable: false }) // hwSources.lhmState
 } = {}) {
   const exePath = path.join(baseDir, EXE)
   const configPath = path.join(baseDir, 'LibreHardwareMonitor.config')
@@ -94,7 +95,7 @@ function createHardwareMonitor ({
       const asset = (release.assets || []).find(a => a.name === ASSET)
       if (!asset) throw new Error(`${ASSET} not found in the latest release`)
       const digest = /^sha256:([0-9a-f]{64})$/i.exec(String(asset.digest || ''))
-      if (!digest) throw new Error('GitHub has no SHA-256 for this download, so it cannot be verified — not installing')
+      if (!digest) throw new Error('GitHub has no SHA-256 for this download, so it cannot be verified - not installing')
       const url = new URL(asset.browser_download_url)
       if (url.protocol !== 'https:' || !ALLOWED_DOWNLOAD_HOSTS.test(url.hostname)) throw new Error('Unexpected download location')
       const res = await fetchImpl(url.href, { signal: AbortSignal.timeout(180000) })
@@ -103,10 +104,10 @@ function createHardwareMonitor ({
       const bytes = Buffer.from(await res.arrayBuffer())
       if (bytes.length > 100 * 1024 * 1024) throw new Error('Download is unexpectedly large')
       const sha = crypto.createHash('sha256').update(bytes).digest('hex')
-      if (sha.toLowerCase() !== digest[1].toLowerCase()) throw new Error('Download does not match GitHub’s SHA-256 — not installing')
+      if (sha.toLowerCase() !== digest[1].toLowerCase()) throw new Error('Download does not match GitHub’s SHA-256 - not installing')
 
       busy = 'installing'
-      if (await processRunning(EXE)) throw new Error('LibreHardwareMonitor is running — close it first to update')
+      if (await processRunning(EXE)) throw new Error('LibreHardwareMonitor is running - close it first to update')
       fs.mkdirSync(baseDir, { recursive: true })
       const zip = path.join(baseDir, ASSET)
       fs.writeFileSync(zip, bytes)
@@ -125,18 +126,27 @@ function createHardwareMonitor ({
   // ShellExecute, which shows Windows' UAC prompt because LHM requires admin.
   async function start () {
     if (process.platform !== 'win32') return { ok: false, error: 'Windows-only' }
-    if (!fs.existsSync(exePath)) return { ok: false, error: 'Not installed — download it first' }
+    if (!fs.existsSync(exePath)) return { ok: false, error: 'Not installed - download it first' }
     if (await processRunning(EXE)) return { ok: true, already: true }
     try { writeConfig() } catch (err) { console.warn('[LHM] config:', err.message) }
     if (await taskExists()) {
       const r = await run('schtasks', ['/Run', '/TN', TASK], { timeout: 15000 })
       if (r.ok) return { ok: true, via: 'task' }
     }
-    try {
-      const err = await openElevated(exePath)
-      if (err) return { ok: false, error: err }
-      return { ok: true, via: 'uac' }
-    } catch (e) { return { ok: false, error: e.message } }
+    // Elevated on purpose (see the top of this file). Values go in as environment variables.
+    const r = await ps('Start-Process -FilePath $env:KN_EXE -WorkingDirectory $env:KN_DIR -Verb RunAs', { KN_EXE: exePath, KN_DIR: baseDir }, 180000)
+    if (!r.ok) return { ok: false, error: /cancel|1223/i.test(r.err) ? 'The admin prompt was cancelled - LibreHardwareMonitor needs admin to read the CPU sensors' : 'Could not start LibreHardwareMonitor: ' + r.err.trim().slice(0, 160) }
+    return { ok: true, via: 'uac' }
+  }
+
+  // LHM started without admin can't read the CPU: close it and start it again elevated.
+  async function restartElevated () {
+    if (await processRunning(EXE)) {
+      const r = await run('taskkill', ['/IM', EXE], { timeout: 15000 })
+      if (!r.ok) await run('taskkill', ['/IM', EXE, '/F'], { timeout: 15000 })
+      for (let i = 0; i < 20 && await processRunning(EXE); i++) await new Promise(resolve => setTimeout(resolve, 250))
+    }
+    return start()
   }
 
   async function stop () {
@@ -149,7 +159,7 @@ function createHardwareMonitor ({
   // only an admin can create a task that runs with highest privileges.
   async function setAutoStart (on) {
     if (process.platform !== 'win32') return { ok: false, error: 'Windows-only' }
-    if (on && !fs.existsSync(exePath)) return { ok: false, error: 'Not installed — download it first' }
+    if (on && !fs.existsSync(exePath)) return { ok: false, error: 'Not installed - download it first' }
     const args = on
       ? `/Create /TN "${TASK}" /TR "\\"${exePath}\\"" /SC ONLOGON /RL HIGHEST /F`
       : `/Delete /TN "${TASK}" /F`
@@ -161,12 +171,15 @@ function createHardwareMonitor ({
 
   async function status () {
     if (process.platform !== 'win32') return { supported: false }
-    const [installed, running, ohm, autoStart, temp] = [
-      fs.existsSync(exePath), await processRunning(EXE), await processRunning('OpenHardwareMonitor.exe'), await taskExists(), await readTemp().catch(() => null)
+    const [installed, running, ohm, autoStart, lhm] = [
+      fs.existsSync(exePath), await processRunning(EXE), await processRunning('OpenHardwareMonitor.exe'), await taskExists(), await readState().catch(() => ({ reachable: false }))
     ]
+    const temp = lhm && lhm.reachable ? lhm.temp : null
+    // Running and answering, has CPU temperature sensors, but none readable = no admin.
+    const needsAdmin = !!(running && lhm && lhm.reachable && lhm.sensors > 0 && lhm.readable === 0)
     let version = ''
     try { version = fs.readFileSync(path.join(baseDir, 'kitsunexus-version.txt'), 'utf8').trim() } catch (_) {}
-    return { supported: true, installed, version, running, otherMonitor: ohm ? 'OpenHardwareMonitor' : '', autoStart, busy, cpuTemp: Number.isFinite(temp) ? temp : null, dir: baseDir }
+    return { supported: true, installed, version, running, reachable: !!(lhm && lhm.reachable), needsAdmin, otherMonitor: ohm ? 'OpenHardwareMonitor' : '', autoStart, busy, cpuTemp: Number.isFinite(temp) ? temp : null, dir: baseDir }
   }
 
   // At app start: if the user set up the task and LHM isn't running yet, start it (no prompt).
@@ -176,7 +189,7 @@ function createHardwareMonitor ({
     if (await taskExists()) await run('schtasks', ['/Run', '/TN', TASK], { timeout: 15000 })
   }
 
-  return { install, start, stop, setAutoStart, status, startIfAutomatic, exePath }
+  return { install, start, stop, restartElevated, setAutoStart, status, startIfAutomatic, exePath }
 }
 
 module.exports = { createHardwareMonitor, applySettings, MANAGED_SETTINGS, TASK, ASSET }

@@ -58,7 +58,7 @@ function createAvatarRelay ({ getConfig, api, onStatus = () => {}, now = Date.no
       const ready = api.isLoggedIn()
       if (socket.readyState === 1 && ready !== lastReady) {
         lastReady = ready; send(socket, c.key, { type: 'ready', vrchatReady: ready })
-        status(ready ? 'Connected — ready for avatar switches' : 'Connected — sign into VRChat', true)
+        status(ready ? 'Connected - ready for avatar switches' : 'Connected - sign into VRChat', true)
       }
       return
     }
@@ -71,19 +71,19 @@ function createAvatarRelay ({ getConfig, api, onStatus = () => {}, now = Date.no
         lastReady = null; reconcile()
       })
       candidate.on('message', (raw, binary) => { command(candidate, c.key, raw, binary) })
-      candidate.on('error', () => { if (socket === candidate) status('Relay unavailable — retrying') })
+      candidate.on('error', () => { if (socket === candidate) status('Relay unavailable - retrying') })
       candidate.on('unexpected-response', (_req, response) => {
         response.resume?.()
         if (socket !== candidate) return
         if (response.statusCode === 401 || response.statusCode === 403) blockedKey = c.key
-        status(response.statusCode === 401 ? 'Pairing was revoked — pair again' : 'Server relay unavailable')
+        status(response.statusCode === 401 ? 'Pairing was revoked - pair again' : 'Server relay unavailable')
         reconnectAt = now() + 30000; disconnect()
       })
       candidate.on('close', code => {
         if (socket !== candidate) return
         socket = null; lastReady = null; reconnectAt = now() + 5000
         if (code === 4001 || code === 4003) blockedKey = c.key
-        status(code === 4003 ? 'Pairing was revoked — pair again' : 'Disconnected')
+        status(code === 4003 ? 'Pairing was revoked - pair again' : 'Disconnected')
       })
     } catch (_) { status('Relay needs a valid HTTPS server URL'); reconnectAt = now() + 30000; disconnect() }
   }

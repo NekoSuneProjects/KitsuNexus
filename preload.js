@@ -387,6 +387,7 @@ window.electronAPI = {
   hwmonInstall: () => ipcRenderer.invoke('hwmon:install'),
   hwmonStart: () => ipcRenderer.invoke('hwmon:start'),
   hwmonStop: () => ipcRenderer.invoke('hwmon:stop'),
+  hwmonRestartElevated: () => ipcRenderer.invoke('hwmon:restartElevated'),
   hwmonSetAutoStart: on => ipcRenderer.invoke('hwmon:setAutoStart', on),
   // Photo auto-upload (modules/integrations/media/photoUploader.js). Keys go in, never come back out.
   photoUploadState: () => ipcRenderer.invoke('photoUpload:state'),
