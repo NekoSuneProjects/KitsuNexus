@@ -93,11 +93,8 @@ app.use(legalRoutes)
 
 app.use((req, res) => res.status(404).render('404', { title: 'Not found — KitsuNexus' }))
 
-// Sequelize errors (e.g. a malformed sync payload) shouldn't leak stack traces to API clients.
-app.use((err, req, res, next) => {
-  console.error(err)
-  res.status(500).json({ ok: false, error: 'Internal server error' })
-})
+// Client aborts / bad JSON answered quietly; real errors logged, never leaked (middleware/errorHandler.js).
+app.use(require('./middleware/errorHandler'))
 
 db.init()
   .then(() => {

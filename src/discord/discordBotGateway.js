@@ -21,6 +21,43 @@ let retryTimer = null
 let retryDelayMs = 0
 let statusTimer = null
 let statusIndex = 0
+let starting = false
+
+// Gateway health. discord.js reconnects a dropped shard by itself, but a shard that keeps
+// failing to reconnect piles up internal "wait for hello/ready" listeners — that is the
+// "Possible AsyncEventEmitter memory leak detected. 11 error/ready listeners added to
+// WebSocketShard" warning. Track how long the shard has been down; if it stays down for
+// STUCK_MS the whole client is destroyed and rebuilt, which drops the stuck shard and every
+// listener it accumulated. Reconnect/disconnect lines are rate-limited so a flapping
+// connection can't flood the log either.
+const STUCK_MS = 5 * 60_000
+const WATCHDOG_MS = 60_000
+const SHARD_LOG_MS = 30_000
+let downSince = null // when the shard went down; null while connected
+let watchdogTimer = null
+let lastShardLog = -Infinity
+let suppressedShardLogs = 0
+function shardLog (message) {
+  const now = Date.now()
+  if (now - lastShardLog < SHARD_LOG_MS) { suppressedShardLogs++; return }
+  const extra = suppressedShardLogs ? ` (+${suppressedShardLogs} similar in the last ${Math.round(SHARD_LOG_MS / 1000)}s)` : ''
+  lastShardLog = now
+  suppressedShardLogs = 0
+  console.warn(`[discordBotGateway] ${message}${extra}`)
+}
+function markDown () { ready = false; if (downSince === null) downSince = Date.now() }
+function markUp () { ready = true; downSince = null }
+function startWatchdog () {
+  clearInterval(watchdogTimer)
+  watchdogTimer = setInterval(() => {
+    if (downSince === null || starting || Date.now() - downSince < STUCK_MS) return
+    console.warn(`[discordBotGateway] gateway has been reconnecting for ${Math.round((Date.now() - downSince) / 60000)} min — rebuilding the Discord client`)
+    downSince = null
+    clearTimeout(retryTimer)
+    startWithRetry()
+  }, WATCHDOG_MS)
+  watchdogTimer.unref?.()
+}
 
 // Guards against a real race: Discord adds the bot to the guild (firing
 // GuildCreate over the gateway) as part of the SAME consent click that then
@@ -88,9 +125,14 @@ async function start () {
   if (!config.discordBotToken) throw new Error('DISCORD_BOT_TOKEN not set — Discord bot disabled')
   // A retried attempt (startWithRetry) leaves the previous failed client instance and its
   // listeners/socket dangling otherwise.
-  if (client) { try { client.destroy() } catch (_) {} }
+  if (client) {
+    const old = client
+    client = null
+    try { old.removeAllListeners(); await old.destroy() } catch (_) {}
+  }
   stopStatusRotation()
   ready = false
+  downSince = null
   client = new Client({
     // GuildModeration is what actually delivers GuildBanAdd over the gateway — without it the
     // event below silently never fires, no error, nothing to notice until someone asks "why
@@ -102,7 +144,7 @@ async function start () {
     presence: { status: 'online', activities: [{ name: 'starting up…', type: ActivityType.Watching }] }
   })
   client.once(Events.ClientReady, () => {
-    ready = true
+    markUp()
     console.log(`[discordBotGateway] logged in as ${client.user.tag}`)
     // Retroactive sweep, e.g. after this whitelist was added to an
     // already-running bot, or if the authorized-guilds data volume was lost.
@@ -129,6 +171,15 @@ async function start () {
     } catch (err) { console.warn('[discordBotGateway] guildBanAdd auto-erase failed:', err.message) }
   })
   client.on(Events.Error, err => console.warn('[discordBotGateway] error:', err.message))
+  client.on(Events.Warn, message => shardLog(`warning: ${message}`))
+  client.on(Events.ShardDisconnect, (event, shardId) => { markDown(); shardLog(`shard ${shardId} disconnected (code ${event && event.code})`) })
+  client.on(Events.ShardReconnecting, shardId => { markDown(); shardLog(`shard ${shardId} reconnecting`) })
+  client.on(Events.ShardError, (err, shardId) => { markDown(); shardLog(`shard ${shardId} error: ${err && err.message}`) })
+  client.on(Events.ShardResume, (shardId, replayed) => {
+    if (downSince !== null) console.log(`[discordBotGateway] shard ${shardId} resumed after ${Math.round((Date.now() - downSince) / 1000)}s (${replayed} events replayed)`)
+    markUp()
+  })
+  client.on(Events.ShardReady, () => markUp())
   try {
     await client.login(config.discordBotToken)
   } catch (err) {
@@ -152,17 +203,20 @@ async function start () {
 const RETRY_INITIAL_MS = 30_000
 const RETRY_MAX_MS = 5 * 60_000
 async function startWithRetry () {
+  if (starting) return
+  starting = true
   try {
     await start()
     lastError = null
     retryDelayMs = 0
+    startWatchdog()
   } catch (err) {
     lastError = err.message
     console.error(`[discordBotGateway] failed to start (retrying in ${Math.round((retryDelayMs || RETRY_INITIAL_MS) / 1000)}s):`, err.message)
     retryDelayMs = retryDelayMs ? Math.min(retryDelayMs * 2, RETRY_MAX_MS) : RETRY_INITIAL_MS
     clearTimeout(retryTimer)
     retryTimer = setTimeout(startWithRetry, retryDelayMs)
-  }
+  } finally { starting = false }
 }
 
 function isReady () { return ready }
