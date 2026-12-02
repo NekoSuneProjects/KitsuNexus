@@ -64,6 +64,16 @@
 - [x] Limit remote artwork response and cache memory usage; reject unrelated search results and unsafe artwork URLs.
 
 ## Security
+- [x] KitsuNexus safety alerts (1.0.86): IP-grabber detection in video players and world string/image downloads (local check, built-in + server domain list), child-safety and crasher list alerts for players, avatars and groups, centre-screen popup + VR HUD feed. Lists and Just B Club tags only from kitsunexus.nekosunevr.co.uk.
+- [x] Photo auto-upload to Discord (1.0.86): port of VRCHAT_AUTO_UPLOAD_DISCORD (Nekumi community / own server / webhook / custom destinations, rules acceptance, VRCX rename handling, retries, persistent history, encrypted keys, gallery upload button). Replaces Photo Relay.
+- [ ] Photo auto-upload: use Nekumi's `/integration/vrchat/v1/check` to mark gallery photos already posted, and allow multi-select uploads from the gallery.
+- [ ] Photo auto-upload: import destinations from the standalone uploader's settings.json (names/URLs only — its keys are DPAPI-encrypted for that app and must be re-entered).
+- [ ] OCR: Tesseract prints "failed to load ./ita.special-words" when Italian is loaded (the language pack names an optional word list that isn't shipped). Harmless; silencing it needs an extra engine init.
+- [x] Optional avatar ID uploader (1.0.86): VRC-LOG's providers (NSVR, avtrDB, VRCDB, VRCWB, PAW, avtr.zip, KitsuneDB, CuteDB), credit to the anonymous KitsuNexus bot ID / Discord RPC account / manual ID. Off by default.
+- [ ] Avatar uploader: confirm avtr.zip accepts HTTPS (the uploader tries https first, then VRC-LOG's http URL) — could not be checked while Windows was out of sockets.
+- [x] Just B Club rank tag ("JBC VIP", "JBC Group Supporter", …) on user profiles (1.0.86).
+- [ ] Safety alerts: the GUI (popup colours, Overlay settings card, profile chips) still needs a manual check in a running app — it could not be launched while the installed KitsuNexus held the single-instance lock.
+- [~] Safety lists: avatar ids other players wear. VRChat's log does not include them; amplitude.cache (VRChat's analytics queue) now supplies avatarId + targetUserId for the events that carry them (e.g. Moderation_ShowUserAvatar / ResetShowUserAvatarToDefault). Confirm against a real populated cache which other event types include avatar ids — the cache is emptied on each upload, so it was empty when this was written.
 - [ ] Replace the legacy Node-enabled Electron renderer with an isolated preload API and finish auditing untrusted HTML/attribute interpolation. This needs a coordinated migration because the renderer currently imports many Node modules directly.
 
 ## Security hardening
@@ -113,7 +123,13 @@ are tracked in the category sections below, not listed separately.
   - [x] Audit all `setInterval` pollers — staggered on launch (friendDiff 8s/notif 14s/groups 22s) + 429 backoff guard on every poller
   - [~] Lazy-load tab content only when visible; pause canvas (spectrum/OSC graph) off-tab — canvas has `offsetParent` guards; full tab lazy-load still todo
   - [x] Reuse the API cache everywhere; add request backoff on 429 (interceptor + isRateLimited + stale-cache fallback)
-  - [ ] Profile with DevTools; check GPU/CPU (hardware accel already off)
+  - [~] Profile with DevTools; check GPU/CPU (hardware accel already off) — main-process startup
+    profiled (1.0.86): optional-feature libraries made lazy (~5–6 s → ~1.5 s of module loading)
+    and settings moved to an in-memory store (was a 4 ms disk read per get). Still to do: axios
+    (~0.3–0.5 s, used widely at startup), and a DevTools profile of the renderer's first paint.
+  - [ ] electron-store is no longer used (settings.js replaced it); remove it from package.json
+    once the lockfile can be refreshed (its `conf` engine is only used by test/settingsStore.test.js
+    to prove file compatibility, which skips when absent).
 - [~] **Full friends scan** — paginated online+active+offline; verify none missing
 - [x] **Name-change tracking** — logged in History (friend-diff)
 - [x] **VRCX import** — best-effort import button (verify vs real VRCX.sqlite3)

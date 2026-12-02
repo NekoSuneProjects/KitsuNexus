@@ -241,7 +241,9 @@
     .main { min-width:0; padding: 22px 26px; overflow:auto; }
     .topbar { display:flex; justify-content:space-between; align-items:center; margin-bottom:18px; }
     .topbar h2 { margin:0; font-size:1.4rem; font-weight:800; }
-    select, input[type="text"], input[type="number"], input[type="password"], textarea {
+    /* input:not([type]) — an <input> with no type attribute is still a text box, but
+       [type="text"] only matches when the attribute is written out. */
+    select, input[type="text"], input:not([type]), input[type="number"], input[type="password"], textarea {
       background:var(--panel2); color:var(--text); border:1px solid var(--border); border-radius:10px; padding:8px 10px; width:100%; outline:none;
     }
     select:focus, input:focus, textarea:focus { border-color:var(--accent); }
@@ -1222,7 +1224,7 @@
             <button class="btn ghost tonCat" data-toncat="rounds">🎲 Rounds</button>
             <button class="btn ghost" id="tonRefresh" style="margin-left:auto" title="Update the cached data from the source sites">↻ Refresh</button>
           </div>
-          <input id="tonSearch" placeholder="Search names &amp; unlock hints…" style="margin-bottom:8px" />
+          <input type="text" id="tonSearch" placeholder="Search names &amp; unlock hints…" style="margin-bottom:8px" />
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;align-items:center">
             <span class="muted" style="font-size:.72rem">Show:</span>
             <button class="btn ghost tonFilter active" data-tonfilter="all">All</button>
@@ -1497,6 +1499,17 @@
             <div class="muted" style="margin:8px 0">Shows separate notices for VRChat staff joining and players on your own block list. Sign into VRChat in KitsuNexus. Each desktop notice lasts 20 seconds and plays the VRChat disconnect sound once. Multiple notices appear in order.</div>
             <div class="muted" style="margin:8px 0">Needs player IDs from local VRChat logs and visible staff tags. Cannot detect who blocked you.</div>
             <button class="btn" id="joinAlertTest">Test notification &amp; sound</button>
+          </div>
+          <div class="card">
+            <h3>KitsuNexus safety alerts <span class="pill" id="safetyState">…</span></h3>
+            <label><input type="checkbox" id="safetyAlertsEnabled" checked> Enable safety alerts</label>
+            <label style="display:block"><input type="checkbox" id="ipGrabberAlertsEnabled" checked> IP grabber detection (video players, world string &amp; image downloads)</label>
+            <label style="display:block"><input type="checkbox" id="safetyListAlertsEnabled" checked> Child-safety &amp; crasher lists (players, avatars, groups)</label>
+            <label style="display:block"><input type="checkbox" id="jbcTagsEnabled" checked> Just B Club rank tags on profiles</label>
+            <label style="display:block"><input type="checkbox" id="safetyAlertsPopup" checked> Centre-screen popup (always shown in the VR HUD feed)</label>
+            <div class="muted" style="margin:8px 0">IP grabbers are checked on this PC from your VRChat log — the URLs are never uploaded. The lists and Just B Club tags come only from <b>kitsunexus.nekosunevr.co.uk</b> and need this app paired with it in Settings › Cloud Sync. Links straight to an IP address only show in the HUD feed, since some normal streams do that.</div>
+            <div class="muted" id="safetyOut" style="margin:8px 0"></div>
+            <button class="btn" id="safetyAlertTest">Test safety alert</button> <button class="btn ghost" id="safetyRefresh">Refresh lists</button>
           </div>
           <div class="card">
             <h3>Possible lobby crash alert</h3>
@@ -1989,6 +2002,22 @@
           <div class="muted" id="vrcRegOut" style="margin-top:6px;font-size:.78rem"></div>
           <div id="vrcRegList" style="margin-top:8px;max-height:260px;overflow:auto;font-size:.8rem"></div>
         </div>
+        <div class="card">
+          <h3>📤 Avatar ID uploader <span class="pill" id="avUpState">off</span></h3>
+          <div class="muted" style="font-size:.75rem;margin-bottom:8px">Shares the avatar IDs VRChat records on this PC (its log and <code>amplitude.cache</code>) with public avatar search databases — the same providers as <a href="https://github.com/ShayBox/VRC-LOG" target="_blank">VRC-LOG</a>. Only avatar IDs and the credit ID below are sent; nothing else from those files leaves your PC. It does not rip or download avatars. Creators can ask each provider to blacklist their avatars.</div>
+          <label><input type="checkbox" id="avUpEnabled"> Upload avatar IDs</label>
+          <label style="margin-top:8px">Credit uploads to</label>
+          <select id="avUpAttribution">
+            <option value="bot">Anonymous (KitsuNexus bot ID)</option>
+            <option value="rpc">My Discord account (via Discord RPC)</option>
+            <option value="manual">A Discord user ID I enter</option>
+          </select>
+          <input type="text" id="avUpDiscordId" placeholder="Discord user ID (17–20 digits)" maxlength="20" style="margin-top:6px;display:none">
+          <label style="margin-top:8px">Upload to these providers <button class="btn ghost" id="avUpAll" style="padding:1px 8px;font-size:.7rem">All</button> <button class="btn ghost" id="avUpNone" style="padding:1px 8px;font-size:.7rem">None</button></label>
+          <div id="avUpProviders" style="display:grid;grid-template-columns:1fr;gap:2px;font-size:.82rem"></div>
+          <div class="muted" id="avUpOut" style="margin-top:8px;font-size:.78rem"></div>
+          <div class="row" style="margin-top:8px;align-items:center;gap:8px"><button class="btn" id="avUpSave">Save settings</button><button class="btn ghost" id="avUpFlush">Send pending now</button><span class="muted" id="avUpSaved" style="font-size:.78rem"></span></div>
+        </div>
       </section>
 
       <!-- FRIEND DEN -->
@@ -2183,7 +2212,7 @@
         <div class="card">
           <h3>🗺️ Instances <span class="muted" style="font-size:.72rem">(from the VRChat log — click one for its player timeline)</span></h3>
           <div class="row">
-            <input id="instSearch" placeholder="Search world…" style="max-width:220px">
+            <input type="text" id="instSearch" placeholder="Search world…" style="max-width:220px">
             <button class="btn" id="instRefresh">Refresh</button>
           </div>
           <div id="instList" class="muted" style="margin-top:10px;max-height:360px;overflow:auto;font-size:.82rem">Loading…</div>
@@ -2192,7 +2221,7 @@
         <div class="card">
           <h3>👥 Players Met <span class="muted" style="font-size:.72rem">(times met, time together, last seen)</span></h3>
           <div class="row">
-            <input id="metSearch" placeholder="Search name…" style="max-width:220px">
+            <input type="text" id="metSearch" placeholder="Search name…" style="max-width:220px">
             <button class="btn" id="metRefresh">Refresh</button>
           </div>
           <div id="metList" class="muted" style="margin-top:10px;max-height:420px;overflow:auto;font-size:.82rem">Loading…</div>
@@ -2214,7 +2243,7 @@
               <option value="avatar">Avatar</option>
               <option value="bio">Bio</option>
             </select>
-            <input id="feedSearch" placeholder="Search name / world…" style="max-width:220px">
+            <input type="text" id="feedSearch" placeholder="Search name / world…" style="max-width:220px">
             <button class="btn" id="feedRefresh">Refresh</button>
             <button class="btn danger" id="feedClear">Clear</button>
           </div>
@@ -2318,12 +2347,37 @@
           <div id="essOut" class="muted" style="margin-top:6px;font-size:.74rem"></div>
         </div>
 
-        <div class="card">
-          <h3>📸 Photo Relay <span class="muted" style="font-size:.72rem">(VRChat screenshots → Discord)</span></h3>
-          <label>Discord webhook URL</label>
-          <input type="password" id="photoWebhook" placeholder="https://discord.com/api/webhooks/..." autocomplete="off" />
-          <label class="switch" style="margin-top:8px"><input type="checkbox" id="photoRelayEnable"> Auto-send new VRChat photos</label>
-          <div class="muted" id="photoRelayOut" style="margin-top:6px;font-size:.78rem"></div>
+        <div class="card" id="photoUploadCard">
+          <h3>📤 Photo auto-upload <span class="muted" style="font-size:.72rem">(VRChat photos → Discord, with world &amp; players)</span> <span class="pill" id="photoUpState">off</span></h3>
+          <div class="muted" style="font-size:.78rem">Posts each new VRChat photo to every enabled destination below, with the world and players stored in it (KitsuNexus or VRCX metadata). Each photo is posted once per destination. Keys are encrypted for your Windows user and never shown again.</div>
+          <label class="switch" style="margin-top:8px"><input type="checkbox" id="photoUpEnabled"> Upload new VRChat photos automatically</label>
+          <label class="switch"><input type="checkbox" id="photoUpMeta" checked> Include world &amp; player info</label>
+          <label class="switch"><input type="checkbox" id="photoUpPlayers" checked> Include the player list</label>
+          <div class="muted" id="photoUpActivity" style="margin:6px 0;font-size:.78rem"></div>
+          <div id="photoUpDests" style="display:grid;gap:6px;margin-top:6px"></div>
+          <details style="margin-top:10px" id="photoUpAddBox">
+            <summary style="cursor:pointer">➕ Add a destination</summary>
+            <label style="margin-top:6px">Type</label>
+            <select id="photoUpKind">
+              <option value="community">NekoSune Community (key from /vrchatupload key)</option>
+              <option value="server">My Discord server (Nekumi integration key)</option>
+              <option value="webhook">Discord webhook</option>
+              <option value="custom">Custom upload URL</option>
+            </select>
+            <div class="muted" id="photoUpKindHelp" style="font-size:.75rem;margin-top:4px"></div>
+            <label style="margin-top:6px">Name <span class="muted">(optional)</span></label>
+            <input type="text" id="photoUpName" maxlength="60" placeholder="e.g. My server">
+            <div id="photoUpCustomBox" style="display:none">
+              <label style="margin-top:6px">Upload URL</label>
+              <input type="text" id="photoUpUrl" placeholder="https://host/v1/discord/webhooks/{serverId}/{channelId}/upload/text">
+              <div class="row" style="gap:6px"><input type="text" id="photoUpServerId" placeholder="serverId (if the URL uses it)"><input type="text" id="photoUpChannelId" placeholder="channelId (if the URL uses it)"></div>
+            </div>
+            <label style="margin-top:6px" id="photoUpKeyLabel">Key</label>
+            <input type="password" id="photoUpKey" autocomplete="off" placeholder="nkvrc_…">
+            <div class="row" style="margin-top:8px;align-items:center;gap:8px"><button class="btn" id="photoUpAdd">Add destination</button><span class="muted" id="photoUpAddOut" style="font-size:.78rem"></span></div>
+          </details>
+          <div class="um-sec" style="margin-top:10px">Recent uploads</div>
+          <div id="photoUpHistory" class="muted" style="font-size:.76rem;max-height:180px;overflow:auto"></div>
         </div>
 
         <div class="card">
@@ -2340,7 +2394,7 @@
           <h3>🖼️ Screenshot Gallery <span class="muted" style="font-size:.72rem" id="shotGalleryCount"></span></h3>
           <div class="muted" style="font-size:.78rem">Your VRChat photos with the world and players stored inside them (KitsuNexus or VRCX metadata, or VRChat's own world tag). Search by world or player name.</div>
           <div class="row" style="margin-top:8px">
-            <input id="shotGallerySearch" placeholder="Search world / player…" style="max-width:260px">
+            <input type="text" id="shotGallerySearch" placeholder="Search world / player…" style="max-width:260px">
             <button class="btn" id="shotGalleryLoad">Load</button>
           </div>
           <div id="shotGalleryGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;margin-top:10px"></div>

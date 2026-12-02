@@ -80,6 +80,11 @@ let onEvent = null
 function setEventListener (fn) { onEvent = typeof fn === 'function' ? fn : null }
 function event (e) { if (onEvent) { try { onEvent({ ...e, replay: primingActivity }) } catch (err) { console.warn('vrc world event listener:', err.message) } } }
 
+// Optional raw-line listener (KitsuNexus safety: IP-grabber URLs, listed avatar/group ids).
+// Gets every log line with its own timestamp; `replay` is true while the log is first read.
+let onLine = null
+function setLineListener (fn) { onLine = typeof fn === 'function' ? fn : null }
+
 function buildUrls () {
   state.worldUrl = state.worldId ? `https://vrchat.com/home/world/${state.worldId}` : ''
   state.joinUrl = (state.worldId && state.instanceId)
@@ -116,6 +121,7 @@ function leaveWorld (at) {
 // Without it, Udon/world debug output and exception stack traces matched too,
 // e.g. "  at ÎÍÌ….OnLeftRoom () [0x00000]" blanked the current world.
 function processLine (line) {
+  if (onLine) { try { onLine(line, { at: lineTime(line), replay: primingActivity }) } catch (err) { console.warn('vrc world line listener:', err.message) } }
   activity.process(line)
   // "[Behaviour] Joining wrld_xxxx-...:12345~region(use)~nonce(...)" — a Group instance's id
   // additionally carries a "~group(grp_xxxx)" tag (VRChat's own instance-type marker).
@@ -299,7 +305,7 @@ function stopVrcWorld () {
 function getVrcWorld () { return { ...state, media: state.media ? { ...state.media } : null, activityEvents: activity.snapshot(), activitySequence: activity.sequence } }
 
 module.exports = {
-  startVrcWorld, stopVrcWorld, getVrcWorld, setEventListener,
+  startVrcWorld, stopVrcWorld, getVrcWorld, setEventListener, setLineListener,
   _processLine: processLine,
   _checkVrchatGone: checkVrchatGone,
   _setIsVrchatRunning: fn => { isVrchatRunning = fn; lastGoneCheck = 0 }

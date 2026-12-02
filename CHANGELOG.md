@@ -5,7 +5,98 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [1.0.86] - 2026-12-01
+
+### Added
+- **IP grabber alerts.** KitsuNexus now checks every URL VRChat writes to its log —
+  video players (AVPro, USharpVideo, ProTV, "User X added URL"), world String Downloads
+  and Image Downloads, and anything else — against known IP-logger domains (grabify,
+  iplogger, yip.su and more, including subdomains). It also catches lookalike domains that
+  imitate a trusted site with look-alike letters (a YouTube address spelled with a Cyrillic
+  "о", for example) and obfuscated links like `grabify[.]link`. A hit shows a red
+  centre-screen popup and a notice in the VR HUD feed, once per site per instance. The
+  check runs on this PC: the URLs you watch are never uploaded. A built-in list works
+  without pairing; once paired with kitsunexus.nekosunevr.co.uk, the server's
+  admin-managed list is added. Media loaded straight from an IP address is only noted in
+  the HUD feed, since some normal streams do that.
+- **Child-safety and crasher alerts for players, avatars and groups.** When paired with
+  kitsunexus.nekosunevr.co.uk (Settings › Cloud Sync), the app downloads the server's
+  admin-run safety lists and warns when a listed player is in your instance, the instance
+  belongs to a listed group, or a listed avatar shows up. Avatars are matched by id from
+  VRChat's analytics queue (`%TEMP%\VRChat\VRChatmplitude.cache`, which pairs an
+  avatar id with the player wearing it — e.g. Show Avatar / Reset to default), by avtr_ id
+  in the log, or by the listed avatar's exact name (marked as a name match). The cache is
+  only read and checked on this PC; nothing from it is uploaded. The full list is
+  re-downloaded every 10 minutes so removed entries drop off, and it is cached for
+  offline use. Listed users also get a red warning chip on their profile.
+- **Just B Club rank tag on profiles.** Profiles show "JBC VIP", "JBC Executive",
+  "JBC Elite", "JBC Legend", "JBC Mod" or "JBC Group Supporter" for Just B Club
+  members, looked up on kitsunexus.nekosunevr.co.uk by display name.
+- **Optional avatar ID uploader (VRChat Tools tab, off by default).** Shares the avatar
+  IDs VRChat records on this PC (its log and `amplitude.cache`) with public avatar search
+  databases, using the same providers and request formats as
+  [VRC-LOG](https://github.com/ShayBox/VRC-LOG): NSVR (NekoSune Community), avtrDB, VRCDB,
+  VRCWB (World Balancer), PAW, avtr.zip, KitsuneDB and CuteDB, each switchable. Uploads are
+  credited to the anonymous KitsuNexus bot ID by default, or to your own Discord account
+  (read from Discord RPC) or a Discord ID you enter. Only avatar IDs and that credit ID are
+  sent. Each ID is sent once (remembered across restarts); batch providers get up to 100
+  IDs every 2 minutes, and rate limits are respected. Per-provider counts and errors are
+  shown in the card. Pick providers individually (or All / None); choices save as soon as
+  they change, with a "✓ Saved" confirmation and a Save settings button.
+- **Photo auto-upload to Discord (replaces Photo Relay).** A port of NekoSune's
+  VRCHAT_AUTO_UPLOAD_DISCORD uploader, built into KitsuNexus (Tools tab). New VRChat photos
+  are posted, with their world and player list, to every enabled destination:
+  - **NekoSune Community** (your personal key from `/vrchatupload key`),
+  - **your own Discord server** via Nekumi (dashboard → Integrations → VRChat key),
+  - a **Discord webhook** (what Photo Relay did — an existing webhook is moved over
+    automatically), or a **custom upload URL**.
+  The server's name, channel, public/private status and rules are shown for Nekumi keys;
+  a destination with rules you haven't accepted (or that changed) is paused until you accept
+  them. Photos are handled the way the standalone app does: KitsuNexus waits for VRCX to
+  finish writing metadata and renaming the file, uploads one photo at a time, retries
+  server errors, treats "already posted there" as done, and keeps an upload history so a
+  photo is never posted twice — even after a restart. Photos already on disk are never
+  auto-uploaded. Keys and webhook URLs are encrypted for your Windows user and never shown
+  again. The Screenshot Gallery has a **📤 Upload to Discord** button for any photo.
+- **One User-Agent for the whole app:** `KitsuNexus/<version> (+https://github.com/NekoSuneProjects/KitsuNexus)`.
+  Every main-process request that doesn't set its own now sends it — the KitsuNexus server
+  (cloud sync, safety lists, Just B Club, avatar relay, Discord status), the avatar uploader,
+  avatar search, the updater, lyrics/artwork, ToN downloads, tracking models and more — so
+  servers can recognise and whitelist KitsuNexus. Previously most of these sent Node's
+  default agent or ad-hoc ones (`KitsuNexus`, `KitsuNexus/1.0.0`, `KitsuNexus-Updater`).
+  VRChat API requests keep their own agent with the contact email VRChat requires, and the
+  few sites that only answer browser-like agents (Kick, TikTok, VRChat's blog, the ToN wiki)
+  are unchanged.
+- **Overlay › KitsuNexus safety alerts settings card.** Switches for the whole feature,
+  IP grabbers, the lists, JBC tags and the centre-screen popup, plus a status line,
+  "Test safety alert" and "Refresh lists". The lists and JBC tags talk only to
+  kitsunexus.nekosunevr.co.uk; the device token is never sent to any other server.
+
 ### Fixed
+- **Unstyled search boxes.** The Screenshot Gallery, instance history, met players, feed and
+  ToN search boxes (and Auto Launch's argument boxes) ignored the theme and showed as plain
+  white boxes: they had no `type` attribute, and the theme only styled `type="text"`. They
+  now have one, and the theme also styles inputs without a type, so new ones can't miss it.
+- **"[DEP0040] The punycode module is deprecated" warning** on every Rich Presence start. It
+  comes from discord-rpc's bundled node-fetch (discord-rpc is unmaintained); only that one
+  warning code is now filtered, everything else still prints.
+- **Much faster startup.** The main process spent about 5–6 seconds loading code before the
+  window could open; it is now about 1.5 s. Libraries for optional features — discord.js
+  (personal Discord bot, ~2.5 s), systeminformation (hardware/network stats, ~1 s),
+  tiktok-live-connector (~1 s), Amazon Polly TTS and discord-rpc — now load only when that
+  feature is actually started.
+- **Settings are read from memory instead of disk.** electron-store (replaced by a small
+  compatible store in `settings.js`) took ~0.5 s to load and re-read and re-parsed the whole
+  `config.json` on every single settings read — about 4 ms each with a typical 130 KB file
+  (it holds the friend snapshot), hundreds of times during startup and constantly in pollers.
+  The file is now read once and written back shortly after changes (atomically) and on exit.
+  Same file, format and keys, so all existing settings carry over; a damaged `config.json`
+  is kept as a backup instead of stopping the app from starting.
+- **VRChat logout failed** with "settings.delete is not a function" and left the saved
+  VRChat login behind — the settings store had no delete. It does now.
+- **Safety alerts no longer slow down startup.** The 1.0.86 IP-grabber scanner read four
+  settings for every line of the VRChat log while it was being replayed at startup; old
+  lines are now skipped before any settings are read.
 - **ToN lifetime-stat CI fixture.** Replace the ignored local `ton_re/save2.txt` dependency with a tracked synthetic save fixture; retain end-to-end decoding and checksum assertions.
 
 ## [1.0.85] - 2026-12-01

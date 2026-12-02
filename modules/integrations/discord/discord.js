@@ -14,8 +14,14 @@
 
 const dgram = require('dgram')
 
+// discord-rpc is only required when Rich Presence is actually started (keeps startup fast).
 let RPC
-try { RPC = require('discord-rpc') } catch (err) { console.warn('discord-rpc not installed yet:', err.message) }
+let rpcTried = false
+function loadRpc () {
+  if (rpcTried) return
+  rpcTried = true
+  try { RPC = require('discord-rpc') } catch (err) { console.warn('discord-rpc not installed yet:', err.message) }
+}
 
 /* ---- minimal OSC encoder (avatar params to VRChat) ---- */
 const oscSocket = dgram.createSocket('udp4')
@@ -372,6 +378,7 @@ async function wireVoice () {
 async function startDiscord (opts = {}, listener) {
   Object.assign(config, opts)
   onUpdate = listener
+  loadRpc()
   if (!RPC) { state.error = 'discord-rpc not installed (run npm install)'; emit(); return { ok: false, error: state.error } }
   if (!config.clientId) { state.error = 'No Discord Application ID set'; emit(); return { ok: false, error: state.error } }
 
@@ -490,7 +497,14 @@ function getVrcContextSnapshot () {
   }
 }
 
+// The Discord user signed in to the running desktop client, as reported by the RPC handshake
+// (also for plain Rich Presence logins, where selfId isn't set). '' when RPC isn't connected.
+function getDiscordUserId () {
+  const id = (client && client.user && client.user.id) || selfId || ''
+  return /^\d{17,20}$/.test(String(id)) ? String(id) : ''
+}
+
 module.exports = {
   startDiscord, stopDiscord, updateActivity, setVrcContext, getDiscordState,
-  setExtraOscTargets, getVrcContextSnapshot
+  setExtraOscTargets, getVrcContextSnapshot, getDiscordUserId
 }

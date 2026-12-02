@@ -20,6 +20,14 @@ window.electronAPI = {
   avatarRelayStatus: () => ipcRenderer.invoke('avatarRelay:status'),
   testJoinAlert: () => ipcRenderer.invoke('join-alert:test'),
   testMassLeaveAlert: () => ipcRenderer.invoke('mass-leave:test'),
+  // KitsuNexus safety alerts + Just B Club tags (modules/security/kitsunexusSafety.js)
+  safetyStatus: () => ipcRenderer.invoke('safety:status'),
+  safetyRefresh: () => ipcRenderer.invoke('safety:refresh'),
+  safetyProfile: (userId, displayName) => ipcRenderer.invoke('safety:profile', { userId, displayName }),
+  testSafetyAlert: () => ipcRenderer.invoke('safety:test'),
+  // Optional avatar-ID uploader (modules/vrchat/avatars/avatarUploader.js)
+  avatarUploadStatus: () => ipcRenderer.invoke('avatarUpload:status'),
+  avatarUploadFlush: () => ipcRenderer.invoke('avatarUpload:flush'),
   // generic
   getSetting: (key, def) => ipcRenderer.invoke('getSetting', key, def),
   saveSetting: (key, value) => ipcRenderer.invoke('saveSetting', key, value),
@@ -369,7 +377,15 @@ window.electronAPI = {
   greeterSet: cfg => ipcRenderer.invoke('greeter:set', cfg),
 
   // photo relay
-  photoRelaySet: cfg => ipcRenderer.invoke('photoRelay:set', cfg),
+  // Photo auto-upload (modules/integrations/media/photoUploader.js). Keys go in, never come back out.
+  photoUploadState: () => ipcRenderer.invoke('photoUpload:state'),
+  photoUploadSetOptions: o => ipcRenderer.invoke('photoUpload:setOptions', o),
+  photoUploadAddDestination: d => ipcRenderer.invoke('photoUpload:addDestination', d),
+  photoUploadUpdateDestination: (id, patch) => ipcRenderer.invoke('photoUpload:updateDestination', { id, patch }),
+  photoUploadRemoveDestination: id => ipcRenderer.invoke('photoUpload:removeDestination', id),
+  photoUploadAcceptRules: id => ipcRenderer.invoke('photoUpload:acceptRules', id),
+  photoUploadTest: id => ipcRenderer.invoke('photoUpload:test', id),
+  photoUploadFile: file => ipcRenderer.invoke('photoUpload:uploadFile', file),
   screenshotMetadataSet: enabled => ipcRenderer.invoke('screenshotMetadata:set', enabled),
   screenshotsList: opts => ipcRenderer.invoke('screenshots:list', opts),
   screenshotsThumb: (p, mtimeMs) => ipcRenderer.invoke('screenshots:thumb', p, mtimeMs),

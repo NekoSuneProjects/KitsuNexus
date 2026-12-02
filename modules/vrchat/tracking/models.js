@@ -97,7 +97,7 @@ function createModelStore (dir) {
     const m = MODELS[kind]
     if (!m) return Promise.resolve({ ok: false, error: 'Unknown model' })
     return new Promise(resolve => {
-      const req = https.get(m.url, { timeout: 30000, headers: { 'User-Agent': 'KitsuNexus' } }, res => {
+      const req = https.get(m.url, { timeout: 30000, headers: { 'User-Agent': require('../../diagnostics/userAgent').USER_AGENT } }, res => {
         if (res.statusCode !== 200) { res.resume(); return resolve({ ok: false, error: `Download failed (HTTP ${res.statusCode})` }) }
         const total = parseInt(res.headers['content-length'], 10) || 0
         if (total > m.maxBytes) { res.resume(); return resolve({ ok: false, error: 'Model file is larger than expected' }) }

@@ -6,7 +6,7 @@
 
 const axios = require('axios')
 
-const REQ = { validateStatus: () => true, timeout: 15000, headers: { 'User-Agent': 'KitsuNexus/1.0.0' } }
+const REQ = { validateStatus: () => true, timeout: 15000, headers: { 'User-Agent': require('../../diagnostics/userAgent').USER_AGENT } }
 
 // Built-in default. Users can add their own in Settings → Avatar providers.
 const DEFAULT_PROVIDERS = [

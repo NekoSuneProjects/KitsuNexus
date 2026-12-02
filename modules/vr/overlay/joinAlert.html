@@ -16,6 +16,12 @@
     .bar { position: absolute; bottom: 0; left: 0; height: 4px; width: 100%; background: #ffc96b; transform-origin: left }
     .shown .bar { animation: countdown 20s linear forwards }
     @keyframes countdown { to { transform: scaleX(0) } }
+    body[data-severity="critical"] article { background: #2a1018f5; border-color: #ff4d5e }
+    body[data-severity="critical"] #title { color: #ff7a86 }
+    body[data-severity="critical"] .bar { background: #ff4d5e }
+    body[data-severity="high"] article { border-color: #ff8a3d }
+    body[data-severity="high"] #title { color: #ffa76b }
+    body[data-severity="high"] .bar { background: #ff8a3d }
   </style>
 </head>
 <body>

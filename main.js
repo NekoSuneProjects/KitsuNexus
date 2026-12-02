@@ -4,6 +4,22 @@ const fs = require('fs')
 const { spawn, execFile } = require('child_process')
 const axios = require('axios')
 app.setName('KitsuNexus')
+// discord-rpc (unmaintained since 2020) bundles node-fetch 2 -> whatwg-url -> tr46, which loads
+// Node's deprecated built-in `punycode` and prints DEP0040 on every Rich Presence start. It is
+// harmless and there is no newer discord-rpc to move to, so only that one code is filtered;
+// every other warning still prints through Node's default handler.
+{
+  const defaultWarningHandlers = process.listeners('warning')
+  process.removeAllListeners('warning')
+  process.on('warning', warning => {
+    if (warning && warning.code === 'DEP0040') return
+    for (const handler of defaultWarningHandlers) handler(warning)
+  })
+}
+// Every main-process request without its own User-Agent identifies as
+// "KitsuNexus/<version> (+GitHub link)" so servers can recognise/whitelist the app.
+const { USER_AGENT } = require('./modules/diagnostics/userAgent')
+require('./modules/diagnostics/userAgent').installDefaultUserAgent({ axios: require('axios') })
 // A duplicate launch must exit before initializing collectors or windows.
 const isPrimaryInstance = app.requestSingleInstanceLock()
 if (!isPrimaryInstance) { app.quit(); process.exit(0) }
@@ -60,7 +76,7 @@ const i18n = require('./modules/i18n/i18n')
 const { loginTwitch, TWITCH_REDIRECT } = require('./modules/oauth/providers/twitch')
 const { loginDiscordIdentity } = require('./modules/oauth/providers/discordIdentity')
 const twitchInteractive = require('./modules/live/twitch/interactive')
-const { startDiscord, stopDiscord, updateActivity, setVrcContext, setExtraOscTargets: setDiscordExtraOscTargets, getVrcContextSnapshot } = require('./modules/integrations/discord/discord')
+const { startDiscord, stopDiscord, updateActivity, setVrcContext, setExtraOscTargets: setDiscordExtraOscTargets, getVrcContextSnapshot, getDiscordUserId } = require('./modules/integrations/discord/discord')
 const { startStatusPush, stopStatusPush } = require('./modules/integrations/discord/statusPush')
 // KitsuNexus backend (feature/discord-backend-server, deployed separately)
 // for the Discord Activity panel + official shared bot — holds the bot
@@ -73,7 +89,7 @@ const DEFAULT_NEKOSUNE_BACKEND_URL = 'https://kitsunexus.nekosunevr.co.uk'
 function getNekosuneBackendUrl () {
   return String(settings.get('nekosuneBackendUrl', '') || '').trim() || DEFAULT_NEKOSUNE_BACKEND_URL
 }
-const { startVrcWorld, stopVrcWorld, getVrcWorld, setEventListener: setVrcWorldEventListener } = require('./modules/vrchat/world/vrchatWorld')
+const { startVrcWorld, stopVrcWorld, getVrcWorld, setEventListener: setVrcWorldEventListener, setLineListener: setVrcWorldLineListener } = require('./modules/vrchat/world/vrchatWorld')
 const { startVrBattery, stopVrBattery } = require('./modules/vrchat/vr/vrBattery')
 const crypto = require('crypto')
 const vrchatApi = require('./modules/vrchat/api/vrchatApi')
@@ -122,7 +138,43 @@ const vrcTools = require('./modules/vrchat/tools/vrcTools')
 const screenshotMetadata = require('./modules/vrchat/tools/screenshotMetadata')
 const pawprints = require('./modules/vrchat/tools/pawprints')
 const gamelog = require('./modules/history/gamelog')
-const photoRelay = require('./modules/integrations/media/photoRelay')
+// Photo auto-upload to Discord (Nekumi / NekoSune Community / webhooks) — port of
+// VRCHAT_AUTO_UPLOAD_DISCORD, replacing the old single-webhook Photo Relay.
+const { createPhotoUploader } = require('./modules/integrations/media/photoUploader')
+// Upload keys and webhook URLs are secrets: encrypted for this Windows user (safeStorage =
+// DPAPI on Windows). 'plain:' is only used where the OS offers no encryption.
+function protectSecret (text) {
+  try { if (safeStorage.isEncryptionAvailable()) return 'v1:' + safeStorage.encryptString(String(text)).toString('base64') } catch (_) {}
+  return 'plain:' + String(text)
+}
+function unprotectSecret (stored) {
+  const s = String(stored || '')
+  if (s.startsWith('v1:')) { try { return safeStorage.decryptString(Buffer.from(s.slice(3), 'base64')) } catch (_) { return '' } }
+  return s.startsWith('plain:') ? s.slice(6) : ''
+}
+const photoUploader = createPhotoUploader({
+  getConfig: () => settings.get('photoUpload', {}),
+  saveConfig: cfg => settings.set('photoUpload', cfg),
+  protect: protectSecret,
+  unprotect: unprotectSecret,
+  getPhotosDir: () => require('./modules/vrchat/tools/vrcTools').resolvePhotosDir(),
+  // KitsuNexus metadata is embedded first when that feature is on; otherwise VRCX / VRChat's own.
+  readMetadata: async file => {
+    if (screenshotMetadata.isEnabled()) { const m = await screenshotMetadata.embedForFile(file).catch(() => null); if (m) return m }
+    try { const m = screenshotMetadata.readMetadata(file); return m && (m.source || (m.world && m.world.id)) ? m : null } catch (_) { return null }
+  },
+  historyPath: path.join(app.getPath('userData'), 'KitsuNexus-photo-uploads.json'),
+  onEvent: e => push('photoUpload:event', e)
+})
+// One-time move of the old Photo Relay webhook into the new destination list.
+function migratePhotoRelay () {
+  const old = settings.get('photoRelay', null)
+  if (!old || settings.get('photoUpload', null)) return
+  const webhook = String(old.webhook || '').trim()
+  settings.set('photoUpload', { enabled: !!old.enabled && !!webhook, includeMetadata: true, includePlayers: true, destinations: [] })
+  if (webhook) { try { photoUploader.addDestination({ kind: 'webhook', name: 'Discord webhook', key: webhook }) } catch (err) { console.warn('[photo upload] migrate webhook:', err.message) } }
+  settings.delete('photoRelay')
+}
 const avatarDb = require('./modules/vrchat/avatars/avatarDb')
 const crashGuard = require('./modules/vrchat/tools/crashGuard')
 const quickLaunch = require('./modules/vrchat/launcher/quickLaunch')
@@ -147,6 +199,67 @@ const joinSafetyAlerts = createJoinSafetyAlerts({
   notify: alert => joinAlertWindow.show({ ...alert, kind: 'join-safety' })
 })
 let joinAlertPoll = null
+// KitsuNexus safety alerts: IP grabbers in video players / world string+image downloads, and
+// the official server's child-safety / crasher lists (players, avatars, groups). Desktop
+// popup over the game for critical/high, plus the VR HUD activity feed. See
+// modules/security/kitsunexusSafety.js — talks only to https://kitsunexus.nekosunevr.co.uk.
+const { createKitsuNexusSafety } = require('./modules/security/kitsunexusSafety')
+let safetyHudSeq = 0
+const kitsunexusSafety = createKitsuNexusSafety({
+  getPairing: () => ({ baseUrl: settings.get('cloudSync.baseUrl', ''), token: settings.get('cloudSync.token', '') }),
+  getOptions: () => ({
+    enabled: settings.get('safetyAlertsEnabled', true),
+    ipGrabber: settings.get('ipGrabberAlertsEnabled', true),
+    lists: settings.get('safetyListAlertsEnabled', true),
+    jbcTags: settings.get('jbcTagsEnabled', true)
+  }),
+  getAccountId: () => vrchatClient.getCurrentUserId() || getVrcWorld().userId || '',
+  cachePath: path.join(app.getPath('userData'), 'KitsuNexus-safety-cache.json'),
+  notify: alert => {
+    // Raw-IP media is often a legitimate stream: HUD feed only, no popup.
+    if (alert.severity !== 'warning' && settings.get('safetyAlertsPopup', true)) {
+      joinAlertWindow.show({ kind: 'kitsunexus-safety', priority: alert.severity === 'critical', severity: alert.severity, title: alert.title, name: alert.name, detail: alert.detail })
+    }
+    hudWindow.broadcast({ safetyAlert: { id: Date.now() * 100 + (safetyHudSeq++ % 100), at: alert.at, severity: alert.severity, name: String(alert.title || '').replace(/^⚠\s*/, '').slice(0, 160), detail: `${alert.name} — ${alert.detail}`.slice(0, 200) } })
+    push('safety:alert', alert)
+  }
+})
+// Optional (off by default) avatar-ID contributor for public avatar search databases, same
+// providers as VRC-LOG. See modules/vrchat/avatars/avatarUploader.js.
+const { createAvatarUploader } = require('./modules/vrchat/avatars/avatarUploader')
+const avatarUploader = createAvatarUploader({
+  getOptions: () => settings.get('avatarUpload', {}),
+  getRpcUserId: () => getDiscordUserId(),
+  userAgent: USER_AGENT,
+  cachePath: path.join(app.getPath('userData'), 'KitsuNexus-avatar-upload-cache.json')
+})
+setVrcWorldLineListener((line, meta) => {
+  kitsunexusSafety.scanLine(line, meta)
+  if (line.includes('avtr_')) avatarUploader.add(line)
+})
+// Avatar ids other players wear aren't in VRChat's log; its analytics queue
+// (%TEMP%\VRChat\VRChatmplitude.cache) pairs some with the wearer. Safety checks it
+// locally; the optional uploader sends only the avatar ids it contains.
+const { createAmplitudeWatcher } = require('./modules/security/amplitudeWatcher')
+const amplitudeWatcher = createAmplitudeWatcher({
+  enabled: () => (settings.get('safetyAlertsEnabled', true) && settings.get('safetyListAlertsEnabled', true)) || settings.get('avatarUpload', {}).enabled === true,
+  onEvents: events => {
+    kitsunexusSafety.scanAmplitudeEvents(events)
+    avatarUploader.add(JSON.stringify(events))
+  }
+})
+setInterval(() => { avatarUploader.tick().catch(() => {}) }, 30000).unref?.()
+app.on('before-quit', () => { avatarUploader.flushAll().catch(() => {}) })
+ipcMain.handle('avatarUpload:status', () => avatarUploader.status())
+ipcMain.handle('avatarUpload:flush', async () => { await avatarUploader.flushAll(); return avatarUploader.status() })
+ipcMain.handle('safety:status', () => kitsunexusSafety.status())
+ipcMain.handle('safety:refresh', async () => { await kitsunexusSafety.refresh({ force: true }); return kitsunexusSafety.status() })
+ipcMain.handle('safety:profile', (e, { userId, displayName } = {}) => kitsunexusSafety.profile(userId, displayName).catch(err => ({ safety: null, jbc: null, error: err.message })))
+ipcMain.handle('safety:test', () => {
+  joinAlertWindow.show({ kind: 'kitsunexus-safety', priority: true, severity: 'critical', title: '⚠ IP grabber detected (test)', name: 'Video player', detail: 'grabify.link is a known IP grabber. Your IP may be logged if it loads.' })
+  hudWindow.broadcast({ safetyAlert: { id: Date.now() * 100 + (safetyHudSeq++ % 100), at: Date.now(), severity: 'critical', name: 'IP grabber detected (test)', detail: 'Video player — grabify.link is a known IP grabber.' } })
+  return { ok: true }
+})
 ipcMain.handle('join-alert:test', () => {
   joinAlertWindow.show({ kind: 'join-safety', title: 'Test join notification', name: 'Example player', detail: 'Staff / blocked-player alerts appear here.' })
   return { ok: true }
@@ -154,7 +267,7 @@ ipcMain.handle('join-alert:test', () => {
 const { createFriendAlerts } = require('./modules/vrchat/friends/friendAlerts')
 const osClock = require('./modules/time/osClock')
 const clockSync = require('./modules/time/clockSync')
-app.on('before-quit', () => { hudWindow.hideDesktop(); hudWindow.closeVrSurface() })
+app.on('before-quit', () => { hudWindow.hideDesktop(); hudWindow.closeVrSurface(); settings.flush() })
 const { LocalHistory } = require('./modules/vrchat/history/localHistory')
 let localHistory = null
 let historyPrevious = { world: '', players: new Set(), portalSeq: null }
@@ -607,9 +720,13 @@ app.whenReady().then(async () => {
   // Auto-launch ToNSaveManager in the background on app start (downloads it first if missing).
   if (settings.get('tonAutoManager', false)) tonManager.ensureRunning().then(r => { if (r && r.ok) push('tonmgr:status', { installed: true, running: true }) }).catch(() => {})
   if (settings.get('screenshotMetadata', false)) screenshotMetadata.start()
+  amplitudeWatcher.start()
+  migratePhotoRelay()
+  photoUploader.start()
   startVrcWorld(w => {
     massLeaveAlerts.update(w)
     joinSafetyAlerts.update(w)
+    kitsunexusSafety.updateWorld(w)
     recordWorldHistory(w)
     push('vrc:world', w)
     hudWindow.broadcast({
@@ -626,7 +743,7 @@ app.whenReady().then(async () => {
   })
   autoLauncher.start()
   // Also catch login after entering a world, and retry transient API failures.
-  joinAlertPoll = setInterval(() => joinSafetyAlerts.update(getVrcWorld()), 3000)
+  joinAlertPoll = setInterval(() => { const w = getVrcWorld(); joinSafetyAlerts.update(w); kitsunexusSafety.updateWorld(w) }, 3000)
   joinAlertPoll.unref?.()
   vrcServerStatus.start()
   if (settings.get('faceTracking.camera.autoStart', false)) startTracking().catch(() => {})
@@ -699,7 +816,7 @@ app.on('before-quit', () => {
   if (blePairingCallback) { const callback = blePairingCallback; blePairingCallback = null; callback({ confirmed: false }) }
   stopComponentStats(); stopNetworkStats(); stopPulsoid(); stopHyperate(); stopDeviceBridge(); stopWindowActivity(); stopTon()
   disconnectTikTok(); stopTwitch(); twitchInteractive.stop(false); stopKick(); stopDiscord(); stopVrBattery(); stopVrcWorld(); stopAfk()
-  stopWeather(); stopVrcStatusPoll(); stopBot(); stopOfficialBot(); stopStatusPush(); pawprints.tickCommit(); stopFriendDiff(); pipeline.stop(); autoLauncher.stop(); vrcServerStatus.stop(); stopTracking(); trackerWin.destroy(); friendFeed.flush(); stopGreeter(); gamelog.close(); photoRelay.stop(); stopGroupAlerts(); stopNotifPoll(); crashGuard.stop(); stopTonLog(); ranks.close(); screenshotMetadata.stop(); screenshotMetadata.flushCache(); try { require('./modules/integrations/osc/ocr/ocrEngine').shutdown() } catch (_) {} try { translateOverlay.hide() } catch (_) {} localFavoritesDb.close()
+  stopWeather(); stopVrcStatusPoll(); stopBot(); stopOfficialBot(); stopStatusPush(); pawprints.tickCommit(); stopFriendDiff(); pipeline.stop(); autoLauncher.stop(); vrcServerStatus.stop(); stopTracking(); trackerWin.destroy(); friendFeed.flush(); stopGreeter(); gamelog.close(); photoUploader.stop(); stopGroupAlerts(); stopNotifPoll(); crashGuard.stop(); stopTonLog(); ranks.close(); screenshotMetadata.stop(); screenshotMetadata.flushCache(); try { require('./modules/integrations/osc/ocr/ocrEngine').shutdown() } catch (_) {} try { translateOverlay.hide() } catch (_) {} localFavoritesDb.close()
   ruskLaserdome.stop(false)
   if (unsubHotkeyHold) { unsubHotkeyHold(); unsubHotkeyHold = null }
   stopHotkeyTick()
@@ -721,6 +838,10 @@ ipcMain.handle('saveSetting', (e, key, value) => {
   if (key === 'cloudSync.avatarRelayEnabled') avatarRelay.reconcile()
   if (key === 'joinAlertsEnabled') { joinSafetyAlerts.reset(); joinAlertWindow.dismiss('join-safety'); joinSafetyAlerts.update(getVrcWorld()) }
   if (key === 'massLeaveAlertsEnabled') { massLeaveAlerts.reset(); joinAlertWindow.dismiss('mass-leave'); massLeaveAlerts.update(getVrcWorld()) }
+  if (['safetyAlertsEnabled', 'ipGrabberAlertsEnabled', 'safetyListAlertsEnabled', 'jbcTagsEnabled', 'safetyAlertsPopup'].includes(key)) {
+    kitsunexusSafety.reset(); joinAlertWindow.dismiss('kitsunexus-safety')
+    kitsunexusSafety.refresh({ force: true }).then(() => kitsunexusSafety.updateWorld(getVrcWorld())).catch(() => {})
+  }
   if (key === 'clock.overrideTimeZone') {
     const tz = clockSync.setOverrideTimeZone(value)
     for (const w of BrowserWindow.getAllWindows()) { try { if (!w.isDestroyed()) w.webContents.send('time:override', tz) } catch (_) {} }
@@ -1199,7 +1320,7 @@ ipcMain.handle('app:collaborations', async () => {
   let coAuthors = []; let error = ''
   try {
     const { data } = await require('axios').get('https://api.github.com/repos/NekoSuneProjects/KitsuNexus/commits?per_page=100', {
-      timeout: 12000, headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'KitsuNexus-About' }
+      timeout: 12000, headers: { Accept: 'application/vnd.github+json', 'User-Agent': USER_AGENT }
     })
     if (Array.isArray(data)) coAuthors = collab.parseCoAuthors(data.map(c => c && c.commit && c.commit.message))
   } catch (err) { error = err.message }
@@ -2240,6 +2361,7 @@ ipcMain.handle('cloudsync:startPairing', (e, { baseUrl, deviceName } = {}) => cl
 ipcMain.handle('cloudsync:pollPairing', async () => {
   const result = await cloudSync.pollPairing()
   if (result.paired) {
+    kitsunexusSafety.refresh({ force: true }).catch(() => {})
     avatarRelay.reconcile()
     stopTwitch()
     twitchInteractive.stop(false)
@@ -2915,7 +3037,25 @@ ipcMain.handle('soundpad:list', async () => {
 ipcMain.handle('media:key', (e, action) => pressMediaKey(action).then(() => ({ ok: true })).catch(err => ({ ok: false, error: err.message })))
 
 // Photo Relay (VRChat screenshots -> Discord webhook)
-ipcMain.handle('photoRelay:set', (e, cfg) => { photoRelay.start(cfg || {}, s => push('photoRelay:event', s)); return true })
+ipcMain.handle('photoUpload:state', () => photoUploader.state())
+ipcMain.handle('photoUpload:setOptions', (e, o = {}) => {
+  const cur = settings.get('photoUpload', {})
+  const next = { ...cur }
+  for (const k of ['enabled', 'includeMetadata', 'includePlayers']) if (typeof o[k] === 'boolean') next[k] = o[k]
+  settings.set('photoUpload', next)
+  photoUploader.start()
+  return photoUploader.state()
+})
+ipcMain.handle('photoUpload:addDestination', (e, d) => { try { return { ok: true, destination: photoUploader.addDestination(d || {}) } } catch (err) { return { ok: false, error: err.message } } })
+ipcMain.handle('photoUpload:updateDestination', (e, { id, patch } = {}) => { try { return { ok: true, destination: photoUploader.updateDestination(id, patch || {}) } } catch (err) { return { ok: false, error: err.message } } })
+ipcMain.handle('photoUpload:removeDestination', (e, id) => photoUploader.removeDestination(id))
+ipcMain.handle('photoUpload:acceptRules', (e, id) => { try { return { ok: true, destination: photoUploader.acceptRules(id) } } catch (err) { return { ok: false, error: err.message } } })
+ipcMain.handle('photoUpload:test', (e, id) => photoUploader.testDestination(id))
+// Manual upload from the Screenshot Gallery — only files inside the VRChat photos folder.
+ipcMain.handle('photoUpload:uploadFile', async (e, file) => {
+  if (typeof file !== 'string' || !/\.png$/i.test(file) || !screenshotMetadata.isInPhotosDir(file)) return { ok: false, error: 'Only VRChat photos can be uploaded' }
+  try { const entry = await photoUploader.uploadFile(file); return entry ? { ok: entry.success, entry, error: entry.error } : { ok: false, error: 'Nothing was uploaded' } } catch (err) { return { ok: false, error: err.message } }
+})
 
 // Screenshot metadata (VRCX-compatible world/instance/players embedded into new screenshots)
 // Screenshot gallery: list photos with the metadata embedded in them (ours,
