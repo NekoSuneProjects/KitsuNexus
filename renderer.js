@@ -5630,7 +5630,7 @@ async function loadAbout () {
 // versions are shown, detected from the GitHub release list.
 async function checkForUpdatesNow () {
   const el = $('aboutUpdate'); if (el) el.textContent = 'Checking…'
-  const r = await api.updateCheck()
+  const r = await api.updateCheck({ includeChannels: true })
   const ch = r && r.channels
   if (ch && $('aboutChannels')) {
     setText('aboutChannels', [

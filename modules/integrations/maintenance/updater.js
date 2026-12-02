@@ -93,19 +93,22 @@ function pickUpdateAsset (assets) {
   return null
 }
 
-async function check (currentVersion, backendUrl, http = axios, { channel = 'stable' } = {}) {
+// includeChannels: also report both channels' newest versions (About card). Stable without it
+// keeps the original request pattern: the KitsuNexus server, then GitHub /releases/latest.
+async function check (currentVersion, backendUrl, http = axios, { channel = 'stable', includeChannels = false } = {}) {
   channel = CHANNELS.includes(channel) ? channel : 'stable'
   try {
-    // The full list gives both channels' newest versions (shown in About) and the nightly
-    // pick. Stable still works without it (server / GitHub /latest below).
     let releases = null
-    try { releases = await listReleases(http) } catch (_) {}
-    const stableRelease = releases ? newestRelease(releases, { prerelease: false }) : null
-    const nightlyRelease = releases ? newestRelease(releases, { prerelease: true }) : null
-    const channels = {
-      stable: stableRelease ? String(stableRelease.tag_name).replace(/^v/i, '') : '',
-      nightly: nightlyRelease ? String(nightlyRelease.tag_name).replace(/^v/i, '') : ''
+    if (channel === 'nightly') { try { releases = await listReleases(http) } catch (_) {} }
+    const channelInfo = () => {
+      const stableRelease = releases ? newestRelease(releases, { prerelease: false }) : null
+      const nightlyRelease = releases ? newestRelease(releases, { prerelease: true }) : null
+      return releases ? {
+        stable: stableRelease ? String(stableRelease.tag_name).replace(/^v/i, '') : '',
+        nightly: nightlyRelease ? String(nightlyRelease.tag_name).replace(/^v/i, '') : ''
+      } : null
     }
+    let channels = channelInfo()
     let data
     if (channel === 'nightly') {
       if (!releases) throw new Error('Could not load the GitHub release list for the nightly channel')
@@ -125,6 +128,10 @@ async function check (currentVersion, backendUrl, http = axios, { channel = 'sta
         headers: { Accept: 'application/vnd.github+json', 'User-Agent': require('../../diagnostics/userAgent').USER_AGENT }
       })
       data = response.data
+    }
+    if (includeChannels && !releases) {
+      try { releases = await listReleases(http) } catch (_) {}
+      channels = channelInfo()
     }
     const latest = String(data.tag_name || data.name || '').replace(/^v/i, '')
     if (!latest) return { ok: true, available: false, current: currentVersion, channel, channels }

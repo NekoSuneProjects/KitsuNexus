@@ -26,7 +26,7 @@ test('semver ordering: nightly builds sort before their release', () => {
 
 test('stable channel ignores pre-releases; both channels are reported', async () => {
   const list = [rel('1.0.87-nightly.2', true), rel('1.0.86'), rel('1.0.85')]
-  const r = await check('1.0.85', '', http(list, rel('1.0.86')), { channel: 'stable' })
+  const r = await check('1.0.85', '', http(list, rel('1.0.86')), { channel: 'stable', includeChannels: true })
   assert.equal(r.ok, true)
   assert.equal(r.latest, '1.0.86')
   assert.equal(r.available, true)
