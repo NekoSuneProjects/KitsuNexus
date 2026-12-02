@@ -6995,6 +6995,8 @@ const TTS_GENERATED = {
   speechify: { label: 'Speechify (cloud)', hint: 'Voices: george, henry, carly, kristy, oliver…', fields: [['apiKey', 'API key', 'password'], ['voice', 'Voice id', 'text', 'george']] },
   hume: { label: 'Hume Octave (cloud)', hint: 'Voice = a name from Hume\'s voice library (blank = Octave picks one).', fields: [['apiKey', 'API key', 'password'], ['voice', 'Voice name', 'text', '']] },
   murf: { label: 'Murf AI (cloud)', hint: 'Voice ids look like en-US-natalie, en-UK-hazel…', fields: [['apiKey', 'API key', 'password'], ['voice', 'Voice id', 'text', 'en-US-natalie']] },
+  gtts: { label: 'gTTS — Google Translate voice with accents & slow mode (free, no key)', hint: 'The free voice the gTTS Python library uses. Accent picks the Google domain: com = US, co.uk = British, com.au = Australian, ca = Canadian, co.in = Indian, ie = Irish, co.za = South African; com.br / pt for Portuguese, com.mx / es for Spanish, fr / ca for French. Speed: normal or slow.', fields: [['languageCode', 'Language', 'text', 'en', 'list'], ['accent', 'Accent (Google domain)', 'text', 'com', 'list'], ['speed', 'Speed', 'text', 'normal', 'list']] },
+  xtts: { label: 'XTTS v2 — xtts-api-server (self-hosted, voice cloning)', hint: 'Run xtts-api-server (github.com/daswer123/xtts-api-server, default port 8020). Speaker = a WAV name in its speakers folder (that is the voice it clones; "female" / "male" come with it) — the box lists them once the server is reachable. Languages: en es fr de it pt pl tr ru nl cs ar zh-cn ja hu ko hi.', fields: [['endpoint', 'Server URL', 'text', 'http://localhost:8020'], ['voice', 'Speaker (WAV name)', 'text', 'female', 'list'], ['language', 'Language', 'text', 'en', 'list']] },
   coqui: { label: 'Coqui TTS server (self-hosted, XTTS / VITS)', hint: 'Run "tts-server --model_name …" (default port 5002). Speaker / language only for multi-speaker or multilingual models.', fields: [['endpoint', 'Server URL', 'text', 'http://localhost:5002'], ['voice', 'Speaker id (optional)', 'text', ''], ['language', 'Language id (optional)', 'text', '']] },
   piper: { label: 'Piper HTTP server (self-hosted)', hint: 'Run "python -m piper.http_server -m en_GB-alan-medium" (default port 5000). Fast, light, fully offline.', fields: [['endpoint', 'Server URL', 'text', 'http://localhost:5000'], ['voice', 'Voice (optional)', 'text', '']] },
   marytts: { label: 'MaryTTS (self-hosted)', hint: 'Default port 59125. Locale like en_US / en_GB / de.', fields: [['endpoint', 'Server URL', 'text', 'http://localhost:59125'], ['voice', 'Voice (optional)', 'text', 'cmu-slt-hsmm'], ['language', 'Locale', 'text', 'en_US']] }
@@ -7020,6 +7022,19 @@ const TTS_GENERATED = {
     anchor.parentNode.insertBefore(row, anchor)
     TTS_ENGINE_FIELDS[engine] = { row: rowId, fields }
   }
+  // gTTS / XTTS suggestion lists.
+  const fillList = (id, values) => { const dl = $(id); if (dl) dl.replaceChildren(...values.map(v => new Option(v, v))) }
+  fillList('ttsGenGttsLanguageCodeList', ['en', 'es', 'fr', 'de', 'it', 'pt', 'pt-BR', 'nl', 'pl', 'ru', 'uk', 'tr', 'ja', 'ko', 'zh-CN', 'zh-TW', 'hi', 'ar', 'sv', 'da', 'no', 'fi', 'cs', 'el', 'he', 'id', 'th', 'vi'])
+  fillList('ttsGenGttsAccentList', ['com', 'co.uk', 'com.au', 'ca', 'co.in', 'ie', 'co.za', 'com.ng', 'us', 'com.br', 'pt', 'com.mx', 'es', 'fr'])
+  fillList('ttsGenGttsSpeedList', ['normal', 'slow'])
+  fillList('ttsGenXttsLanguageList', ['en', 'es', 'fr', 'de', 'it', 'pt', 'pl', 'tr', 'ru', 'nl', 'cs', 'ar', 'zh-cn', 'ja', 'hu', 'ko', 'hi'])
+  // XTTS speakers come from the server itself (its speakers folder).
+  const loadXttsSpeakers = () => {
+    const url = ($('ttsGenXttsEndpoint') && $('ttsGenXttsEndpoint').value.trim()) || 'http://localhost:8020'
+    api.ttsXttsSpeakers(url).then(r => { if (r && r.ok && r.speakers.length) fillList('ttsGenXttsVoiceList', r.speakers) }).catch(() => {})
+  }
+  if ($('ttsGenXttsEndpoint')) $('ttsGenXttsEndpoint').addEventListener('change', loadXttsSpeakers)
+  if ($('ttsGenXttsVoice')) $('ttsGenXttsVoice').addEventListener('focus', loadXttsSpeakers)
   // StreamElements' voice list is public: fill the Voice box with all of them.
   api.ttsStreamElementsVoices().then(r => {
     const dl = $('ttsGenStreamelementsVoiceList')
@@ -7030,11 +7045,11 @@ const TTS_GENERATED = {
 // Group the TTS engine list by what it costs (like the AI provider picker).
 // Plans change, so these are a guide - each provider's site has the details.
 const TTS_TIERS = [
-  ['Free — no key', ['sapi', 'googletranslate', 'tiktok']],
+  ['Free — no key', ['sapi', 'googletranslate', 'gtts', 'tiktok']],
   ['Free tier — free account / key', ['streamelements', 'geminitts', 'unrealspeech', 'elevenlabs', 'azure', 'google', 'ibmwatson']],
   ['Free trial / starter credits', ['deepgram', 'polly', 'cartesia', 'fishaudio', 'lmnt', 'hume', 'speechify', 'murf', 'ttsmonster']],
   ['Paid', ['openai', 'voiceforge', 'uberduck']],
-  ['Self-hosted — free, on your PC / server', ['openaicompat', 'coqui', 'piper', 'marytts', 'selfhosted', 'glados', 'moonbase']]
+  ['Self-hosted — free, on your PC / server', ['openaicompat', 'xtts', 'coqui', 'piper', 'marytts', 'selfhosted', 'glados', 'moonbase']]
 ]
 ;(function groupTtsEngines () {
   const sel = $('ttsEngine')

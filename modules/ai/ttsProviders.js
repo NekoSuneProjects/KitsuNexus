@@ -22,6 +22,7 @@ const { getTikTokTtsAudio } = require('../live/tiktokTts')
 const TTS_PROVIDERS = {
   sapi: { label: 'Windows built-in (SAPI)' },
   googletranslate: { label: 'Google Translate voice (free, no key)' },
+  gtts: { label: 'gTTS — Google Translate voice with accents & slow mode (free, no key)' },
   tiktok: { label: 'TikTok TTS (free, 73 voices)' },
   streamelements: { label: 'StreamElements (Brian etc., free account token)', needsKey: true },
   openaicompat: { label: 'OpenAI-compatible TTS (Groq free tier, Kokoro, LocalAI…)', needsEndpoint: true },
@@ -46,6 +47,7 @@ const TTS_PROVIDERS = {
   glados: { label: 'GLaDOS TTS (self-hosted)', needsEndpoint: true },
   moonbase: { label: 'Moonbase Voices (local app)', needsEndpoint: true },
   selfhosted: { label: 'Self-hosted (Piper / XTTS / other)', needsEndpoint: true },
+  xtts: { label: 'XTTS v2 — xtts-api-server (self-hosted, voice cloning)', needsEndpoint: true },
   coqui: { label: 'Coqui TTS server (self-hosted, XTTS / VITS)', needsEndpoint: true },
   piper: { label: 'Piper HTTP server (self-hosted)', needsEndpoint: true },
   marytts: { label: 'MaryTTS (self-hosted)', needsEndpoint: true }
@@ -365,6 +367,28 @@ async function speakGoogleTranslate ({ text, languageCode }) {
   return { audio: Buffer.concat(pieces).toString('base64'), mime: 'audio/mpeg' }
 }
 
+// gTTS: the same free Google Translate voice the gTTS Python library uses, with its extras —
+// a regional accent picked by the Google domain (co.uk = British, com.au = Australian…),
+// slow mode, and 100-character pieces (what gTTS sends; longer ones get refused more often).
+const GTTS_ACCENTS = ['com', 'co.uk', 'com.au', 'ca', 'co.in', 'ie', 'co.za', 'com.ng', 'us', 'com.br', 'pt', 'com.mx', 'es', 'fr']
+async function speakGtts ({ text, languageCode, accent, speed }, fetchImpl = fetch) {
+  const tl = String(languageCode || 'en').trim() || 'en'
+  const tld = GTTS_ACCENTS.includes(String(accent || '').trim().toLowerCase()) ? String(accent).trim().toLowerCase() : 'com'
+  const slow = /^slow$/i.test(String(speed || '').trim())
+  const parts = splitForTts(text, 100).slice(0, 20)
+  const pieces = []
+  for (let i = 0; i < parts.length; i++) {
+    const q = new URLSearchParams({ ie: 'UTF-8', client: 'tw-ob', tl, q: parts[i], total: String(parts.length), idx: String(i), textlen: String(parts[i].length) })
+    if (slow) q.set('ttsspeed', '0.24')
+    // Google only answers browser-like agents on this endpoint.
+    const res = await fetchImpl(`https://translate.google.${tld}/translate_tts?${q}`, { headers: { 'User-Agent': 'Mozilla/5.0' } })
+    if (!res.ok) throw new Error(`gTTS request failed: ${res.status}${res.status === 429 ? ' (Google is rate-limiting free voice requests — wait a bit)' : ''}`)
+    pieces.push(Buffer.from(await res.arrayBuffer()))
+  }
+  if (!pieces.length) throw new Error('Nothing to speak')
+  return { audio: Buffer.concat(pieces).toString('base64'), mime: 'audio/mpeg' }
+}
+
 // Any OpenAI-compatible /audio/speech endpoint: Groq (free tier), OpenAI-format
 // servers like Kokoro-FastAPI, LocalAI, Speaches, openedai-speech, AllTalk...
 async function speakOpenAiCompatible ({ text, baseUrl, apiKey, model, voice, format }) {
@@ -551,6 +575,29 @@ async function speakCoqui ({ text, endpoint, voice, language }) {
   return asAudio(res, 'audio/wav')
 }
 
+// XTTS v2 via xtts-api-server (github.com/daswer123/xtts-api-server, default port 8020):
+// POST /tts_to_audio/ with the speaker (a WAV in the server's speakers folder — that's the
+// voice clone) and language; WAV back. Not the same API as Coqui's own tts-server above.
+const XTTS_LANGUAGES = ['en', 'es', 'fr', 'de', 'it', 'pt', 'pl', 'tr', 'ru', 'nl', 'cs', 'ar', 'zh-cn', 'ja', 'hu', 'ko', 'hi']
+async function speakXtts ({ text, endpoint, voice, language }, fetchImpl = fetch) {
+  const base = trimBase(endpoint, 'http://localhost:8020')
+  const body = { text, speaker_wav: String(voice || '').trim() || 'female', language: String(language || '').trim().toLowerCase() || 'en' }
+  const res = await fetchImpl(`${base}/tts_to_audio/`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'audio/wav' }, body: JSON.stringify(body) })
+  if (!res.ok) {
+    const detail = (await res.text().catch(() => '')).slice(0, 200)
+    throw new Error(`XTTS request failed: ${res.status}${res.status === 422 || res.status === 400 ? ' — check the speaker name and language' : ''} ${detail}`.trim())
+  }
+  return asAudio(res, 'audio/wav')
+}
+// Speaker names the server has (its speakers folder), for the Speaker box.
+async function listXttsSpeakers (endpoint, fetchImpl = fetch) {
+  const base = trimBase(endpoint, 'http://localhost:8020')
+  const res = await fetchImpl(`${base}/speakers_list`, { signal: AbortSignal.timeout(5000) })
+  if (!res.ok) throw new Error(`XTTS server answered ${res.status}`)
+  const data = await res.json()
+  return (Array.isArray(data) ? data : []).map(s => (typeof s === 'string' ? s : (s && (s.name || s.voice_id)) || '')).filter(Boolean)
+}
+
 // Piper's HTTP server ("python -m piper.http_server"): POST the text, get WAV.
 async function speakPiper ({ text, endpoint, voice }) {
   const base = trimBase(endpoint, 'http://localhost:5000')
@@ -598,6 +645,8 @@ async function speak (opts = {}) {
     case 'moonbase': return speakMoonbase(opts)
     case 'selfhosted': return speakSelfHosted(opts)
     case 'googletranslate': return speakGoogleTranslate({ ...opts, text: input })
+    case 'gtts': return speakGtts({ ...opts, text: input })
+    case 'xtts': return speakXtts({ ...opts, text: input })
     case 'openaicompat': return speakOpenAiCompatible({ ...opts, text: input })
     case 'geminitts': return speakGeminiTts({ ...opts, text: input })
     case 'unrealspeech': return speakUnrealSpeech({ ...opts, text: input })
@@ -615,4 +664,4 @@ async function speak (opts = {}) {
   }
 }
 
-module.exports = { speak, listSapiVoices, listStreamElementsVoices, speakStreamElements, TTS_PROVIDERS, splitForTts, pcmToWav }
+module.exports = { speak, listSapiVoices, listStreamElementsVoices, speakStreamElements, speakGtts, speakXtts, listXttsSpeakers, TTS_PROVIDERS, GTTS_ACCENTS, XTTS_LANGUAGES, splitForTts, pcmToWav }

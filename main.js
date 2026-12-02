@@ -1859,6 +1859,14 @@ ipcMain.handle('i18n:strings', (e, lang) => i18n.getStrings(lang))
 /* Text-to-speech (SAPI / TikTok / ElevenLabs / self-hosted)           */
 /* ------------------------------------------------------------------ */
 ipcMain.handle('tts:speak', (e, opts) => speak(opts))
+// Speaker names an xtts-api-server has, for the XTTS Speaker box. Only http(s) URLs.
+ipcMain.handle('tts:xttsSpeakers', async (e, endpoint) => {
+  try {
+    const u = new URL(String(endpoint || 'http://localhost:8020'))
+    if (!/^https?:$/.test(u.protocol)) throw new Error('Server URL must start with http:// or https://')
+    return { ok: true, speakers: await require('./modules/ai/ttsProviders').listXttsSpeakers(u.href) }
+  } catch (err) { return { ok: false, error: err.message, speakers: [] } }
+})
 ipcMain.handle('tts:streamElementsVoices', async () => { try { return { ok: true, voices: await listStreamElementsVoices() } } catch (err) { return { ok: false, error: err.message, voices: [] } } })
 ipcMain.handle('tts:providers', () => TTS_PROVIDERS)
 ipcMain.handle('tts:sapiVoices', () => listSapiVoices())

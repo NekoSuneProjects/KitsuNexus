@@ -67,6 +67,15 @@ This project follows [Semantic Versioning](https://semver.org/).
   without asking** registers a start-up task once (one admin prompt); after that it starts
   with no prompt at all. KitsuNexus itself stays a normal app and reads the temperature
   from LibreHardwareMonitor locally.
+- **Two more TTS engines: gTTS and XTTS.**
+  - **gTTS** (free, no key): the Google Translate voice the gTTS Python library uses, with
+    its extras — a regional **accent** (British, Australian, Canadian, Indian, Irish, South
+    African; Brazilian/European Portuguese, Mexican/Spain Spanish, French/Canadian French)
+    and a **slow** speed. Long text is sent in 100-character pieces like gTTS does.
+  - **XTTS v2** (self-hosted, voice cloning) through xtts-api-server (default port 8020):
+    pick a speaker — a WAV in the server's speakers folder, listed automatically once the
+    server is reachable — and one of its 17 languages. (The existing "Coqui TTS server"
+    option only covers XTTS running inside Coqui's own tts-server.)
 - **World and player counts for the chatbox.** The chatbox World line now shows how many
   people are in your instance (out of its capacity), how many joined and left since you
   arrived, and how many people are in the world across all its instances:
