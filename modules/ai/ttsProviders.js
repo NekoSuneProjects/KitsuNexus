@@ -16,7 +16,7 @@
 // string, so spoken text can never break out of the PowerShell command.
 
 const { spawn } = require('child_process')
-const { PollyClient, SynthesizeSpeechCommand } = require('@aws-sdk/client-polly')
+// @aws-sdk/client-polly is large; it is required only when Amazon Polly is actually used.
 const { getTikTokTtsAudio } = require('../live/tiktokTts')
 
 const TTS_PROVIDERS = {
@@ -182,6 +182,7 @@ async function speakAzure ({ text, apiKey, region, voiceName }) {
 async function speakPolly ({ text, accessKeyId, secretAccessKey, region, voiceId, engine }) {
   if (!accessKeyId || !secretAccessKey) throw new Error('AWS access key ID and secret access key are required')
 
+  const { PollyClient, SynthesizeSpeechCommand } = require('@aws-sdk/client-polly')
   const client = new PollyClient({ region: region || 'us-east-1', credentials: { accessKeyId, secretAccessKey } })
   const command = new SynthesizeSpeechCommand({
     OutputFormat: 'mp3',

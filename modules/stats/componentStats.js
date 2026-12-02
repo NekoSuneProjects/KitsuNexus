@@ -4,7 +4,9 @@
 // the snapshot into a chatbox line.
 
 const os = require('os')
-const si = require('systeminformation')
+// systeminformation takes ~0.8 s to load; only require it once stats polling starts.
+let siLib = null
+const si = () => siLib || (siLib = require('systeminformation'))
 const { acquireSiShell, releaseSiShell } = require('./siShell')
 const hwSources = require('./hwSources')
 
@@ -62,7 +64,7 @@ let slowBusy = false
 
 async function refreshCpuName () {
   if (hw.cpuName) return
-  const c = await si.cpu().catch(() => null)
+  const c = await si().cpu().catch(() => null)
   const brand = c ? `${c.manufacturer || ''} ${c.brand || ''}`.replace(/\(R\)|\(TM\)|™|®/g, '').replace(/\s+/g, ' ').trim() : ''
   hw.cpuName = brand || (os.cpus()[0] && os.cpus()[0].model.trim()) || ''
 }
@@ -82,8 +84,8 @@ async function refreshSlow () {
   try {
     const wantGraphics = nvidiaOk === false
     const [cpuTemp, graphics] = await Promise.all([
-      si.cpuTemperature().catch(() => null),
-      wantGraphics ? si.graphics().catch(() => null) : null
+      si().cpuTemperature().catch(() => null),
+      wantGraphics ? si().graphics().catch(() => null) : null
     ])
     const t = Number(cpuTemp && cpuTemp.main)
     if (Number.isFinite(t) && t > 0) { hw.cpuTemp = round(t); hw.cpuTempSource = 'system' } else {
@@ -118,8 +120,8 @@ function refreshEngineLoad () {
 async function readSnapshot () {
   const osLoad = nativeCpuLoad() // native baseline-diff load (null on first tick)
   const [load, mem] = await Promise.all([
-    si.currentLoad().catch(() => null),
-    si.mem().catch(() => null),
+    si().currentLoad().catch(() => null),
+    si().mem().catch(() => null),
     refreshCpuName(),
     nvidiaOk !== false ? refreshNvidia() : null
   ])

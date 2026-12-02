@@ -14,8 +14,14 @@
 
 const dgram = require('dgram')
 
+// discord-rpc is only required when Rich Presence is actually started (keeps startup fast).
 let RPC
-try { RPC = require('discord-rpc') } catch (err) { console.warn('discord-rpc not installed yet:', err.message) }
+let rpcTried = false
+function loadRpc () {
+  if (rpcTried) return
+  rpcTried = true
+  try { RPC = require('discord-rpc') } catch (err) { console.warn('discord-rpc not installed yet:', err.message) }
+}
 
 /* ---- minimal OSC encoder (avatar params to VRChat) ---- */
 const oscSocket = dgram.createSocket('udp4')
@@ -372,6 +378,7 @@ async function wireVoice () {
 async function startDiscord (opts = {}, listener) {
   Object.assign(config, opts)
   onUpdate = listener
+  loadRpc()
   if (!RPC) { state.error = 'discord-rpc not installed (run npm install)'; emit(); return { ok: false, error: state.error } }
   if (!config.clientId) { state.error = 'No Discord Application ID set'; emit(); return { ok: false, error: state.error } }
 

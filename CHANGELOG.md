@@ -58,6 +58,23 @@ This project follows [Semantic Versioning](https://semver.org/).
   kitsunexus.nekosunevr.co.uk; the device token is never sent to any other server.
 
 ### Fixed
+- **Much faster startup.** The main process spent about 5–6 seconds loading code before the
+  window could open; it is now about 1.5 s. Libraries for optional features — discord.js
+  (personal Discord bot, ~2.5 s), systeminformation (hardware/network stats, ~1 s),
+  tiktok-live-connector (~1 s), Amazon Polly TTS and discord-rpc — now load only when that
+  feature is actually started.
+- **Settings are read from memory instead of disk.** electron-store (replaced by a small
+  compatible store in `settings.js`) took ~0.5 s to load and re-read and re-parsed the whole
+  `config.json` on every single settings read — about 4 ms each with a typical 130 KB file
+  (it holds the friend snapshot), hundreds of times during startup and constantly in pollers.
+  The file is now read once and written back shortly after changes (atomically) and on exit.
+  Same file, format and keys, so all existing settings carry over; a damaged `config.json`
+  is kept as a backup instead of stopping the app from starting.
+- **VRChat logout failed** with "settings.delete is not a function" and left the saved
+  VRChat login behind — the settings store had no delete. It does now.
+- **Safety alerts no longer slow down startup.** The 1.0.86 IP-grabber scanner read four
+  settings for every line of the VRChat log while it was being replayed at startup; old
+  lines are now skipped before any settings are read.
 - **ToN lifetime-stat CI fixture.** Replace the ignored local `ton_re/save2.txt` dependency with a tracked synthetic save fixture; retain end-to-end decoding and checksum assertions.
 
 ## [1.0.85] - 2026-12-01

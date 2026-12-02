@@ -199,9 +199,10 @@ function createKitsuNexusSafety ({
   // One raw VRChat log line. `at` = the line's own timestamp; replayed lines older than a few
   // minutes (startup read of an old log) never alert.
   function scanLine (line, { at = now(), replay = false } = {}) {
+    // Cheap checks first: at startup the whole current log is replayed line by line.
+    if (!line || (replay && now() - at > REPLAY_WINDOW_MS)) return []
     const o = opts()
-    if (!o.enabled || !line) return []
-    if (replay && now() - at > REPLAY_WINDOW_MS) return []
+    if (!o.enabled) return []
     const out = []
     const mediaContext = scan.isMediaLine(line)
     // Only lines that carry a URL (or load media) — most of VRChat's log is noise for this.

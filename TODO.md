@@ -119,7 +119,13 @@ are tracked in the category sections below, not listed separately.
   - [x] Audit all `setInterval` pollers — staggered on launch (friendDiff 8s/notif 14s/groups 22s) + 429 backoff guard on every poller
   - [~] Lazy-load tab content only when visible; pause canvas (spectrum/OSC graph) off-tab — canvas has `offsetParent` guards; full tab lazy-load still todo
   - [x] Reuse the API cache everywhere; add request backoff on 429 (interceptor + isRateLimited + stale-cache fallback)
-  - [ ] Profile with DevTools; check GPU/CPU (hardware accel already off)
+  - [~] Profile with DevTools; check GPU/CPU (hardware accel already off) — main-process startup
+    profiled (1.0.86): optional-feature libraries made lazy (~5–6 s → ~1.5 s of module loading)
+    and settings moved to an in-memory store (was a 4 ms disk read per get). Still to do: axios
+    (~0.3–0.5 s, used widely at startup), and a DevTools profile of the renderer's first paint.
+  - [ ] electron-store is no longer used (settings.js replaced it); remove it from package.json
+    once the lockfile can be refreshed (its `conf` engine is only used by test/settingsStore.test.js
+    to prove file compatibility, which skips when absent).
 - [~] **Full friends scan** — paginated online+active+offline; verify none missing
 - [x] **Name-change tracking** — logged in History (friend-diff)
 - [x] **VRCX import** — best-effort import button (verify vs real VRCX.sqlite3)
