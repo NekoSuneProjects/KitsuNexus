@@ -59,6 +59,13 @@ router.get('/overlay/:overlayId', asyncHandler(async (req, res) => {
   const user = await User.findOne({ where: { overlayId: req.params.overlayId } })
   if (!user) return res.status(404).send('Unknown overlay — check the URL from Settings ▸ Cloud Sync.')
   res.setHeader('Cache-Control', 'no-store')
+  // This page is public and display-only, and is made to be embedded: OBS browser sources and
+  // the desktop app's preview iframe. helmet's site-wide X-Frame-Options: SAMEORIGIN and
+  // Cross-Origin-Resource-Policy: same-origin made Chromium refuse it in the app
+  // (ERR_BLOCKED_BY_RESPONSE). Every other page keeps helmet's clickjacking protection.
+  res.removeHeader('X-Frame-Options')
+  res.setHeader('Content-Security-Policy', 'frame-ancestors *')
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin')
   res.type('html').send(createOverlayHtml(req.params.overlayId, user.overlayStyle, user.overlayBoxBg))
 }))
 
