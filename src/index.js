@@ -65,9 +65,21 @@ app.get('/healthz', (req, res) => res.json({ ok: true }))
 
 app.use(asyncHandler(currentUser))
 
-app.get('/', (req, res) => {
-  res.render('home', { title: 'KitsuNexus — Your VRChat Companion' })
-})
+// "Updated 3 days ago (1 Dec 2026)" for the download cards.
+function releaseAge (iso) {
+  const t = Date.parse(iso || '')
+  if (!Number.isFinite(t)) return ''
+  const hours = Math.floor((Date.now() - t) / 3600000)
+  const days = Math.floor(hours / 24)
+  const ago = hours < 1 ? 'just now' : hours < 24 ? `${hours} hour${hours === 1 ? '' : 's'} ago` : days === 1 ? 'yesterday' : days < 30 ? `${days} days ago` : days < 365 ? `${Math.floor(days / 30)} month${days < 60 ? '' : 's'} ago` : `${Math.floor(days / 365)} year${days < 730 ? '' : 's'} ago`
+  return `${ago} (${new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })})`
+}
+app.get('/', asyncHandler(async (req, res) => {
+  // Never let GitHub being slow or down break the homepage: fall back to the plain link.
+  let channels = null
+  try { channels = await Promise.race([desktopRoutes.releaseChannels(), new Promise((resolve, reject) => setTimeout(() => reject(new Error('timeout')), 4000))]) } catch (_) {}
+  res.render('home', { title: 'KitsuNexus - Your VRChat Companion', channels, releaseAge })
+}))
 
 app.use(authRoutes)
 app.use(zitadelAuthRoutes)

@@ -1,10 +1,47 @@
 <section class="hero">
   <img class="hero-banner" src="/img/hero-banner.png" alt="KitsuNexus" />
-  <p class="tagline">Your VRChat companion app — friends, worlds, avatars, and now Favorites that follow you everywhere.</p>
+  <p class="tagline">Your VRChat companion app: friends, worlds, avatars, and now Favorites that follow you everywhere.</p>
   <div class="cta-row">
-    <a class="btn primary" href="https://github.com/NekoSuneProjects/KitsuNexus/releases" target="_blank" rel="noopener">⬇ Download KitsuNexus</a>
+    <% if (channels && (channels.stable || channels.nightly)) { %>
+      <a class="btn primary" href="#download">⬇ Download KitsuNexus<% if (channels.stable) { %> v<%= channels.stable.version %><% } %></a>
+    <% } else { %>
+      <a class="btn primary" href="https://github.com/NekoSuneProjects/KitsuNexus/releases" target="_blank" rel="noopener">⬇ Download KitsuNexus</a>
+    <% } %>
     <a class="btn ghost" href="https://github.com/NekoSuneProjects/KitsuNexus" target="_blank" rel="noopener">🐙 View on GitHub</a>
   </div>
+</section>
+
+<section class="downloads" id="download">
+  <% if (channels && (channels.stable || channels.nightly)) { %>
+    <% for (const [key, rel] of [['stable', channels.stable], ['nightly', channels.nightly]]) { if (!rel) continue %>
+      <div class="download-card <%= key %>">
+        <div class="download-head">
+          <h3><%= key === 'stable' ? '✅ Stable' : '🧪 Nightly' %></h3>
+          <span class="badge <%= key === 'stable' ? 'live' : 'beta' %>"><%= key === 'stable' ? 'Recommended' : 'Beta testing' %></span>
+        </div>
+        <div class="download-version">v<%= rel.version %></div>
+        <div class="download-date">Updated <%= releaseAge(rel.publishedAt) %></div>
+        <% if (key === 'stable') { %>
+          <p class="download-note">The full release: tested, and what most people should use.</p>
+        <% } else { %>
+          <p class="download-note warn">⚠ Pre-release for beta testing. Expect issues, bugs, unfinished features and the occasional crash. Back up your settings first, and report problems on GitHub or Discord.<% if (rel.olderThanStable) { %> This nightly is <b>older than the current Stable</b>, so use Stable for now.<% } %></p>
+        <% } %>
+        <div class="download-buttons">
+          <% rel.downloads.forEach(function (d, i) { %>
+            <a class="btn <%= i === 0 && key === 'stable' ? 'primary' : 'ghost' %>" href="<%= d.url %>" rel="noopener">⬇ <%= d.label %><% if (d.sizeMb) { %> <span class="size"><%= d.sizeMb %> MB</span><% } %></a>
+          <% }) %>
+          <a class="btn link" href="<%= rel.url %>" target="_blank" rel="noopener">Release notes ↗</a>
+        </div>
+      </div>
+    <% } %>
+    <% if (!channels.nightly) { %>
+      <div class="download-card nightly empty">
+        <div class="download-head"><h3>🧪 Nightly</h3><span class="badge beta">Beta testing</span></div>
+        <p class="download-note">No nightly pre-release right now. When there is one, it shows up here, and KitsuNexus can install it if you pick the Nightly channel (About &gt; Updates).</p>
+      </div>
+    <% } %>
+    <p class="download-foot">Already installed? KitsuNexus updates itself: choose Stable or Nightly in the app under About &gt; Updates.</p>
+  <% } %>
 </section>
 
 <section class="showcase">
