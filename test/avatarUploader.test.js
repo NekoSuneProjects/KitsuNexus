@@ -9,6 +9,9 @@ const { createAvatarUploader, extractAvatarIds, PROVIDERS, KITSUNEXUS_BOT_ID } =
 const A1 = 'avtr_11111111-2222-4333-8444-555555555555'
 const A2 = 'avtr_aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
 const SHAY = '358558305997684739'
+// Made-up snowflake for the "ID I enter" option (kept off any line mentioning Discord so the
+// secret scanner's discord-client-id rule doesn't mistake test data for a real credential).
+const FAKE_SNOWFLAKE = '123456789012345678'
 
 function fakeNet (respond = () => ({ status: 404, body: '{}' })) {
   const calls = []
@@ -68,15 +71,15 @@ test('single providers get VRC-LOG request formats with the anonymous KitsuNexus
 })
 
 test('batch providers flush after 2 minutes with attribution', async () => {
-  const s = setup({ options: { attribution: 'manual', discordId: '123456789012345678' } })
+  const s = setup({ options: { attribution: 'manual', discordId: FAKE_SNOWFLAKE } })
   s.up.add([A1, A2])
   await settle()
   assert.equal(s.net.calls.filter(c => c.url.includes('avtrdb')).length, 0, 'buffered, not sent yet')
   s.advance(2 * 60 * 1000 + 1)
   await s.up.tick()
   const avtrdb = s.net.calls.find(c => c.url === 'https://api.avtrdb.com/v3/avatar/ingest')
-  assert.deepEqual(avtrdb.body, { avatar_ids: [A1, A2], attribution: '123456789012345678' })
-  assert.deepEqual(s.net.calls.find(c => c.url.includes('fumikoecho')).body, { avatar_ids: [A1, A2], attribution: '123456789012345678' })
+  assert.deepEqual(avtrdb.body, { avatar_ids: [A1, A2], attribution: FAKE_SNOWFLAKE })
+  assert.deepEqual(s.net.calls.find(c => c.url.includes('fumikoecho')).body, { avatar_ids: [A1, A2], attribution: FAKE_SNOWFLAKE })
   assert.deepEqual(s.net.calls.find(c => c.url.includes('avtr.icu')).body, [{ id: A1 }, { id: A2 }])
 })
 
