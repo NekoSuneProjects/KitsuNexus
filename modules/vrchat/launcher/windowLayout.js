@@ -93,7 +93,9 @@ function tileVrchatWindows (area) {
 // to read only inside the game. With several VRChat windows, the focused one wins,
 // otherwise the largest. null when VRChat isn't open or is minimized.
 let clientFns = null
-function vrchatClientRect () {
+function vrchatClientRect () { const g = pickVrchatWindow(); return g ? g.rect : null }
+
+function pickVrchatWindow () {
   if (process.platform !== 'win32') return null
   const windows = findVrchatWindows()
   if (!windows.length) return null
@@ -115,10 +117,69 @@ function vrchatClientRect () {
     if (!clientFns.rect(hwnd, b) || !clientFns.origin(hwnd, p)) continue
     const r = { x: p.readInt32LE(0), y: p.readInt32LE(4), width: b.readInt32LE(8), height: b.readInt32LE(12) }
     if (r.width < 100 || r.height < 100) continue
-    if (fgAddr && w.ffi.address(hwnd) === fgAddr) return r
-    if (!best || r.width * r.height > best.width * best.height) best = r
+    if (fgAddr && w.ffi.address(hwnd) === fgAddr) return { hwnd, rect: r }
+    if (!best || r.width * r.height > best.rect.width * best.rect.height) best = { hwnd, rect: r }
   }
   return best
+}
+
+// Intersection of two { x, y, width, height } rectangles, or null.
+function intersect (a, b) {
+  const x0 = Math.max(a.x, b.x); const y0 = Math.max(a.y, b.y)
+  const x1 = Math.min(a.x + a.width, b.x + b.width); const y1 = Math.min(a.y + a.height, b.y + b.height)
+  return x1 > x0 && y1 > y0 ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } : null
+}
+
+// Physical-pixel parts of the VRChat game area covered by other windows (Discord, a
+// browser, KitsuNexus…). OCR captures the screen — window capture returns black for
+// DirectX games — so without this, text in any window on top of VRChat was read and
+// translated as if it were in the game. Walks the real z-order upwards from VRChat's
+// window. Skipped: hidden / minimised / cloaked windows, click-through ones
+// (WS_EX_TRANSPARENT — e.g. KitsuNexus's own translation overlay, game overlays), fully
+// transparent layered windows, and VRChat's own windows.
+let zFns = null
+function windowsAboveVrchat () {
+  if (process.platform !== 'win32') return []
+  const game = pickVrchatWindow()
+  if (!game) return []
+  const w = win32()
+  if (!zFns) {
+    const user = w.ffi.load('user32.dll')
+    const dwm = w.ffi.load('dwmapi.dll')
+    zFns = {
+      next: user.func('void * __stdcall GetWindow(void *, uint32_t)'),
+      winRect: user.func('int __stdcall GetWindowRect(void *, void *)'),
+      exStyle: user.func('intptr_t __stdcall GetWindowLongPtrW(void *, int)'),
+      layered: user.func('int __stdcall GetLayeredWindowAttributes(void *, _Out_ uint32_t *, _Out_ uint8_t *, _Out_ uint32_t *)'),
+      dwmAttr: dwm.func('int32_t __stdcall DwmGetWindowAttribute(void *, uint32_t, void *, uint32_t)')
+    }
+  }
+  const GW_HWNDPREV = 3; const GWL_EXSTYLE = -20
+  const WS_EX_TRANSPARENT = 0x20; const WS_EX_LAYERED = 0x80000; const LWA_ALPHA = 0x2
+  const DWMWA_EXTENDED_FRAME_BOUNDS = 9; const DWMWA_CLOAKED = 14
+  const gamePid = [0]; w.pidOf(game.hwnd, gamePid)
+  const out = []
+  let h = zFns.next(game.hwnd, GW_HWNDPREV)
+  for (let i = 0; h && i < 1024; i++, h = zFns.next(h, GW_HWNDPREV)) {
+    if (!w.visible(h) || w.iconic(h)) continue
+    const ex = Number(zFns.exStyle(h, GWL_EXSTYLE))
+    if (ex & WS_EX_TRANSPARENT) continue
+    if (ex & WS_EX_LAYERED) {
+      const key = [0]; const alpha = [255]; const flags = [0]
+      if (zFns.layered(h, key, alpha, flags) && (flags[0] & LWA_ALPHA) && alpha[0] < 16) continue
+    }
+    const cloaked = Buffer.alloc(4)
+    if (zFns.dwmAttr(h, DWMWA_CLOAKED, cloaked, 4) === 0 && cloaked.readUInt32LE(0) !== 0) continue
+    const pid = [0]; w.pidOf(h, pid)
+    if (pid[0] === gamePid[0]) continue
+    const b = Buffer.alloc(16)
+    // The visible frame, without Windows 10/11's invisible resize border.
+    if (zFns.dwmAttr(h, DWMWA_EXTENDED_FRAME_BOUNDS, b, 16) !== 0 && !zFns.winRect(h, b)) continue
+    const r = { x: b.readInt32LE(0), y: b.readInt32LE(4), width: b.readInt32LE(8) - b.readInt32LE(0), height: b.readInt32LE(12) - b.readInt32LE(4) }
+    const hit = r.width > 0 && r.height > 0 ? intersect(r, game.rect) : null
+    if (hit) out.push(hit)
+  }
+  return out
 }
 
 // Map a screen rectangle into captured-frame pixels, given where the captured frame
@@ -134,4 +195,4 @@ function rectInFrame (rect, captureRect, frameWidth, frameHeight) {
   return x1 - x0 >= 50 && y1 - y0 >= 50 ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } : null
 }
 
-module.exports = { tileRects, findVrchatWindows, tileVrchatWindows, vrchatClientRect, rectInFrame }
+module.exports = { tileRects, findVrchatWindows, tileVrchatWindows, vrchatClientRect, windowsAboveVrchat, intersect, rectInFrame }

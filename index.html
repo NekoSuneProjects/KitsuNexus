@@ -33,7 +33,7 @@
     [data-theme="blackcyan"]   { --bg:#03080a; --bg2:#050e10; --panel:#0a1518; --panel2:#0f1e22; --border:#123a40; --text:#e0fbff; --muted:#8fd0d9; --accent:#06b6d4; --accent2:#22d3ee; }
     [data-theme="blackgold"]   { --bg:#0a0803; --bg2:#100c05; --panel:#1a1408; --panel2:#241b0b; --border:#4a3a10; --text:#fff6e0; --muted:#d9c08a; --accent:#f5b942; --accent2:#ffd97a; }
     [data-theme="blackgreen"]  { --bg:#050806; --bg2:#0a0f0c; --panel:#0f1712; --panel2:#141f18; --border:#1f3327; --text:#e8fff0; --muted:#8fbfa0; --accent:#22c55e; --accent2:#4ade80; }
-    /* Seasonal (auto-selected by date — not user-switchable) */
+    /* Seasonal (auto-selected by date - not user-switchable) */
     [data-theme="xmas"]      { --bg:#07140d; --bg2:#0a1c12; --panel:#0d2417; --panel2:#11301e; --border:#1c4a30; --text:#eafff0; --muted:#9fd9b4; --accent:#e3342f; --accent2:#22c55e; }
     [data-theme="halloween"] { --bg:#090609; --bg2:#120b14; --panel:#1c101c; --panel2:#291724; --border:#583044; --text:#fff0df; --muted:#c9a5a1; --accent:#ff822d; --accent2:#b14aff; --bad:#f34b5d; }
     [data-theme="easter"]    { --bg:#120f18; --bg2:#181522; --panel:#201a2e; --panel2:#28213a; --border:#3a3052; --text:#fdeafd; --muted:#c9b8e0; --accent:#f9a8d4; --accent2:#6ee7b7; }
@@ -144,7 +144,7 @@
     .badge-grid { display:flex; flex-wrap:wrap; gap:8px; }
     .badge-img { width:40px; height:40px; border-radius:8px; object-fit:contain; background:var(--panel2); padding:3px; }
     .card-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:8px; }
-    /* Favorites page — richer vertical cards (image on top) instead of the compact .mini-card row */
+    /* Favorites page - richer vertical cards (image on top) instead of the compact .mini-card row */
     .fav-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(168px, 1fr)); gap:10px; margin-bottom:16px; }
     .fav-card { position:relative; background:var(--panel2); border:1px solid var(--border); border-radius:12px; overflow:hidden; display:flex; flex-direction:column; transition:.15s; }
     .fav-card:hover { border-color:var(--accent); transform:translateY(-1px); }
@@ -184,7 +184,7 @@
     .mini-card img { width:42px; height:32px; border-radius:6px; object-fit:cover; flex:none; background:var(--bg2); }
     .mini-card .nm { font-size:.8rem; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 
-    /* Sidebar — labeled nav (VRCNext-style) */
+    /* Sidebar - labeled nav (VRCNext-style) */
     .sidebar { background: var(--bg2); border-right: 1px solid var(--border); padding: 8px 8px; display:flex; flex-direction:column; align-items:stretch; gap:2px; overflow-y:auto; overflow-x:hidden; }
     /* Prevent flex from compressing sidebar items when height is constrained.
        The flex:1 spacer div uses inline style so it keeps flex-shrink:1 (inline > class). */
@@ -241,7 +241,9 @@
     .main { min-width:0; padding: 22px 26px; overflow:auto; }
     .topbar { display:flex; justify-content:space-between; align-items:center; margin-bottom:18px; }
     .topbar h2 { margin:0; font-size:1.4rem; font-weight:800; }
-    select, input[type="text"], input[type="number"], input[type="password"], textarea {
+    /* input:not([type]) - an <input> with no type attribute is still a text box, but
+       [type="text"] only matches when the attribute is written out. */
+    select, input[type="text"], input:not([type]), input[type="number"], input[type="password"], textarea {
       background:var(--panel2); color:var(--text); border:1px solid var(--border); border-radius:10px; padding:8px 10px; width:100%; outline:none;
     }
     select:focus, input:focus, textarea:focus { border-color:var(--accent); }
@@ -423,7 +425,7 @@
       <div class="topbar">
         <h2 id="pageTitle">Home</h2>
         <div class="row" style="width:auto;gap:14px">
-          <div class="muted" id="onlineCount" style="font-size:.78rem" title="VRChat users online — Total (all platforms), Steam (PC desktop/PCVR), Quest (everything non-Steam: Quest standalone, Meta Store, mobile)"></div>
+          <div class="muted" id="onlineCount" style="font-size:.78rem" title="VRChat users online - Total (all platforms), Steam (PC desktop/PCVR), Quest (everything non-Steam: Quest standalone, Meta Store, mobile)"></div>
           <div class="muted" id="seasonBadge" style="font-size:.8rem"></div>
           <button id="notifBell" class="bell" title="Notifications">🔔<span id="notifCount" class="notif-badge" style="display:none">0</span></button>
         </div>
@@ -432,7 +434,7 @@
       <div class="halloween-event" aria-label="Halloween event, October 1 through October 31">
         <span class="halloween-event-icon" aria-hidden="true">☠</span>
         <div class="halloween-event-copy">
-          <span class="halloween-eyebrow">KITSUNEXUS PRESENTS <span class="halloween-star">✦</span> OCTOBER 01 — 31</span>
+          <span class="halloween-eyebrow">KITSUNEXUS PRESENTS <span class="halloween-star">✦</span> OCTOBER 01 - 31</span>
           <strong>THE HAUNTING <span>IS HERE</span></strong>
           <small>Ghosts rise. Zombies roam. Enter if you dare.</small>
         </div>
@@ -444,7 +446,7 @@
       <div class="xmas-event" aria-label="Winter Wonderland event, December 1 through December 31">
         <span class="xmas-event-icon" aria-hidden="true">🎄</span>
         <div class="xmas-event-copy">
-          <span class="xmas-eyebrow">KITSUNEXUS PRESENTS <span class="xmas-star">✦</span> DECEMBER 01 — 31</span>
+          <span class="xmas-eyebrow">KITSUNEXUS PRESENTS <span class="xmas-star">✦</span> DECEMBER 01 - 31</span>
           <strong>WINTER WONDERLAND <span>IS HERE</span></strong>
           <small>Snow is falling, the lights are up. Grab a cocoa and stay a while.</small>
         </div>
@@ -466,7 +468,7 @@
           <button class="btn ghost ntab" data-ntab="vrchat" style="padding:3px 8px;font-size:.7rem">🔔 Alerts <span class="ntab-c"></span></button>
           <button class="btn ghost ntab" data-ntab="group" style="padding:3px 8px;font-size:.7rem">📣 Groups <span class="ntab-c"></span></button>
         </div>
-        <div id="notifList" class="muted" style="margin-top:8px">Not loaded — log in on the VRChat tab.</div>
+        <div id="notifList" class="muted" style="margin-top:8px">Not loaded - log in on the VRChat tab.</div>
       </div>
 
       <!-- HOME DASHBOARD -->
@@ -494,9 +496,9 @@
           </div>
         </div>
         <div class="metric-row" style="margin-bottom:16px" data-widget="metrics">
-          <div class="metric-tile"><small>🟢 Friends Online</small><b id="homeFriendsOnline">—</b></div>
-          <div class="metric-tile"><small>🌐 VRChat Players</small><b id="homeVrcOnline">—</b></div>
-          <div class="metric-tile"><small>🖥 · 🥽 Steam · Quest</small><b id="homeVrcPlatforms">—</b></div>
+          <div class="metric-tile"><small>🟢 Friends Online</small><b id="homeFriendsOnline"> - </b></div>
+          <div class="metric-tile"><small>🌐 VRChat Players</small><b id="homeVrcOnline"> - </b></div>
+          <div class="metric-tile"><small>🖥 · 🥽 Steam · Quest</small><b id="homeVrcPlatforms"> - </b></div>
         </div>
         <div class="card" style="margin-bottom:16px" data-widget="quick">
           <h3>🚀 Quick Access</h3>
@@ -552,7 +554,7 @@
 
         <div class="card">
           <h3>⌨️ <span data-i18n="liveTyping.title">Live Typing</span> <span class="muted" style="font-size:.72rem" data-i18n="liveTyping.subtitle">(sends as you type, like VRChat's own chatbox)</span></h3>
-          <textarea id="liveTypingInput" rows="3" data-i18n-ph="liveTyping.placeholder" placeholder="Type here — this sends to the chatbox automatically every few seconds as you type. Keep typing past 144 chars; VRChat will show '…' + the end of your message." style="width:100%;resize:vertical"></textarea>
+          <textarea id="liveTypingInput" rows="3" data-i18n-ph="liveTyping.placeholder" placeholder="Type here - this sends to the chatbox automatically every few seconds as you type. Keep typing past 144 chars; VRChat will show '…' + the end of your message." style="width:100%;resize:vertical"></textarea>
           <div class="row" style="margin-top:6px;justify-content:space-between;align-items:center">
             <span class="muted" id="liveTypingCount" style="font-size:.75rem">0 chars</span>
             <button class="btn ghost" id="liveTypingClear" style="padding:4px 10px;font-size:.75rem" data-i18n="common.clear">Clear</button>
@@ -604,8 +606,9 @@
               <b>Twitch:</b> {twitch}=followers · {twitchlive}=viewers<br>
               <b>Kick:</b> {kick}=followers · {kicklive}=viewers<br>
               <b>Terrors of Nowhere:</b> {ton}=summary · {tonround} · {tonterror} · {tonmap} · {tonalive} · {tonplayers} · {tonrounds} · {tondeaths} · {tonsurvivals} · {tonwinrate} · {tondamage} · {tonstuns}<br>
-              <b>Weather:</b> {weather} <i>(enable + set a city on the Weather tab — also has its own Off/Own line/Rotate toggle above, no preset needed)</i><br>
-              <b>Other:</b> {window} {world}
+              <b>Weather:</b> {weather} <i>(enable + set a city on the Weather tab - also has its own Off/Own line/Rotate toggle above, no preset needed)</i><br>
+              <b>World:</b> {world} · {players}=in your instance · {capacity}=instance cap · {joins}=joined since you arrived · {leaves}=left · {seen}=different people seen · {peak}=most at once · {worldtotal}=everyone in this world (all instances)<br>
+              <b>Other:</b> {window}
             </div>
           </details>
           <textarea id="presetsText" rows="6"></textarea>
@@ -628,14 +631,14 @@
               Sent over OSC to VRChat (<code>127.0.0.1:9000</code>) every audio frame. Add each as
               an <b>Expression&nbsp;Parameter</b> + Animator parameter. The avatar parameter name is
               the part after <code>/avatar/parameters/</code>. Floats range <b>0.0&nbsp;–&nbsp;0.92</b>
-              (not 1.0 — output is clamped).<br><br>
-              <b>Float</b> <code>VRCOSC/NekoSuneApps/Audiolink/Low</code> — band 0<br>
-              <b>Float</b> <code>VRCOSC/NekoSuneApps/Audiolink/Bass</code> — band 1<br>
-              <b>Float</b> <code>VRCOSC/NekoSuneApps/Audiolink/Mid</code> — band 2<br>
-              <b>Float</b> <code>VRCOSC/NekoSuneApps/Audiolink/Treble</code> — band 3<br>
-              <b>Float</b> <code>VRCOSC/NekoSuneApps/Audiolink/Volume</code> — average of the 4 bands<br>
-              <b>Float</b> <code>VRCOSC/NekoSuneApps/Audiolink/Peak</code> — max of the 4 bands<br>
-              <b>Bool</b> <code>VRCOSC/NekoSuneApps/Audiolink/Beat</code> — true while Peak&nbsp;&gt;&nbsp;0.65<br><br>
+              (not 1.0 - output is clamped).<br><br>
+              <b>Float</b> <code>VRCOSC/NekoSuneApps/Audiolink/Low</code> - band 0<br>
+              <b>Float</b> <code>VRCOSC/NekoSuneApps/Audiolink/Bass</code> - band 1<br>
+              <b>Float</b> <code>VRCOSC/NekoSuneApps/Audiolink/Mid</code> - band 2<br>
+              <b>Float</b> <code>VRCOSC/NekoSuneApps/Audiolink/Treble</code> - band 3<br>
+              <b>Float</b> <code>VRCOSC/NekoSuneApps/Audiolink/Volume</code> - average of the 4 bands<br>
+              <b>Float</b> <code>VRCOSC/NekoSuneApps/Audiolink/Peak</code> - max of the 4 bands<br>
+              <b>Bool</b> <code>VRCOSC/NekoSuneApps/Audiolink/Beat</code> - true while Peak&nbsp;&gt;&nbsp;0.65<br><br>
               Names are case-sensitive; <code>/</code> is allowed in VRChat parameter names. Mark the
               params <b>synced</b> if other players should see the reaction (≈49 bits), or leave them
               <b>local</b> to save parameter memory. Enable OSC in VRChat (Radial&nbsp;Menu →
@@ -726,9 +729,9 @@
             <h3>🎬 TikTok <span class="pill off" id="tiktokState">offline</span></h3>
             <label>TikTok username (must be live)</label>
             <input type="text" id="tiktokUser" placeholder="@username" />
-            <label style="margin-top:8px">Euler Stream API key (optional, fixes signing errors — free at eulerstream.com)</label>
+            <label style="margin-top:8px">Euler Stream API key (optional, fixes signing errors - free at eulerstream.com)</label>
             <input type="password" id="tiktokSignKey" placeholder="sign api key" />
-            <div class="stat-big" id="tiktokFollowers">—</div>
+            <div class="stat-big" id="tiktokFollowers"> - </div>
             <div class="muted" id="tiktokMeta">followers</div>
             <div class="row" style="margin-top:10px">
               <button class="btn" id="tiktokFollowersStart">Track followers</button>
@@ -744,13 +747,13 @@
             <h3>🟣 Twitch <span class="pill off" id="twitchState">offline</span></h3>
             <div class="subcard"><div class="muted" id="twitchLiveAccount">No Twitch OAuth account configured.</div></div>
             <button class="btn ghost" id="twitchOpenOAuth" style="margin-top:8px">OAuth account settings</button>
-            <div class="stat-big" id="twitchFollowers">—</div><div class="muted">followers</div>
+            <div class="stat-big" id="twitchFollowers"> - </div><div class="muted">followers</div>
             <div class="row" style="margin-top:10px"><button class="btn" id="twitchConnect">Start</button><button class="btn ghost" id="twitchDisconnect">Stop</button></div>
           </div>
           <div class="card">
             <h3>🟢 Kick <span class="pill off" id="kickState">offline</span></h3>
             <label>Channel slug</label><input type="text" id="kickSlug" placeholder="channelname" />
-            <div class="stat-big" id="kickFollowers">—</div><div class="muted">followers</div>
+            <div class="stat-big" id="kickFollowers"> - </div><div class="muted">followers</div>
             <div class="row" style="margin-top:10px"><button class="btn" id="kickConnect">Connect</button><button class="btn ghost" id="kickDisconnect">Stop</button></div>
           </div>
         </div>
@@ -812,7 +815,7 @@
 
         <div class="card">
           <h3>🎙 Voice Assistant</h3>
-          <div class="muted" style="font-size:.75rem;margin-bottom:8px">Say your wake word, then a command — checks a friend's status, who's online, your own status, changes your status text (never your bio), or sends an SOS to trusted friends. Listens through an actual microphone (picked below), separate from the Desktop STT card on the Translation tab (which listens to desktop/system audio, not your voice) — it only reuses that card's speech-to-text engine/API key settings.</div>
+          <div class="muted" style="font-size:.75rem;margin-bottom:8px">Say your wake word, then a command - checks a friend's status, who's online, your own status, changes your status text (never your bio), or sends an SOS to trusted friends. Listens through an actual microphone (picked below), separate from the Desktop STT card on the Translation tab (which listens to desktop/system audio, not your voice) - it only reuses that card's speech-to-text engine/API key settings.</div>
           <div class="grid cols-2">
             <div><label>Microphone</label><select id="assistantMicDevice"></select></div>
             <div><label>Wake word</label><input type="text" id="assistantWakeWord" placeholder="e.g. nova" /></div>
@@ -830,14 +833,14 @@
           <label style="margin-top:8px">Web search <span class="muted" style="font-size:.7rem">(used for "what's the news"-style questions and anything needing current info)</span></label>
           <select id="assistantSearchProvider">
             <option value="searxng">NekoSune Search / SearXNG (real web results)</option>
-            <option value="duckduckgo">DuckDuckGo (no setup, limited — instant-answer only, often returns nothing)</option>
+            <option value="duckduckgo">DuckDuckGo (no setup, limited - instant-answer only, often returns nothing)</option>
           </select>
           <div id="assistantSearxngRow" style="margin-top:8px">
             <input type="text" id="assistantSearxngEndpoint" placeholder="https://search.nekosunevr.co.uk/api/search" />
           </div>
           <label style="margin-top:8px">Trusted friends (for SOS) <span class="muted" style="font-size:.7rem">comma-separated display names, must be on your friends list</span></label>
           <input type="text" id="assistantTrustedFriends" placeholder="name1, name2" />
-          <label class="switch" style="margin-top:8px"><input type="checkbox" id="assistantEnableReplay"> Enable instant-replay clip for SOS <span class="muted" style="font-size:.7rem">(needs a separate screen-share prompt; optional — voice commands work without it)</span></label>
+          <label class="switch" style="margin-top:8px"><input type="checkbox" id="assistantEnableReplay"> Enable instant-replay clip for SOS <span class="muted" style="font-size:.7rem">(needs a separate screen-share prompt; optional - voice commands work without it)</span></label>
           <div class="grid cols-2" style="margin-top:8px">
             <div><label>Instant-replay length</label>
               <select id="assistantReplayMinutes">
@@ -846,7 +849,7 @@
                 <option value="10">10 minutes</option>
               </select>
             </div>
-            <div><label>SOS webhook URL <span class="muted" style="font-size:.7rem">(Discord, optional — sends the replay clip)</span></label><input type="text" id="assistantSosWebhook" placeholder="https://discord.com/api/webhooks/..." /></div>
+            <div><label>SOS webhook URL <span class="muted" style="font-size:.7rem">(Discord, optional - sends the replay clip)</span></label><input type="text" id="assistantSosWebhook" placeholder="https://discord.com/api/webhooks/..." /></div>
           </div>
           <div class="row" style="margin-top:10px;gap:8px">
             <button class="btn" id="assistantToggle">Start listening</button>
@@ -890,7 +893,7 @@
           <div id="ttsTiktokRow" style="margin-top:8px">
             <label>Voice</label><select id="ttsTiktokVoice"></select>
             <label style="margin-top:8px">Custom proxy URL <span class="muted">(optional)</span></label><input type="text" id="ttsTiktokProxy" placeholder="https://your-proxy.example/api/generation" />
-            <div class="muted" style="font-size:.72rem;margin-top:4px">TikTok TTS goes through free community proxies that sometimes shut down. If it stops working, paste another compatible proxy (or your own) here — it's tried first, the built-in ones after.</div>
+            <div class="muted" style="font-size:.72rem;margin-top:4px">TikTok TTS goes through free community proxies that sometimes shut down. If it stops working, paste another compatible proxy (or your own) here - it's tried first, the built-in ones after.</div>
           </div>
           <div id="ttsElevenRow" style="margin-top:8px">
             <label>API key</label><input type="password" id="ttsElevenKey" placeholder="key" />
@@ -978,7 +981,7 @@
           <div id="ttsOpenaiCompatRow" style="margin-top:8px">
             <label>Preset <span class="muted" style="font-size:.7rem">(fills the fields below)</span></label>
             <select id="ttsOcPreset">
-              <option value="">— pick a server —</option>
+              <option value=""> - pick a server - </option>
               <optgroup label="Self-hosted (free, on your PC / server)">
                 <option value="kokoro">Kokoro-FastAPI</option>
                 <option value="orpheus">Orpheus-FastAPI</option>
@@ -1027,6 +1030,21 @@
           </div>
           <audio id="ttsEngineAudio" style="display:none"></audio>
           <div class="muted" id="ttsEngineStatus" style="margin-top:6px;font-size:.78rem"></div>
+          <details id="rvcBox" style="margin-top:10px">
+            <summary style="cursor:pointer">🎭 RVC voice <span class="pill" id="rvcState">off</span></summary>
+            <div class="muted" style="font-size:.75rem;margin:6px 0">Re-voices whatever the TTS engine above says with an RVC voice model (Retrieval-based Voice Conversion). Needs an <a href="https://github.com/daswer123/rvc-python" target="_blank">rvc-python</a> server: <code>python -m rvc_python api -p 5050</code>, with each model in its <code>rvc_models</code> folder (a .pth, plus an .index for better quality). If conversion fails, the original voice plays.</div>
+            <label class="switch"><input type="checkbox" id="rvcEnabled"> Speak with an RVC voice</label>
+            <div class="grid cols-2" style="margin-top:6px">
+              <div><label>RVC server URL</label><input type="text" id="rvcEndpoint" placeholder="http://localhost:5050"></div>
+              <div><label>Voice model</label><div class="row" style="gap:6px"><input type="text" id="rvcModel" list="rvcModelList" placeholder="model folder name" style="flex:1"><button class="btn ghost" id="rvcRefresh" title="Load the server's models" style="padding:4px 10px">↻</button></div><datalist id="rvcModelList"></datalist></div>
+              <div><label>Pitch (semitones, -24 … 24)</label><input type="number" id="rvcPitch" min="-24" max="24" step="1" value="0"></div>
+              <div><label>Pitch method</label><select id="rvcMethod"><option value="rmvpe">rmvpe (best, recommended)</option><option value="harvest">harvest</option><option value="crepe">crepe</option><option value="pm">pm (fastest)</option></select></div>
+              <div><label>Index rate (0 … 1)</label><input type="number" id="rvcIndexRate" min="0" max="1" step="0.05" value="0.5"></div>
+              <div><label>Protect consonants (0 … 0.5)</label><input type="number" id="rvcProtect" min="0" max="0.5" step="0.01" value="0.33"></div>
+            </div>
+            <div class="muted" style="font-size:.72rem;margin-top:4px">Tip: +12 turns a male TTS voice into a female model's range, -12 the other way. With the Windows built-in voice, KitsuNexus renders the speech to audio first so it can be converted.</div>
+            <div class="muted" id="rvcOut" style="font-size:.78rem;margin-top:6px"></div>
+          </details>
         </div>
 
         <div class="card">
@@ -1038,8 +1056,11 @@
             <option value="local">Local (offline, downloads a model on first use)</option>
           </select>
           <div id="sttCloudRow" class="grid cols-2" style="margin-top:8px">
-            <div><label>Provider</label><select id="sttCloudProvider"><option value="openai">OpenAI</option><option value="groq">Groq</option></select></div>
+            <div><label>Provider</label><select id="sttCloudProvider"><option value="openai">OpenAI Whisper</option><option value="groq">Groq Whisper</option></select></div>
             <div><label>API key</label><input type="password" id="sttCloudKey" placeholder="key" /></div>
+            <div id="sttCloudUrlBox"><label>Server URL</label><input type="text" id="sttCloudBaseUrl" placeholder="http://localhost:8000/v1" /></div>
+            <div><label>Model <span class="muted" style="font-size:.7rem">(blank = default)</span></label><input type="text" id="sttCloudModel" placeholder="" /></div>
+            <div class="muted" id="sttCloudHint" style="font-size:.72rem;grid-column:1 / -1"></div>
           </div>
           <div id="sttLocalRow" style="margin-top:8px">
             <label>Model size</label>
@@ -1049,9 +1070,9 @@
               <option value="small">Small (slower, more accurate)</option>
               <option value="medium">Medium (slower, more accurate)</option>
               <option value="large">Large v3 (slowest, most accurate)</option>
-              <option value="turbo">Large v3 Turbo (faster whisper — near-large accuracy, ~8x faster)</option>
+              <option value="turbo">Large v3 Turbo (faster whisper - near-large accuracy, ~8x faster)</option>
             </select>
-            <div class="muted" style="font-size:.72rem;margin-top:4px">Uses your GPU automatically if available (falls back to CPU). Larger models download once on first use (up to a few GB) — the app will show progress below.</div>
+            <div class="muted" style="font-size:.72rem;margin-top:4px">Uses your GPU automatically if available (falls back to CPU). Larger models download once on first use (up to a few GB) - the app will show progress below.</div>
             <div id="sttLocalProgressWrap" style="display:none;margin-top:6px">
               <div style="height:6px;border-radius:3px;background:var(--panel2,#1a1a1a);overflow:hidden"><div id="sttLocalProgressBar" style="height:100%;width:0%;background:var(--accent,#7c5cff)"></div></div>
               <div id="sttLocalProgressText" class="muted" style="font-size:.72rem;margin-top:3px"></div>
@@ -1081,7 +1102,7 @@
           <div class="grid cols-2">
             <div><label>OCR language</label>
               <select id="ocrLang">
-                <optgroup label="Auto — reads several languages">
+                <optgroup label="Auto - reads several languages">
                 <option value="fast_latin">Fast: English + Spanish (also reads most Latin-alphabet languages) - recommended</option>
                 <option value="auto_latin">Auto: Latin (English, Spanish, French, German, Italian, Portuguese, Dutch, Polish)</option>
                 <option value="auto_latin_cyrillic">Auto: Latin + Cyrillic (adds Russian, Ukrainian)</option>
@@ -1147,18 +1168,29 @@
           <div class="card">
             <h3>🖥 Component stats <span class="pill" id="statsState">off</span></h3>
             <label class="switch"><input type="checkbox" id="enableStats"> Enable polling</label>
-            <div id="statsOut" class="muted" style="margin-top:10px;white-space:pre-line">—</div>
+            <div id="statsOut" class="muted" style="margin-top:10px;white-space:pre-line"> - </div>
+          </div>
+          <div class="card" id="hwmonCard">
+            <h3>🌡 CPU temperature <span class="pill" id="hwmonState">…</span></h3>
+            <div class="muted" style="font-size:.78rem">Windows only gives the CPU temperature to programs running as admin. KitsuNexus stays a normal app: the free, open-source <a href="https://github.com/LibreHardwareMonitor/LibreHardwareMonitor" target="_blank">LibreHardwareMonitor</a> reads the sensors (it asks for admin when it starts) and KitsuNexus reads its numbers locally. It's downloaded from its official GitHub release and checked against GitHub's SHA-256 before use, and it starts minimised to the tray. On its first start it may ask to install its sensor driver (PawnIO).</div>
+            <div class="muted" id="hwmonOut" style="margin:8px 0;font-size:.8rem"></div>
+            <div class="row" style="gap:6px;flex-wrap:wrap">
+              <button class="btn" id="hwmonInstall">Download &amp; start</button>
+              <button class="btn ghost" id="hwmonStart">Start</button>
+              <button class="btn ghost" id="hwmonStop">Stop</button>
+            </div>
+            <label class="switch" style="margin-top:8px"><input type="checkbox" id="hwmonAuto"> Start it with Windows and with KitsuNexus, without asking each time <span class="muted">(asks for admin once to set up)</span></label>
           </div>
           <div class="card">
             <h3>🌐 Network <span class="pill" id="netState">off</span></h3>
             <label class="switch"><input type="checkbox" id="enableNet"> Enable polling</label>
-            <div id="netOut" class="muted" style="margin-top:10px">—</div>
+            <div id="netOut" class="muted" style="margin-top:10px"> - </div>
           </div>
           <div class="card">
             <h3>🪟 Window activity <span class="pill" id="winState">off</span></h3>
             <label class="switch"><input type="checkbox" id="enableWindow"> Track active window</label>
             <label class="switch"><input type="checkbox" id="winShowTitle"> Show full window title (not just the app name)</label>
-            <div id="winOut" class="muted" style="margin-top:10px">—</div>
+            <div id="winOut" class="muted" style="margin-top:10px"> - </div>
           </div>
           <div class="card">
             <h3>🔋 VR gear battery <span class="pill" id="vrState">off</span></h3>
@@ -1167,11 +1199,11 @@
           </div>
           <div class="card">
             <h3>👻 Terrors of Nowhere <span class="pill" id="tonState">off</span></h3>
-            <div class="muted" style="font-size:.72rem;margin-bottom:6px">✅ Reads ToN <b>automatically from VRChat's log</b> — save codes (auto-decoded to achievements), round type, map, deaths &amp; stuns — <b>no ToNSaveManager needed</b>. ToNSaveManager is optional and adds the richest live data + lifetime stats.</div>
+            <div class="muted" style="font-size:.72rem;margin-bottom:6px">✅ Reads ToN <b>automatically from VRChat's log</b> - save codes (auto-decoded to achievements), round type, map, deaths &amp; stuns - <b>no ToNSaveManager needed</b>. ToNSaveManager is optional and adds the richest live data + lifetime stats.</div>
             <label class="switch"><input type="checkbox" id="enableTon"> Connect to ToNSaveManager <span class="muted">(optional)</span></label>
             <label style="margin-top:8px">WebSocket port</label>
             <input type="number" id="tonPort" value="11398" min="1" max="65535" />
-            <div id="tonOut" class="muted" style="margin-top:10px">—</div>
+            <div id="tonOut" class="muted" style="margin-top:10px"> - </div>
             <details style="margin-top:10px">
               <summary class="muted" style="cursor:pointer">Stats &amp; achievements</summary>
               <div id="tonStatsGrid" style="font-size:.8rem; margin-top:8px"></div>
@@ -1186,14 +1218,14 @@
         </div>
       </section>
 
-      <!-- TERRORS OF NOWHERE REFERENCE (fully native — no embeds) -->
+      <!-- TERRORS OF NOWHERE REFERENCE (fully native - no embeds) -->
       <section id="tonref" class="tabpanel">
         <div class="card">
-          <h3>👻 Terrors of Nowhere — Reference <span class="pill off" id="tonConnState">connecting…</span> <span class="pill" id="tonCacheState">—</span></h3>
+          <h3>👻 Terrors of Nowhere - Reference <span class="pill off" id="tonConnState">connecting…</span> <span class="pill" id="tonCacheState"> - </span></h3>
           <div class="muted" id="tonLiveInfo" style="font-size:.8rem">Connecting to ToNSaveManager…</div>
-          <div class="muted" id="tonCacheInfo" style="font-size:.78rem">—</div>
+          <div class="muted" id="tonCacheInfo" style="font-size:.78rem"> - </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px;padding-top:8px;border-top:1px solid var(--line,#2a2a3a)">
-            <span class="muted" style="font-size:.74rem">ToNSaveManager app <span class="pill off" id="tonMgrState">—</span></span>
+            <span class="muted" style="font-size:.74rem">ToNSaveManager app <span class="pill off" id="tonMgrState"> - </span></span>
             <button class="btn ghost" id="tonMgrInstall" style="font-size:.74rem">⬇ Install</button>
             <button class="btn ghost" id="tonMgrStart" style="font-size:.74rem">▶ Start</button>
             <button class="btn ghost" id="tonMgrStop" style="font-size:.74rem">■ Stop</button>
@@ -1222,7 +1254,7 @@
             <button class="btn ghost tonCat" data-toncat="rounds">🎲 Rounds</button>
             <button class="btn ghost" id="tonRefresh" style="margin-left:auto" title="Update the cached data from the source sites">↻ Refresh</button>
           </div>
-          <input id="tonSearch" placeholder="Search names &amp; unlock hints…" style="margin-bottom:8px" />
+          <input type="text" id="tonSearch" placeholder="Search names &amp; unlock hints…" style="margin-bottom:8px" />
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;align-items:center">
             <span class="muted" style="font-size:.72rem">Show:</span>
             <button class="btn ghost tonFilter active" data-tonfilter="all">All</button>
@@ -1246,22 +1278,22 @@
           </div>
           <div class="card">
             <h3>📜 Round history</h3>
-            <div id="tonRoundHistory" style="max-height:300px;overflow:auto;font-size:.8rem">—</div>
+            <div id="tonRoundHistory" style="max-height:300px;overflow:auto;font-size:.8rem"> - </div>
           </div>
           <div class="card">
-            <h3>💾 Save backups <span class="pill" id="tonSaveState">—</span></h3>
+            <h3>💾 Save backups <span class="pill" id="tonSaveState"> - </span></h3>
             <div class="muted" style="font-size:.74rem">Auto-captured from the game's save code, with date/time. Click <b>Copy</b> to put a code on your clipboard, then paste it in-game to restore.</div>
             <div style="margin-top:10px;padding:8px;border:1px solid var(--accent,#7c5cff);border-radius:8px">
               <div style="font-weight:600;font-size:.82rem">📥 Paste your save code to catch up</div>
-              <div class="muted" style="font-size:.72rem;margin:2px 0 6px">Paste your <code>[START]…[END]</code> code and click <b>Import</b> — it's backed up and your achievements are read and ticked on the board automatically.</div>
+              <div class="muted" style="font-size:.72rem;margin:2px 0 6px">Paste your <code>[START]…[END]</code> code and click <b>Import</b> - it's backed up and your achievements are read and ticked on the board automatically.</div>
               <textarea id="tonSaveImport" rows="2" placeholder="Paste a [START]…[END] save code here…" style="width:100%;font-family:monospace;font-size:.66rem"></textarea>
               <div class="row" style="gap:6px;margin-top:6px;align-items:center">
                 <button class="btn" id="tonSaveImportBtn">⬆ Import &amp; catch up</button>
                 <span class="muted" id="tonSaveImportMsg" style="font-size:.72rem"></span>
               </div>
             </div>
-            <div class="muted" style="font-size:.72rem;margin-top:10px">Backed-up codes — tap <b>Copy</b> to put one on your clipboard (no need to highlight anything):</div>
-            <div id="tonSavesList" style="max-height:220px;overflow:auto;margin-top:6px;font-size:.8rem">—</div>
+            <div class="muted" style="font-size:.72rem;margin-top:10px">Backed-up codes - tap <b>Copy</b> to put one on your clipboard (no need to highlight anything):</div>
+            <div id="tonSavesList" style="max-height:220px;overflow:auto;margin-top:6px;font-size:.8rem"> - </div>
             <button class="btn ghost" id="tonSavesClear" style="margin-top:8px">Clear backups</button>
           </div>
         </div>
@@ -1333,7 +1365,7 @@
           <div class="subcard" style="margin-top:10px">
           <h4>Live reading and session</h4>
           <div class="row"><button class="btn" id="hrStart">Start monitoring</button><button class="btn ghost" id="hrStop">Stop</button></div>
-          <div class="stat-big" id="hrOut" style="margin-top:8px">—</div><div class="muted" id="hrSub">bpm</div>
+          <div class="stat-big" id="hrOut" style="margin-top:8px"> - </div><div class="muted" id="hrSub">bpm</div>
           <hr style="border:none;border-top:1px solid var(--border);margin:12px 0" />
           <div class="row" style="justify-content:space-between"><label style="margin:0">Session history</label><button class="btn ghost" id="hrClear" style="padding:4px 10px;font-size:.78rem">Clear</button></div>
           <div id="hrSessions" class="muted" style="font-size:.78rem;margin-top:6px;max-height:160px;overflow:auto">No saved sessions yet.</div>
@@ -1421,7 +1453,7 @@
       <section id="discord" class="tabpanel">
         <div class="card">
           <h3>💜 Discord <span class="pill off" id="discordState">off</span></h3>
-          <label>Discord Application (Client) ID <span class="muted" style="font-size:.72rem">(fixed — the official KitsuNexus app)</span></label>
+          <label>Discord Application (Client) ID <span class="muted" style="font-size:.72rem">(fixed - the official KitsuNexus app)</span></label>
           <input type="text" id="discordAppId" placeholder="application id" disabled readonly title="Default Discord Rich Presence Application ID supplied by your KitsuNexus server (read-only)" />
           <label style="margin-top:8px">Client Secret (only for voice detection)</label>
           <input type="password" id="discordSecret" placeholder="client secret (optional)" />
@@ -1435,17 +1467,17 @@
           </div>
 
           <hr style="border:none;border-top:1px solid var(--line,#23233a);margin:12px 0" />
-          <label>VRChat status <span class="muted" style="font-size:.72rem">(controls what your presence reveals — not your Discord status)</span></label>
+          <label>VRChat status <span class="muted" style="font-size:.72rem">(controls what your presence reveals - not your Discord status)</span></label>
           <div class="grid cols-2" style="margin-top:6px">
             <select id="discordVrcStatus">
-              <option value="join">🔵 Join Me — show world + join button</option>
-              <option value="active" selected>🟢 Active — show world + join button</option>
-              <option value="ask">🟠 Ask Me — hide world</option>
-              <option value="busy">🔴 Do Not Disturb — hide world</option>
+              <option value="join">🔵 Join Me - show world + join button</option>
+              <option value="active" selected>🟢 Active - show world + join button</option>
+              <option value="ask">🟠 Ask Me - hide world</option>
+              <option value="busy">🔴 Do Not Disturb - hide world</option>
             </select>
             <label class="switch"><input type="checkbox" id="discordShowWorld" checked> Show VRChat world + Join button</label>
           </div>
-          <label style="margin-top:8px">VRChat profile URL <span class="muted" style="font-size:.72rem">(optional — auto-detected from VRChat log)</span></label>
+          <label style="margin-top:8px">VRChat profile URL <span class="muted" style="font-size:.72rem">(optional - auto-detected from VRChat log)</span></label>
           <input type="text" id="discordVrcProfile" placeholder="https://vrchat.com/home/user/usr_..." />
           <div class="grid cols-2" style="margin-top:8px">
             <label class="switch"><input type="checkbox" id="discordShowHr" checked> ❤️ Show heart rate in presence</label>
@@ -1455,7 +1487,7 @@
           <div class="row" style="margin-top:10px"><button class="btn" id="discordStart">Connect</button><button class="btn ghost" id="discordStop">Stop</button></div>
           <div class="muted" id="discordOut" style="margin-top:8px">Not connected</div>
           <div class="muted" id="discordWorldOut" style="margin-top:4px;font-size:.78rem">World: not detected</div>
-          <div class="muted" style="font-size:.72rem; margin-top:4px">Voice detection needs Discord's private voice scope (approved apps only) — falls back to Rich Presence if rejected. See Docs.</div>
+          <div class="muted" style="font-size:.72rem; margin-top:4px">Voice detection needs Discord's private voice scope (approved apps only) - falls back to Rich Presence if rejected. See Docs.</div>
         </div>
 
         <div class="card">
@@ -1476,7 +1508,7 @@
           </div>
 
           <div id="botOfficialFields" style="display:none">
-            <div class="muted" style="font-size:.75rem;margin:8px 0">No token or bot setup needed — log in with your own Discord account and KitsuNexus's official shared bot reads your voice state (and can server-mute/deafen you) the same way, as long as it's already in the server you're calling from.</div>
+            <div class="muted" style="font-size:.75rem;margin:8px 0">No token or bot setup needed - log in with your own Discord account and KitsuNexus's official shared bot reads your voice state (and can server-mute/deafen you) the same way, as long as it's already in the server you're calling from.</div>
             <label>Backend URL <span class="muted" style="font-size:.72rem">(self-hosting? point this at your own deployment instead)</span></label>
             <input type="text" id="nekosuneBackendUrl" placeholder="https://kitsunexus.nekosunevr.co.uk" />
             <div class="row" style="margin-top:8px"><button class="btn" id="discordIdentityLogin">Login with Discord</button><button class="btn ghost" id="discordIdentityLogout">Log out</button></div>
@@ -1497,6 +1529,17 @@
             <div class="muted" style="margin:8px 0">Shows separate notices for VRChat staff joining and players on your own block list. Sign into VRChat in KitsuNexus. Each desktop notice lasts 20 seconds and plays the VRChat disconnect sound once. Multiple notices appear in order.</div>
             <div class="muted" style="margin:8px 0">Needs player IDs from local VRChat logs and visible staff tags. Cannot detect who blocked you.</div>
             <button class="btn" id="joinAlertTest">Test notification &amp; sound</button>
+          </div>
+          <div class="card">
+            <h3>KitsuNexus safety alerts <span class="pill" id="safetyState">…</span></h3>
+            <label><input type="checkbox" id="safetyAlertsEnabled" checked> Enable safety alerts</label>
+            <label style="display:block"><input type="checkbox" id="ipGrabberAlertsEnabled" checked> IP grabber detection (video players, world string &amp; image downloads)</label>
+            <label style="display:block"><input type="checkbox" id="safetyListAlertsEnabled" checked> Child-safety &amp; crasher lists (players, avatars, groups)</label>
+            <label style="display:block"><input type="checkbox" id="jbcTagsEnabled" checked> Just B Club rank tags on profiles</label>
+            <label style="display:block"><input type="checkbox" id="safetyAlertsPopup" checked> Centre-screen popup (always shown in the VR HUD feed)</label>
+            <div class="muted" style="margin:8px 0">IP grabbers are checked on this PC from your VRChat log - the URLs are never uploaded. The lists and Just B Club tags come only from <b>kitsunexus.nekosunevr.co.uk</b> and need this app paired with it in Settings › Cloud Sync. Links straight to an IP address only show in the HUD feed, since some normal streams do that.</div>
+            <div class="muted" id="safetyOut" style="margin:8px 0"></div>
+            <button class="btn" id="safetyAlertTest">Test safety alert</button> <button class="btn ghost" id="safetyRefresh">Refresh lists</button>
           </div>
           <div class="card">
             <h3>Possible lobby crash alert</h3>
@@ -1522,7 +1565,7 @@
           <div class="card">
             <h3>🖥 OBS Overlay</h3>
             <div id="overlayNotPaired" class="muted">
-              This overlay is hosted by your KitsuNexus server, not this app — pair a device in
+              This overlay is hosted by your KitsuNexus server, not this app - pair a device in
               <b>Settings ▸ Cloud Sync</b> first to get your overlay URL.
             </div>
             <div id="overlayPaired" style="display:none">
@@ -1553,7 +1596,7 @@
       <section id="vrchat" class="tabpanel">
         <div class="card">
           <h3>🔐 VRChat Account <span class="pill off" id="vrcAcctState">logged out</span></h3>
-          <div class="muted" style="font-size:.75rem;margin-bottom:8px">Logs into the VRChat API to auto-detect your status (🟢/🔵/🟠/🔴) and drive the Discord world gate. Your password is never stored — only the session cookie.</div>
+          <div class="muted" style="font-size:.75rem;margin-bottom:8px">Logs into the VRChat API to auto-detect your status (🟢/🔵/🟠/🔴) and drive the Discord world gate. Your password is never stored - only the session cookie.</div>
           <div class="grid cols-2">
             <div><label>Username / email</label><input type="text" id="vrcUser" placeholder="username" autocomplete="off" /></div>
             <div><label>Password</label><input type="password" id="vrcPass" placeholder="password" autocomplete="off" /></div>
@@ -1594,9 +1637,9 @@
           <div id="peImageOut" class="muted" role="status" style="margin-top:6px"></div>
           <label style="margin-top:10px">Bio prefabs</label>
           <div class="muted" style="font-size:.72rem;margin-bottom:4px">Save the bio above as a reusable prefab; load one to drop it into the editor, then Save profile to apply.</div>
-          <div class="row"><select id="peBioPreset" style="flex:1"><option value="">— bio prefabs —</option></select><button class="btn ghost" id="peBioLoad">Load</button><button class="btn ghost" id="peBioSave">Save bio as prefab</button><button class="btn ghost danger" id="peBioDel">×</button></div>
+          <div class="row"><select id="peBioPreset" style="flex:1"><option value=""> - bio prefabs - </option></select><button class="btn ghost" id="peBioLoad">Load</button><button class="btn ghost" id="peBioSave">Save bio as prefab</button><button class="btn ghost danger" id="peBioDel">×</button></div>
           <label style="margin-top:10px">Status presets</label>
-          <div class="row"><select id="pePreset" style="flex:1"><option value="">— saved presets —</option></select><button class="btn ghost" id="pePresetApply">Apply</button><button class="btn ghost" id="pePresetSave">Save current</button><button class="btn ghost danger" id="pePresetDel">×</button></div>
+          <div class="row"><select id="pePreset" style="flex:1"><option value=""> - saved presets - </option></select><button class="btn ghost" id="pePresetApply">Apply</button><button class="btn ghost" id="pePresetSave">Save current</button><button class="btn ghost danger" id="pePresetDel">×</button></div>
           <div class="muted" id="peOut" style="margin-top:6px;font-size:.78rem"></div>
         </div>
       </section>
@@ -1605,14 +1648,14 @@
       <section id="quicklaunch" class="tabpanel">
         <div class="card">
           <h3>🚀 VRChat Quick Launch</h3>
-          <div class="muted" style="font-size:.75rem;margin-bottom:8px">Launch multiple simultaneous VRChat instances. Each profile below gets its own local login/settings via VRChat's <code>--profile</code> flag, so different accounts can be signed in at once. Launches the game exe directly — Steam doesn't need to be running.</div>
+          <div class="muted" style="font-size:.75rem;margin-bottom:8px">Launch multiple simultaneous VRChat instances. Each profile below gets its own local login/settings via VRChat's <code>--profile</code> flag, so different accounts can be signed in at once. Launches the game exe directly - Steam doesn't need to be running.</div>
           <label>VRChat executable</label>
           <div class="row" style="flex-wrap:wrap;gap:8px">
-            <input type="text" id="qlExePath" readonly placeholder="Not detected — click Auto-detect or Browse" style="flex:1;min-width:220px">
+            <input type="text" id="qlExePath" readonly placeholder="Not detected - click Auto-detect or Browse" style="flex:1;min-width:220px">
             <button class="btn ghost" id="qlAutoDetect">Auto-detect</button>
             <button class="btn ghost" id="qlBrowseExe">Browse…</button>
           </div>
-          <div class="muted" id="qlExeOut" style="margin-top:6px;font-size:.78rem">—</div>
+          <div class="muted" id="qlExeOut" style="margin-top:6px;font-size:.78rem"> - </div>
         </div>
 
         <div class="card">
@@ -1639,7 +1682,7 @@
 
         <div class="card">
           <h3>👤 Profiles</h3>
-          <div class="muted" style="font-size:.75rem;margin-bottom:8px">Add a row per account to launch simultaneously. Profile numbers must be unique — VRChat keeps each one's login/settings separate. Each profile also gets its own OSC ports (profile 0 = VRChat's default 9000/9001, profile N = 9000+2N/9001+2N) — profiles other than 0 are automatically mirrored into Settings → OSC's extra targets/receivers, so Chatbox/AudioLink/etc. reach every launched profile, not just the default one.</div>
+          <div class="muted" style="font-size:.75rem;margin-bottom:8px">Add a row per account to launch simultaneously. Profile numbers must be unique - VRChat keeps each one's login/settings separate. Each profile also gets its own OSC ports (profile 0 = VRChat's default 9000/9001, profile N = 9000+2N/9001+2N) - profiles other than 0 are automatically mirrored into Settings → OSC's extra targets/receivers, so Chatbox/AudioLink/etc. reach every launched profile, not just the default one.</div>
           <div id="qlProfiles"></div>
           <div class="row" style="margin-top:10px">
             <button class="btn ghost" id="qlAddProfile">+ Add profile</button>
@@ -1660,7 +1703,7 @@
         </div>
         <div class="card">
           <h3>🧩 Start apps with VRChat</h3>
-          <div class="muted" style="font-size:.75rem;margin-bottom:8px">When VRChat starts, KitsuNexus starts these programs too — always, or only in VR / only in Desktop mode — and can close them again when VRChat exits. Programs that are already running aren't started twice.</div>
+          <div class="muted" style="font-size:.75rem;margin-bottom:8px">When VRChat starts, KitsuNexus starts these programs too - always, or only in VR / only in Desktop mode - and can close them again when VRChat exits. Programs that are already running aren't started twice.</div>
           <div class="row"><button class="btn" id="alAdd">+ Add program…</button></div>
           <div id="alList" class="muted" style="margin-top:10px;font-size:.82rem">No programs yet.</div>
           <div class="muted" id="alLog" style="margin-top:6px;font-size:.75rem"></div>
@@ -1685,7 +1728,7 @@
             <div><label>Units</label><select id="weatherUnits"><option value="celsius">Celsius (°C)</option><option value="fahrenheit">Fahrenheit (°F)</option></select></div>
           </div>
           <label class="switch" style="margin-top:8px"><input type="checkbox" id="weatherEnable"> Enable weather (updates every 15 min)</label>
-          <div class="stat-big" id="weatherOut" style="margin-top:8px">—</div>
+          <div class="stat-big" id="weatherOut" style="margin-top:8px"> - </div>
           <div class="muted" id="weatherSub">Give Weather its own Off/Own line/Rotate toggle on the Chatbox tab, or use {weather} in a status preset.</div>
         </div>
       </section>
@@ -1695,7 +1738,7 @@
       <section id="facetracking" class="tabpanel">
         <div class="card">
           <h3>🙂 Face, Hand &amp; Body Tracking <span class="pill" id="ftState">off</span></h3>
-          <div class="section-note">Webcam face + hand tracking sent to VRChat over OSC — built in, no VRCFaceTracking needed. One camera drives both. Face uses the VRCFaceTracking <code>FT/v2/…</code> parameters, so avatars made for VRCFT just work; avatars without them get VRChat's native eye tracking. Hands drive <code>HT/…</code> avatar parameters. Everything is processed on your PC — this window has no network access.</div>
+          <div class="section-note">Webcam face + hand tracking sent to VRChat over OSC - built in, no VRCFaceTracking needed. One camera drives both. Face uses the VRCFaceTracking <code>FT/v2/…</code> parameters, so avatars made for VRCFT just work; avatars without them get VRChat's native eye tracking. Hands drive <code>HT/…</code> avatar parameters. Everything is processed on your PC - this window has no network access.</div>
           <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:10px">
             <div style="flex:1;min-width:220px"><label>Camera</label><select id="ftCamera"><option value="">Default camera</option></select></div>
             <div><label>Resolution</label><select id="ftRes"><option value="auto">Auto</option></select></div>
@@ -1708,7 +1751,7 @@
             <button class="btn ghost" id="ftStop">■ Stop</button>
             <label class="switch" style="margin-left:auto"><input type="checkbox" id="ftAutoStart"> Start with KitsuNexus</label>
           </div>
-          <div class="muted" id="ftOut" style="margin-top:6px;font-size:.78rem">—</div>
+          <div class="muted" id="ftOut" style="margin-top:6px;font-size:.78rem"> - </div>
         </div>
         <div class="grid cols-2">
           <div class="card">
@@ -1729,7 +1772,7 @@
               <label class="switch"><input type="checkbox" id="ftMirror"> Camera image is already mirrored</label>
               <label class="switch" title="Tracking on your graphics card is much faster. It turns on hardware acceleration for the whole app at the next start (slightly more power use); off = fast CPU mode."><input type="checkbox" id="ftGpu"> Use graphics card for tracking (restart KitsuNexus after changing)</label>
               <div class="muted" id="ftGpuNote" style="font-size:.74rem;padding-left:22px;display:none"></div>
-              <label class="switch" title="Ignores the avatar's parameter list — only for testing"><input type="checkbox" id="ftSendAll"> Send every parameter (testing)</label>
+              <label class="switch" title="Ignores the avatar's parameter list - only for testing"><input type="checkbox" id="ftSendAll"> Send every parameter (testing)</label>
             </div>
             <label style="margin-top:10px">Expression strength: <span id="ftIntensityV">1.0</span>×</label><input type="range" id="ftIntensity" min="0.5" max="2.5" step="0.1" value="1">
             <label>Smoothing: <span id="ftSmoothV">medium</span></label><input type="range" id="ftSmooth" min="0" max="4" step="1" value="2">
@@ -1738,16 +1781,16 @@
         </div>
         <div class="card">
           <h3>🧍 Body tracking (full body from the same camera)</h3>
-          <div class="section-note">Your whole body from the same webcam. Stand back so the camera sees you head to toe for legs. <b>VRChat only uses OSC trackers in VR mode</b> (PC VR, or Quest over Wi-Fi) — on desktop it ignores them, so desktop users get <b>body parameters</b> (<code>BT/…</code>) that an avatar animator can use to pose legs, spine and arms instead.</div>
+          <div class="section-note">Your whole body from the same webcam. Stand back so the camera sees you head to toe for legs. <b>VRChat only uses OSC trackers in VR mode</b> (PC VR, or Quest over Wi-Fi) - on desktop it ignores them, so desktop users get <b>body parameters</b> (<code>BT/…</code>) that an avatar animator can use to pose legs, spine and arms instead.</div>
           <div class="grid cols-2" style="margin-top:8px">
             <div style="display:flex;flex-direction:column;gap:6px">
               <label class="switch"><input type="checkbox" id="ftBody"> Body tracking</label>
               <div class="row" style="gap:6px;padding-left:22px;font-size:.8rem;align-items:center">Body from <select id="ftBodySource" style="width:auto"><option value="camera">Webcam</option><option value="kinect">Kinect (Xbox 360 / Kinect for Windows v1)</option></select></div>
               <div id="ftKinectRow" style="padding-left:22px;display:none">
-                <label class="switch" title="Kinect seated mode: tracks the upper body only — better sitting at a desk"><input type="checkbox" id="ftKinectSeated"> Seated mode (desk)</label>
+                <label class="switch" title="Kinect seated mode: tracks the upper body only - better sitting at a desk"><input type="checkbox" id="ftKinectSeated"> Seated mode (desk)</label>
                 <div class="muted" id="ftKinectOut" style="font-size:.74rem"></div>
               </div>
-              <label class="switch"><input type="checkbox" id="ftBodyTrackers" checked> VRChat OSC trackers (full-body IK — VR mode)</label>
+              <label class="switch"><input type="checkbox" id="ftBodyTrackers" checked> VRChat OSC trackers (full-body IK - VR mode)</label>
               <div class="row" style="flex-wrap:wrap;gap:4px 12px;padding-left:22px;font-size:.8rem" id="ftParts">
                 <label><input type="checkbox" data-part="hip"> Hip</label>
                 <label><input type="checkbox" data-part="chest"> Chest</label>
@@ -1756,7 +1799,7 @@
                 <label><input type="checkbox" data-part="elbows"> Elbows</label>
                 <label title="Lets VRChat line the trackers up with your head"><input type="checkbox" data-part="head"> Head alignment</label>
               </div>
-              <label class="switch"><input type="checkbox" id="ftBodyParams" checked> Desktop body parameters — BT/… (works without VR)</label>
+              <label class="switch"><input type="checkbox" id="ftBodyParams" checked> Desktop body parameters - BT/… (works without VR)</label>
               <label class="switch" title="Presses VRChat's Jump button (OSC /input/Jump) when the camera sees you jump. Works on any avatar, Desktop or VR. Needs your feet in view."><input type="checkbox" id="ftJump"> Jump in VRChat when I jump</label>
               <div class="row" style="gap:6px;padding-left:22px;font-size:.8rem;align-items:center">Sensitivity <select id="ftJumpSens" style="width:auto"><option value="low">Low (big jumps only)</option><option value="medium" selected>Medium</option><option value="high">High (small hops)</option></select></div>
               <label style="margin-top:6px">Your height: <span id="ftHeightV">1.70</span> m</label><input type="range" id="ftHeight" min="1.2" max="2.2" step="0.01" value="1.7">
@@ -1780,7 +1823,7 @@
           </div>
           <div class="card">
             <h3>🧍 Avatar &amp; models</h3>
-            <div id="ftAvatar" class="muted" style="font-size:.8rem">No avatar yet — change or reset your avatar in VRChat (with OSC on).</div>
+            <div id="ftAvatar" class="muted" style="font-size:.8rem">No avatar yet - change or reset your avatar in VRChat (with OSC on).</div>
             <div class="row" style="margin-top:6px"><button class="btn ghost" id="ftReloadAvatar">Re-read avatar</button></div>
             <div class="um-sec" style="margin-top:10px">Tracking models (Google MediaPipe, downloaded once)</div>
             <div id="ftModels" style="font-size:.8rem"></div>
@@ -1790,8 +1833,8 @@
           <h3>🧩 Avatar parameters</h3>
           <div class="muted" style="font-size:.78rem;line-height:1.5">
             <b>Face:</b> the VRCFaceTracking v2 set (e.g. <code>FT/v2/JawOpen</code>, <code>FT/v2/EyeLidLeft</code>, <code>FT/v2/SmileFrownLeft</code>), as Float, Bool or binary (<code>…1</code>, <code>…2</code>, <code>…4</code>, <code>…Negative</code>), plus <code>EyeTrackingActive</code> / <code>ExpressionTrackingActive</code> / <code>LipTrackingActive</code>.<br>
-            <b>Hands</b> (add these to your avatar to use them): <code>HT/LeftThumbCurl</code> … <code>HT/LeftPinkyCurl</code> (Float 0–1), <code>HT/LeftSpread</code> (Float), <code>HT/LeftGesture</code> (Int, same numbers as VRChat's GestureLeft: 1 fist, 2 open, 3 point, 4 victory, 5 rock, 6 gun, 7 thumbs up), <code>HT/LeftDetected</code> (Bool), <code>HT/LeftX</code>/<code>HT/LeftY</code> (Float −1…1) — and the same with <code>Right</code>. VRChat doesn't accept finger bones over OSC, so hands work through avatar parameters.<br>
-            <b>Body</b> (desktop; add to your avatar and drive leg/spine/arm muscle animations from them): <code>BT/LeftUpperLegX</code> / <code>…Z</code> (Float −1…1, leg forward / out to the side), <code>BT/LeftKnee</code> (Float 0–1 bend), <code>BT/LeftUpperArmX</code> / <code>…Z</code>, <code>BT/LeftElbow</code> — and the same with <code>Right</code> — plus <code>BT/SpineBend</code>, <code>BT/SpineSide</code>, <code>BT/SpineTwist</code> (Float −1…1), <code>BT/Crouch</code> (Float 0–1), <code>BT/Detected</code> and <code>BT/LegsVisible</code> (Bool). In VR the OSC trackers (<code>/tracking/trackers/1–8</code> + head) drive VRChat's real full-body IK instead.
+            <b>Hands</b> (add these to your avatar to use them): <code>HT/LeftThumbCurl</code> … <code>HT/LeftPinkyCurl</code> (Float 0–1), <code>HT/LeftSpread</code> (Float), <code>HT/LeftGesture</code> (Int, same numbers as VRChat's GestureLeft: 1 fist, 2 open, 3 point, 4 victory, 5 rock, 6 gun, 7 thumbs up), <code>HT/LeftDetected</code> (Bool), <code>HT/LeftX</code>/<code>HT/LeftY</code> (Float −1…1) - and the same with <code>Right</code>. VRChat doesn't accept finger bones over OSC, so hands work through avatar parameters.<br>
+            <b>Body</b> (desktop; add to your avatar and drive leg/spine/arm muscle animations from them): <code>BT/LeftUpperLegX</code> / <code>…Z</code> (Float −1…1, leg forward / out to the side), <code>BT/LeftKnee</code> (Float 0–1 bend), <code>BT/LeftUpperArmX</code> / <code>…Z</code>, <code>BT/LeftElbow</code> - and the same with <code>Right</code> - plus <code>BT/SpineBend</code>, <code>BT/SpineSide</code>, <code>BT/SpineTwist</code> (Float −1…1), <code>BT/Crouch</code> (Float 0–1), <code>BT/Detected</code> and <code>BT/LegsVisible</code> (Bool). In VR the OSC trackers (<code>/tracking/trackers/1–8</code> + head) drive VRChat's real full-body IK instead.
           </div>
         </div>
       </section>
@@ -1931,7 +1974,7 @@
           </div>
 
           <div class="card">
-            <h3>📏 <span data-i18n="avatarScaling.title">Avatar Scaling</span> <span class="muted" style="font-size:.72rem" data-i18n="avatarScaling.subtitle">(VRChat's native OSC height scaling — works on any avatar)</span></h3>
+            <h3>📏 <span data-i18n="avatarScaling.title">Avatar Scaling</span> <span class="muted" style="font-size:.72rem" data-i18n="avatarScaling.subtitle">(VRChat's native OSC height scaling - works on any avatar)</span></h3>
             <label class="switch"><input type="checkbox" id="avatarScalingEnable"> <span data-i18n="avatarScaling.enable">Enable avatar scaling</span></label>
             <div class="row" style="margin-top:10px;align-items:center;gap:8px">
               <label style="min-width:90px" data-i18n="avatarScaling.scaleLabel">Scale (m)</label>
@@ -1961,7 +2004,7 @@
       <section id="vrctools" class="tabpanel">
         <div class="card">
           <h3>🧰 VRChat Tools</h3>
-          <div class="muted" style="font-size:.75rem;margin-bottom:8px">External, file-based maintenance only — nothing here injects into or modifies the running game.</div>
+          <div class="muted" style="font-size:.75rem;margin-bottom:8px">External, file-based maintenance only - nothing here injects into or modifies the running game.</div>
           <div class="row">
             <button class="btn" id="ytFix">▶️ YouTube fix (update yt-dlp)</button>
           </div>
@@ -1970,7 +2013,7 @@
             <button class="btn ghost" id="cacheCheck">Check cache size</button>
             <button class="btn danger" id="cacheClear">Clear cache</button>
           </div>
-          <div class="muted" id="cacheOut" style="margin-top:6px;font-size:.78rem">—</div>
+          <div class="muted" id="cacheOut" style="margin-top:6px;font-size:.78rem"> - </div>
           <label style="margin-top:12px">Open folder</label>
           <div class="row" style="flex-wrap:wrap;gap:8px">
             <button class="btn ghost" data-folder="data">VRChat data</button>
@@ -1981,7 +2024,7 @@
         </div>
         <div class="card">
           <h3>🗄 VRChat settings backup <span class="muted" style="font-size:.72rem">(Windows registry)</span></h3>
-          <div class="muted" style="font-size:.75rem;margin-bottom:8px">VRChat keeps its local settings (graphics, audio, mic, comfort and menu options) in the Windows registry under <code>HKCU\Software\VRChat\VRChat</code>. Back them up before reinstalling Windows or experimenting, and restore them later. Only that key is ever read or written. Close VRChat before restoring — it rewrites its settings when it exits. Your current settings are backed up automatically before every restore.</div>
+          <div class="muted" style="font-size:.75rem;margin-bottom:8px">VRChat keeps its local settings (graphics, audio, mic, comfort and menu options) in the Windows registry under <code>HKCU\Software\VRChat\VRChat</code>. Back them up before reinstalling Windows or experimenting, and restore them later. Only that key is ever read or written. Close VRChat before restoring - it rewrites its settings when it exits. Your current settings are backed up automatically before every restore.</div>
           <div class="row" style="flex-wrap:wrap;gap:8px">
             <button class="btn" id="vrcRegBackup">💾 Back up now</button>
             <button class="btn ghost" id="vrcRegFolder">Open backups folder</button>
@@ -1989,25 +2032,41 @@
           <div class="muted" id="vrcRegOut" style="margin-top:6px;font-size:.78rem"></div>
           <div id="vrcRegList" style="margin-top:8px;max-height:260px;overflow:auto;font-size:.8rem"></div>
         </div>
+        <div class="card">
+          <h3>📤 Avatar ID uploader <span class="pill" id="avUpState">off</span></h3>
+          <div class="muted" style="font-size:.75rem;margin-bottom:8px">Shares the avatar IDs VRChat records on this PC (its log and <code>amplitude.cache</code>) with public avatar search databases - the same providers as <a href="https://github.com/ShayBox/VRC-LOG" target="_blank">VRC-LOG</a>. Only avatar IDs and the credit ID below are sent; nothing else from those files leaves your PC. It does not rip or download avatars. Creators can ask each provider to blacklist their avatars.</div>
+          <label><input type="checkbox" id="avUpEnabled"> Upload avatar IDs</label>
+          <label style="margin-top:8px">Credit uploads to</label>
+          <select id="avUpAttribution">
+            <option value="bot">Anonymous (KitsuNexus bot ID)</option>
+            <option value="rpc">My Discord account (via Discord RPC)</option>
+            <option value="manual">A Discord user ID I enter</option>
+          </select>
+          <input type="text" id="avUpDiscordId" placeholder="Discord user ID (17–20 digits)" maxlength="20" style="margin-top:6px;display:none">
+          <label style="margin-top:8px">Upload to these providers <button class="btn ghost" id="avUpAll" style="padding:1px 8px;font-size:.7rem">All</button> <button class="btn ghost" id="avUpNone" style="padding:1px 8px;font-size:.7rem">None</button></label>
+          <div id="avUpProviders" style="display:grid;grid-template-columns:1fr;gap:2px;font-size:.82rem"></div>
+          <div class="muted" id="avUpOut" style="margin-top:8px;font-size:.78rem"></div>
+          <div class="row" style="margin-top:8px;align-items:center;gap:8px"><button class="btn" id="avUpSave">Save settings</button><button class="btn ghost" id="avUpFlush">Send pending now</button><span class="muted" id="avUpSaved" style="font-size:.78rem"></span></div>
+        </div>
       </section>
 
       <!-- FRIEND DEN -->
       <section id="friendden" class="tabpanel">
         <div class="card">
           <h3>🫂 Friend Den <span class="pill" id="friendCount">0</span></h3>
-          <div class="muted" style="font-size:.75rem;margin-bottom:8px">All your friends (online first), where they are, and the languages they speak 🏳️ — via the VRChat API. The count shows online / total friends on your account. Needs VRChat login (VRChat tab).</div>
+          <div class="muted" style="font-size:.75rem;margin-bottom:8px">All your friends (online first), where they are, and the languages they speak 🏳️ - via the VRChat API. The count shows online / total friends on your account. Needs VRChat login (VRChat tab).</div>
           <div class="row"><button class="btn" id="friendRefresh">Refresh</button><label class="switch" style="margin:0"><input type="checkbox" id="friendAuto" checked> Auto-refresh (60s)</label></div>
           <div id="friendList" class="muted" style="margin-top:10px;max-height:460px;overflow:auto;font-size:.84rem">Not loaded.</div>
         </div>
       </section>
 
-      <!-- COMMUNITY RANKS (KitsuNexus OG ranks — Veteran / Legend) -->
+      <!-- COMMUNITY RANKS (KitsuNexus OG ranks - Veteran / Legend) -->
       <section id="ranks" class="tabpanel">
         <div class="card">
           <h3>🏅 KitsuNexus Community Ranks</h3>
-          <div class="muted" style="font-size:.75rem;margin-bottom:10px">An independent community reputation system that brings back the spirit of the retired VRChat <b>Veteran</b> &amp; <b>Legend</b> ranks. <b>Not affiliated with or endorsed by VRChat</b> — these are KitsuNexus Community Ranks. Off by default.</div>
+          <div class="muted" style="font-size:.75rem;margin-bottom:10px">An independent community reputation system that brings back the spirit of the retired VRChat <b>Veteran</b> &amp; <b>Legend</b> ranks. <b>Not affiliated with or endorsed by VRChat</b> - these are KitsuNexus Community Ranks. Off by default.</div>
           <label class="switch" style="margin:4px 0"><input type="checkbox" id="ranksEnabled"> <b>Enable Community Ranks</b></label>
-          <label class="switch" style="margin:4px 0"><input type="checkbox" id="ranksOgMode"> Show the <b>OG tiers</b> (Veteran &amp; Legend) — turn the old ranks back on</label>
+          <label class="switch" style="margin:4px 0"><input type="checkbox" id="ranksOgMode"> Show the <b>OG tiers</b> (Veteran &amp; Legend) - turn the old ranks back on</label>
           <div class="muted" style="font-size:.72rem;margin:2px 0 12px">With OG tiers off, the ladder still scores you but caps the visible rank at Trusted User.</div>
           <div class="row"><button class="btn" id="ranksRefresh">Refresh my rank</button></div>
           <div id="ranksCard" class="muted" style="margin-top:12px;font-size:.85rem">Enable the feature to compute your rank.</div>
@@ -2015,7 +2074,7 @@
         <div class="card">
           <h3>🏆 Leaderboard</h3>
           <div class="muted" style="font-size:.72rem;margin-bottom:8px">Ranked KitsuNexus members by community score.</div>
-          <div id="ranksLeaderboard" class="muted" style="font-size:.84rem">—</div>
+          <div id="ranksLeaderboard" class="muted" style="font-size:.84rem"> - </div>
         </div>
       </section>
 
@@ -2041,7 +2100,7 @@
             <button class="mtab" data-inv="sticker">Stickers</button>
             <button class="mtab" data-inv="prints">Prints</button>
           </div>
-          <div id="invGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px">Log in on the VRChat tab.</div>
+          <div id="invGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px">Open this tab to load your icons, emoji, stickers and prints.</div>
         </div>
       </section>
 
@@ -2093,7 +2152,7 @@
         </div>
         <div class="card">
           <h3>➕ Add to Local Favorites by ID</h3>
-          <div class="muted" style="font-size:.75rem;margin-bottom:8px">Works for anyone — friend or not — and any world/avatar/group ID. Paste a VRChat ID (usr_…/wrld_…/avtr_…/grp_…).</div>
+          <div class="muted" style="font-size:.75rem;margin-bottom:8px">Works for anyone - friend or not - and any world/avatar/group ID. Paste a VRChat ID (usr_…/wrld_…/avtr_…/grp_…).</div>
           <div class="row">
             <select id="favAddType" style="max-width:120px"><option value="friend">Friend/User</option><option value="world">World</option><option value="avatar">Avatar</option><option value="group">Group</option></select>
             <input type="text" id="favAddId" placeholder="usr_… / wrld_… / avtr_… / grp_…" />
@@ -2181,9 +2240,9 @@
           <div id="histList" class="muted" style="margin-top:10px;max-height:520px;overflow:auto;font-size:.82rem">Loading…</div>
         </div>
         <div class="card">
-          <h3>🗺️ Instances <span class="muted" style="font-size:.72rem">(from the VRChat log — click one for its player timeline)</span></h3>
+          <h3>🗺️ Instances <span class="muted" style="font-size:.72rem">(from the VRChat log - click one for its player timeline)</span></h3>
           <div class="row">
-            <input id="instSearch" placeholder="Search world…" style="max-width:220px">
+            <input type="text" id="instSearch" placeholder="Search world…" style="max-width:220px">
             <button class="btn" id="instRefresh">Refresh</button>
           </div>
           <div id="instList" class="muted" style="margin-top:10px;max-height:360px;overflow:auto;font-size:.82rem">Loading…</div>
@@ -2192,7 +2251,7 @@
         <div class="card">
           <h3>👥 Players Met <span class="muted" style="font-size:.72rem">(times met, time together, last seen)</span></h3>
           <div class="row">
-            <input id="metSearch" placeholder="Search name…" style="max-width:220px">
+            <input type="text" id="metSearch" placeholder="Search name…" style="max-width:220px">
             <button class="btn" id="metRefresh">Refresh</button>
           </div>
           <div id="metList" class="muted" style="margin-top:10px;max-height:420px;overflow:auto;font-size:.82rem">Loading…</div>
@@ -2203,7 +2262,7 @@
       <section id="feed" class="tabpanel">
         <div class="card">
           <h3>📡 Friend Feed <span class="muted" style="font-size:.72rem" id="feedPipeline">live feed: …</span></h3>
-          <p class="muted" style="font-size:.8rem;margin-top:0">Friends coming online / going offline, changing world, status, avatar or bio — live from VRChat while you're logged in (saved locally).</p>
+          <p class="muted" style="font-size:.8rem;margin-top:0">Friends coming online / going offline, changing world, status, avatar or bio - live from VRChat while you're logged in (saved locally).</p>
           <div class="row">
             <select id="feedType" style="max-width:160px">
               <option value="">All</option>
@@ -2214,7 +2273,7 @@
               <option value="avatar">Avatar</option>
               <option value="bio">Bio</option>
             </select>
-            <input id="feedSearch" placeholder="Search name / world…" style="max-width:220px">
+            <input type="text" id="feedSearch" placeholder="Search name / world…" style="max-width:220px">
             <button class="btn" id="feedRefresh">Refresh</button>
             <button class="btn danger" id="feedClear">Clear</button>
           </div>
@@ -2292,12 +2351,12 @@
             <button class="btn ghost" id="calcSend">Send to chatbox</button>
           </div>
           <div class="stat-big" id="calcResult" style="margin-top:8px">0</div>
-          <div class="muted" style="font-size:.72rem;margin-top:4px">Powered by mathjs — supports + - * / ^, sqrt(), sin(), %, parentheses, etc.</div>
+          <div class="muted" style="font-size:.72rem;margin-top:4px">Powered by mathjs - supports + - * / ^, sqrt(), sin(), %, parentheses, etc.</div>
         </div>
 
         <div class="card">
           <h3>🪧 ToN Tablet OSC <span class="muted" style="font-size:.72rem">(drive Terror Tablet / Gridring from ToN tracking)</span></h3>
-          <div class="muted" style="font-size:.75rem;margin-bottom:8px">Forwards the core ToN state (round type, terror, map, item, alive, started) to your avatar's <code>ToN_</code> params — drives both the Terror Tablet and Gridring. ToNSaveManager still drives the full terror-grid buffer. Needs the ToN connection on (Terrors tab).</div>
+          <div class="muted" style="font-size:.75rem;margin-bottom:8px">Forwards the core ToN state (round type, terror, map, item, alive, started) to your avatar's <code>ToN_</code> params - drives both the Terror Tablet and Gridring. ToNSaveManager still drives the full terror-grid buffer. Needs the ToN connection on (Terrors tab).</div>
           <label class="switch"><input type="checkbox" id="tonOscEnable"> Send ToN params to avatar</label>
           <div class="row" style="margin-top:8px"><button class="btn" id="tonOscRefresh" style="padding:4px 10px;font-size:.75rem">Resend now</button><button class="btn ghost" id="tonOscRaw" style="padding:4px 10px;font-size:.75rem">Show raw WS</button></div>
           <div id="tonOscOut" class="muted" style="margin-top:8px;font-size:.74rem;max-height:160px;overflow:auto;white-space:pre-wrap;font-family:Consolas,monospace"></div>
@@ -2318,12 +2377,37 @@
           <div id="essOut" class="muted" style="margin-top:6px;font-size:.74rem"></div>
         </div>
 
-        <div class="card">
-          <h3>📸 Photo Relay <span class="muted" style="font-size:.72rem">(VRChat screenshots → Discord)</span></h3>
-          <label>Discord webhook URL</label>
-          <input type="password" id="photoWebhook" placeholder="https://discord.com/api/webhooks/..." autocomplete="off" />
-          <label class="switch" style="margin-top:8px"><input type="checkbox" id="photoRelayEnable"> Auto-send new VRChat photos</label>
-          <div class="muted" id="photoRelayOut" style="margin-top:6px;font-size:.78rem"></div>
+        <div class="card" id="photoUploadCard">
+          <h3>📤 Photo auto-upload <span class="muted" style="font-size:.72rem">(VRChat photos → Discord, with world &amp; players)</span> <span class="pill" id="photoUpState">off</span></h3>
+          <div class="muted" style="font-size:.78rem">Posts each new VRChat photo to every enabled destination below, with the world and players stored in it (KitsuNexus or VRCX metadata). Each photo is posted once per destination. Keys are encrypted for your Windows user and never shown again.</div>
+          <label class="switch" style="margin-top:8px"><input type="checkbox" id="photoUpEnabled"> Upload new VRChat photos automatically</label>
+          <label class="switch"><input type="checkbox" id="photoUpMeta" checked> Include world &amp; player info</label>
+          <label class="switch"><input type="checkbox" id="photoUpPlayers" checked> Include the player list</label>
+          <div class="muted" id="photoUpActivity" style="margin:6px 0;font-size:.78rem"></div>
+          <div id="photoUpDests" style="display:grid;gap:6px;margin-top:6px"></div>
+          <details style="margin-top:10px" id="photoUpAddBox">
+            <summary style="cursor:pointer">➕ Add a destination</summary>
+            <label style="margin-top:6px">Type</label>
+            <select id="photoUpKind">
+              <option value="community">NekoSune Community (key from /vrchatupload key)</option>
+              <option value="server">My Discord server (Nekumi integration key)</option>
+              <option value="webhook">Discord webhook</option>
+              <option value="custom">Custom upload URL</option>
+            </select>
+            <div class="muted" id="photoUpKindHelp" style="font-size:.75rem;margin-top:4px"></div>
+            <label style="margin-top:6px">Name <span class="muted">(optional)</span></label>
+            <input type="text" id="photoUpName" maxlength="60" placeholder="e.g. My server">
+            <div id="photoUpCustomBox" style="display:none">
+              <label style="margin-top:6px">Upload URL</label>
+              <input type="text" id="photoUpUrl" placeholder="https://host/v1/discord/webhooks/{serverId}/{channelId}/upload/text">
+              <div class="row" style="gap:6px"><input type="text" id="photoUpServerId" placeholder="serverId (if the URL uses it)"><input type="text" id="photoUpChannelId" placeholder="channelId (if the URL uses it)"></div>
+            </div>
+            <label style="margin-top:6px" id="photoUpKeyLabel">Key</label>
+            <input type="password" id="photoUpKey" autocomplete="off" placeholder="nkvrc_…">
+            <div class="row" style="margin-top:8px;align-items:center;gap:8px"><button class="btn" id="photoUpAdd">Add destination</button><span class="muted" id="photoUpAddOut" style="font-size:.78rem"></span></div>
+          </details>
+          <div class="um-sec" style="margin-top:10px">Recent uploads</div>
+          <div id="photoUpHistory" class="muted" style="font-size:.76rem;max-height:180px;overflow:auto"></div>
         </div>
 
         <div class="card">
@@ -2340,7 +2424,7 @@
           <h3>🖼️ Screenshot Gallery <span class="muted" style="font-size:.72rem" id="shotGalleryCount"></span></h3>
           <div class="muted" style="font-size:.78rem">Your VRChat photos with the world and players stored inside them (KitsuNexus or VRCX metadata, or VRChat's own world tag). Search by world or player name.</div>
           <div class="row" style="margin-top:8px">
-            <input id="shotGallerySearch" placeholder="Search world / player…" style="max-width:260px">
+            <input type="text" id="shotGallerySearch" placeholder="Search world / player…" style="max-width:260px">
             <button class="btn" id="shotGalleryLoad">Load</button>
           </div>
           <div id="shotGalleryGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;margin-top:10px"></div>
@@ -2349,7 +2433,7 @@
         </div>
 
         <div class="card">
-          <h3>🔊 Soundpad <span class="pill off" id="soundpadState">—</span></h3>
+          <h3>🔊 Soundpad <span class="pill off" id="soundpadState"> - </span></h3>
           <div class="muted" style="font-size:.75rem;margin-bottom:8px">Controls Leppsoft Soundpad via its Remote Control pipe. Soundpad must be running.</div>
           <div class="row">
             <input type="number" id="soundpadIndex" placeholder="sound #" value="1" min="1" style="max-width:120px" />
@@ -2369,7 +2453,7 @@
 
         <div class="card">
           <h3>🎙 VoxBoard <span class="pill off" id="voxState">off</span></h3>
-          <div class="muted" style="font-size:.75rem;margin-bottom:8px">Say a trigger phrase and its sound plays. Speech is recognised <b>offline</b> on this PC with the same Whisper model as Speech-to-Text (downloaded once, the first time you start it — about 40 MB for English, 75 MB for other languages). Quiet moments are skipped, so nothing is processed while you aren't talking. To play sounds into VRChat, pick a virtual cable as the output (see TTS → Route to VRChat mic) or use Soundpad sounds.</div>
+          <div class="muted" style="font-size:.75rem;margin-bottom:8px">Say a trigger phrase and its sound plays. Speech is recognised <b>offline</b> on this PC with the same Whisper model as Speech-to-Text (downloaded once, the first time you start it - about 40 MB for English, 75 MB for other languages). Quiet moments are skipped, so nothing is processed while you aren't talking. To play sounds into VRChat, pick a virtual cable as the output (see TTS → Route to VRChat mic) or use Soundpad sounds.</div>
           <div class="grid cols-2">
             <div><label>Microphone</label><select id="voxMic"></select></div>
             <div><label>Play sounds on</label><select id="voxOutput"></select></div>
@@ -2420,7 +2504,7 @@
           <h3>🎨 Theme</h3>
           <label>Color theme</label>
           <select id="themeSelect">
-            <option value="auto">Auto (seasonal — default Black &amp; Green, holidays override)</option>
+            <option value="auto">Auto (seasonal - default Black &amp; Green, holidays override)</option>
             <option value="blackgreen">Black &amp; Green (default)</option>
             <option value="blackpurple">Black &amp; Purple</option>
             <option value="blackpink">Black &amp; Pink</option>
@@ -2547,7 +2631,7 @@
           <div class="grid cols-2" style="margin-top:8px">
             <div><label>Wait before auto-starting (seconds)</label><input type="number" id="autoDelay" min="0" max="120" step="1" value="0" /></div>
           </div>
-          <div class="muted" style="font-size:.75rem; margin-top:6px">Saved tokens/IDs are reused — no need to press Connect each launch. Weather, Auto-AFK, the OSC avatar clock and screenshot metadata remember their own on/off and start by themselves. A delay helps with "Launch on system login", so the network and VRChat are ready first.</div>
+          <div class="muted" style="font-size:.75rem; margin-top:6px">Saved tokens/IDs are reused - no need to press Connect each launch. Weather, Auto-AFK, the OSC avatar clock and screenshot metadata remember their own on/off and start by themselves. A delay helps with "Launch on system login", so the network and VRChat are ready first.</div>
           <div class="muted" id="autoStartOut" style="font-size:.75rem; margin-top:6px"></div>
         </div>
         <div class="card">
@@ -2574,18 +2658,18 @@
         </div>
         <div class="card">
           <h3>☆ Local Favorites</h3>
-          <div class="muted" style="font-size:.75rem;margin-bottom:8px">Independent of VRChat's own favorites — works for non-friends, supports notes, and is stored in its own file you can relocate (e.g. onto a synced drive).</div>
+          <div class="muted" style="font-size:.75rem;margin-bottom:8px">Independent of VRChat's own favorites - works for non-friends, supports notes, and is stored in its own file you can relocate (e.g. onto a synced drive).</div>
           <div class="muted" id="localFavPath" style="font-size:.75rem;word-break:break-all;margin-bottom:6px">Loading path…</div>
           <div class="row"><button class="btn ghost" id="localFavChoosePath">Change storage location…</button></div>
           <div class="row" style="margin-top:8px"><button class="btn ghost" id="localFavExport">Export Local Favorites</button><button class="btn ghost" id="localFavImport">Import Local Favorites</button><button class="btn ghost" id="localFavImportVrcx" title="Import the local avatar / world / friend favourites from your VRCX install">Import from VRCX</button></div>
           <div class="muted" id="localFavOut" style="margin-top:4px;font-size:.75rem"></div>
         </div>
         <div class="card" id="cloudSyncPanel">
-          <h3>☁ Cloud Sync <span class="muted" style="font-size:.72rem">(optional — self-hosted)</span></h3>
+          <h3>☁ Cloud Sync <span class="muted" style="font-size:.72rem">(optional - self-hosted)</span></h3>
           <div class="muted" style="font-size:.75rem;margin-bottom:8px">Sync your Local Favorites to a self-hosted <code>kitsunexus-server</code> so they follow you to other devices. Nothing is sent anywhere unless you connect below.</div>
           <div id="cloudSyncDisconnected">
             <div class="row"><input type="text" id="cloudSyncUrl" placeholder="https://your-server.example.com" value="https://kitsunexus.nekosunevr.co.uk" style="flex:1" /><button class="btn" id="cloudSyncConnect">Connect…</button></div>
-            <div class="muted" style="font-size:.75rem;margin-top:4px">Defaults to the official KitsuNexus server — clear this and enter your own URL if you're self-hosting.</div>
+            <div class="muted" style="font-size:.75rem;margin-top:4px">Defaults to the official KitsuNexus server - clear this and enter your own URL if you're self-hosting.</div>
           </div>
           <div id="cloudSyncPairing" style="display:none;margin-top:10px">
             <div class="muted" style="font-size:.8rem">Enter this code on your server's <code>/pair</code> page:</div>
@@ -2601,7 +2685,7 @@
             <div class="muted" id="cloudSyncStatusOut" style="margin-top:6px;font-size:.75rem"></div>
             <hr style="border-color:var(--border);margin:12px 0" />
             <div class="row" style="justify-content:space-between;align-items:center">
-              <span class="muted" style="font-size:.8rem">World visit history — separate opt-in</span>
+              <span class="muted" style="font-size:.8rem">World visit history - separate opt-in</span>
               <label class="switch"><input type="checkbox" id="cloudSyncHistoryEnabled" /> Sync history</label>
             </div>
             <div class="row" style="margin-top:8px"><button class="btn ghost" id="cloudSyncHistoryNowBtn">Sync history now</button></div>
@@ -2678,7 +2762,7 @@
           <h3>🎬 TikTok</h3>
           <div class="muted" style="line-height:1.8">
             <b>Followers without being live:</b> type the creator's <code>@username</code> and press <b>Track followers</b>. Reads the public profile, refreshes every 2 min.<br>
-            <b>Live (viewers + new follows):</b> press <b>Connect live</b> — the creator must be streaming.<br>
+            <b>Live (viewers + new follows):</b> press <b>Connect live</b> - the creator must be streaming.<br>
             <b>SignatureError / 404?</b> TikTok requests are signed via <a href="https://www.eulerstream.com" target="_blank">Euler Stream</a>. Get a <b>free API key</b> there and paste it in the TikTok card.<br>
             <b>"Unexpected server response: 200"</b> = the live event socket couldn't open (free signing tier). Follower tracking still works.
           </div>
@@ -2690,7 +2774,7 @@
             KitsuNexus uses a single local port (<b>3737</b>) for all logins, namespaced by service. Register these in each developer portal:<br>
             • <b>Twitch</b>: <code id="docsTwitchRedirect">http://localhost:3737/oauth2/twitch/callback</code><br>
             • <b>Discord</b> (voice only): <code>http://localhost:3737/oauth2/discord/callback</code><br>
-            Nothing is exposed to the internet — these are loopback URLs the app listens on only during login.
+            Nothing is exposed to the internet - these are loopback URLs the app listens on only during login.
           </div>
         </div>
 
@@ -2699,7 +2783,7 @@
           <div class="muted" style="line-height:1.8">
             1. Create an app at <a href="https://dev.twitch.tv/console" target="_blank">dev.twitch.tv/console</a> and copy its Client ID.<br>
             2. Add the Twitch redirect URL above to the app's <b>OAuth Redirect URLs</b>.<br>
-            3. Copy the <b>Client ID</b> into OAuth Accounts → Twitch. <b>Client Secret is optional</b> — leave it blank for a quick login, or add it to get auto-refreshing tokens.<br>
+            3. Copy the <b>Client ID</b> into OAuth Accounts → Twitch. <b>Client Secret is optional</b> - leave it blank for a quick login, or add it to get auto-refreshing tokens.<br>
             4. Press <b>🔑 Login with Twitch</b>, then approve follower, chat-read, and channel-reward permissions.<br>
             5. Enter your <b>channel login</b> and press <b>Start</b>.
           </div>
@@ -2709,7 +2793,7 @@
           <h3>🟢 Kick</h3>
           <div class="muted" style="line-height:1.8">
             Enter your channel slug (the part after <code>kick.com/</code>) and press Connect. No login needed.
-            If it shows <b>403 (Cloudflare)</b>, Kick is blocking the request — a browser fallback can be enabled (ask to wire it).
+            If it shows <b>403 (Cloudflare)</b>, Kick is blocking the request - a browser fallback can be enabled (ask to wire it).
           </div>
         </div>
 
@@ -2724,11 +2808,11 @@
           <h3>🤖 IntelliChat AI</h3>
           <div class="muted" style="line-height:1.8">
             Pick a <b>Provider</b> on the <b>AI</b> tab. Any OpenAI-compatible gateway works:<br>
-            • <b>OpenAI</b> — key from <a href="https://platform.openai.com/api-keys" target="_blank">platform.openai.com</a><br>
-            • <b>Ollama (local)</b> — run <code>ollama serve</code>, base <code>http://localhost:11434/v1</code>, no key<br>
-            • <b>LiteLLM</b> — point base URL at your gateway (e.g. <code>http://localhost:4000/v1</code>)<br>
-            • <b>xAI (Grok)</b>, <b>Google Gemini</b>, <b>Groq</b>, <b>OpenRouter</b>, <b>Anthropic</b> — pick the preset and paste that provider's key<br>
-            • <b>Custom</b> — any other compatible endpoint.
+            • <b>OpenAI</b> - key from <a href="https://platform.openai.com/api-keys" target="_blank">platform.openai.com</a><br>
+            • <b>Ollama (local)</b> - run <code>ollama serve</code>, base <code>http://localhost:11434/v1</code>, no key<br>
+            • <b>LiteLLM</b> - point base URL at your gateway (e.g. <code>http://localhost:4000/v1</code>)<br>
+            • <b>xAI (Grok)</b>, <b>Google Gemini</b>, <b>Groq</b>, <b>OpenRouter</b>, <b>Anthropic</b> - pick the preset and paste that provider's key<br>
+            • <b>Custom</b> - any other compatible endpoint.
           </div>
         </div>
 
@@ -2737,7 +2821,7 @@
           <div class="muted" style="line-height:1.8">
             <b>Rich Presence</b> (show VRChat status on your profile): create an app at
             <a href="https://discord.com/developers/applications" target="_blank">discord.com/developers</a>,
-            paste its Application (Client) ID into the Discord card, and press <b>Connect</b> —
+            paste its Application (Client) ID into the Discord card, and press <b>Connect</b> - 
             no secret, no redirect needed.<br><br>
             <b>Voice detection</b> (channel name, speaking, mute/deafen) needs Discord's private
             <code>rpc.voice.read</code> scope, which Discord only grants to <b>allowlisted apps</b>.
@@ -2752,16 +2836,16 @@
         <div class="card">
           <h3>🖥 OBS overlay</h3>
           <div class="muted" style="line-height:1.8">
-            Hosted by your KitsuNexus server, not this app — pair a device in Settings ▸ Cloud
+            Hosted by your KitsuNexus server, not this app - pair a device in Settings ▸ Cloud
             Sync, then open the Overlay tab for your account's URL and add it as a Browser
             Source in OBS. It updates automatically while KitsuNexus is running.
           </div>
         </div>
 
         <div class="card">
-          <h3>🔋 VR gear battery — does it work without VR?</h3>
+          <h3>🔋 VR gear battery - does it work without VR?</h3>
           <div class="muted" style="line-height:1.8">
-            <b>No.</b> VR battery reads your <b>SteamVR / OpenVR devices</b> (headset, controllers, trackers). With no VR headset and SteamVR not running there are no devices to report, so it stays <b>"unavailable"</b>. It is only useful while you're in VR with SteamVR running — desktop-only users can leave it off.
+            <b>No.</b> VR battery reads your <b>SteamVR / OpenVR devices</b> (headset, controllers, trackers). With no VR headset and SteamVR not running there are no devices to report, so it stays <b>"unavailable"</b>. It is only useful while you're in VR with SteamVR running - desktop-only users can leave it off.
           </div>
         </div>
       </section>
@@ -2771,9 +2855,9 @@
         <div class="card" style="text-align:center">
           <img src="assets/logo.png" alt="KitsuNexus" style="width:92px;height:92px;border-radius:22px;object-fit:cover" />
           <h2 style="margin:10px 0 2px">KitsuNexus</h2>
-          <div class="muted" id="aboutVersion" style="font-size:.82rem">version —</div>
+          <div class="muted" id="aboutVersion" style="font-size:.82rem">version - </div>
           <p class="muted" style="font-size:.86rem;max-width:560px;margin:10px auto 0">
-            A VRChat OSC companion — chatbox, status, social suite, component stats, heart rate,
+            A VRChat OSC companion - chatbox, status, social suite, component stats, heart rate,
             AudioLink, Now Playing, Terrors of Nowhere tools, and more. Everything runs on your own
             PC; nothing is collected.
           </p>
@@ -2787,12 +2871,18 @@
               <button class="btn ghost" data-ext="https://github.com/NekoSuneProjects/KitsuNexus">📦 Repository</button>
               <button class="btn ghost" data-ext="https://github.com/NekoSuneProjects/KitsuNexus/releases">⬇ Releases</button>
               <button class="btn ghost" data-ext="https://github.com/NekoSuneProjects/KitsuNexus/issues">🐞 Report an issue</button>
-              <button class="btn ghost" data-ext="https://discord.gg/vMW78yTG6s">💬 Discord — Support / Help / Suggestions</button>
+              <button class="btn ghost" data-ext="https://discord.gg/vMW78yTG6s">💬 Discord - Support / Help / Suggestions</button>
             </div>
           </div>
           <div class="card">
             <h3>🔄 Updates</h3>
-            <div class="muted" id="aboutUpdate" style="font-size:.84rem">—</div>
+            <label>Update channel</label>
+            <select id="aboutUpdateChannel">
+              <option value="stable">Stable - full releases only</option>
+              <option value="nightly">Nightly - pre-releases too (newest builds, may have bugs)</option>
+            </select>
+            <div class="muted" id="aboutChannels" style="font-size:.78rem;margin-top:6px"></div>
+            <div class="muted" id="aboutUpdate" style="font-size:.84rem;margin-top:6px"> - </div>
             <button class="btn" id="aboutCheckUpdate" style="margin-top:10px">Check for updates</button>
           </div>
           <div class="card">
@@ -2806,7 +2896,7 @@
             <div class="muted" style="font-size:.78rem;margin-bottom:6px">Thank you to everyone supporting NekoSuneVR on Patreon &amp; Ko-fi.</div>
             <div id="aboutSupporters" style="display:flex;flex-wrap:wrap;gap:8px">Loading…</div>
             <div class="muted" style="font-size:.78rem;margin-top:12px">
-              You can support this project on Patreon or Ko-fi — every bit helps keep it going, and
+              You can support this project on Patreon or Ko-fi - every bit helps keep it going, and
               honestly goes toward tea and crumpets and the occasional hardware upgrade. 💛
             </div>
             <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px">
@@ -2847,10 +2937,10 @@
       </div>
       <div class="rb-card">
         <div id="rbWorld" style="font-weight:600;font-size:.85rem">Not in a world</div>
-        <div class="muted" id="rbInstCount" style="font-size:.74rem;margin-top:2px">—</div>
+        <div class="muted" id="rbInstCount" style="font-size:.74rem;margin-top:2px"> - </div>
       </div>
       <input type="text" id="rbSearch" class="rb-search" placeholder="Search friends..." />
-      <div class="row" style="justify-content:space-between;margin:4px 0 8px"><strong>Friends</strong><span class="pill" id="rbOnlineBadge">— online</span></div>
+      <div class="row" style="justify-content:space-between;margin:4px 0 8px"><strong>Friends</strong><span class="pill" id="rbOnlineBadge"> - online</span></div>
       <div id="rbFriends" class="muted" style="font-size:.82rem">Log in to see friends.</div>
     </aside>
   </div>
@@ -2874,14 +2964,14 @@
       <div class="modal-head">
         <img id="umAvatar" class="modal-ava" src="assets/logo.png" referrerpolicy="no-referrer" alt="Profile picture" />
         <div style="min-width:0;padding-bottom:6px">
-          <div class="modal-name" id="umName">—</div>
+          <div class="modal-name" id="umName"> - </div>
           <div class="muted" id="umStatusDesc" style="font-size:.84rem"></div>
           <div class="modal-tags" id="umTags"></div>
         </div>
       </div>
       <div class="modal-actions um-actions-bar">
         <button class="icon-btn" id="umFav" title="Official VRChat Favorite">⭐</button>
-        <button class="icon-btn" id="umLocalFav" title="Local Favorite — works even if you're not friends, and supports notes">☆</button>
+        <button class="icon-btn" id="umLocalFav" title="Local Favorite - works even if you're not friends, and supports notes">☆</button>
         <div class="um-more-wrap">
           <button class="icon-btn" id="umMoreBtn" title="More actions">⋯</button>
           <div class="um-more-menu" id="umMoreMenu" hidden>
@@ -2916,7 +3006,7 @@
       <div class="modal-head">
         <img id="dmImage" class="modal-ava" src="assets/logo.png" alt="" />
         <div style="min-width:0;padding-bottom:6px">
-          <div class="modal-name" id="dmName">—</div>
+          <div class="modal-name" id="dmName"> - </div>
           <div class="muted" id="dmSub" style="font-size:.84rem"></div>
         </div>
       </div>
@@ -3015,15 +3105,15 @@
         <div class="muted" style="font-size:.78rem;margin-bottom:18px">contact@fumikoecho.ca · github.com/FumikoEcho</div>
         <div style="text-align:left;font-size:.82rem;line-height:1.7;border:1px solid var(--border);border-radius:10px;padding:14px 16px;background:var(--bg2)">
           <div style="font-weight:700;margin-bottom:8px;color:var(--accent)">Contributions &amp; fixes</div>
-          <div>🔧 <b>Fixed sidebar layout</b> — no longer scrolls off-screen; sticky position</div>
-          <div>💬 <b>Added sidebar tooltips</b> — hover labels on all nav buttons</div>
+          <div>🔧 <b>Fixed sidebar layout</b> - no longer scrolls off-screen; sticky position</div>
+          <div>💬 <b>Added sidebar tooltips</b> - hover labels on all nav buttons</div>
           <div>🖼️ <b>Added profile avatar</b> to sidebar from your VRChat account</div>
           <div>📏 <b>Fixed squashed buttons</b> in constrained sidebar flex layout</div>
-          <div>🎨 <b>Fixed default theme</b> — replaced forced green with midnight</div>
+          <div>🎨 <b>Fixed default theme</b> - replaced forced green with midnight</div>
           <div>🎨 <b>Added 8-theme swatch picker</b> in Settings (midnight, dark, neon, pink, green, rainbow, light, seasonal)</div>
-          <div>👥 <b>Fixed Contributors tab</b> — shows all contributors with clickable links</div>
-          <div>📝 <b>Fixed bio preservation</b> — app no longer nukes your VRChat bio on update</div>
-          <div>🖼️ <b>Added userIcon field</b> — profile picture data flows through correctly</div>
+          <div>👥 <b>Fixed Contributors tab</b> - shows all contributors with clickable links</div>
+          <div>📝 <b>Fixed bio preservation</b> - app no longer nukes your VRChat bio on update</div>
+          <div>🖼️ <b>Added userIcon field</b> - profile picture data flows through correctly</div>
         </div>
         <div class="muted" style="font-size:.72rem;margin-top:14px">You found the secret! ↑↑↓↓←→←→BA</div>
       </div>

@@ -150,7 +150,7 @@ class ShazamOscController {
       const match = { ...response.match, provider: response.provider, recognizedAt: Date.now(), trackId: trackId(response.match) }
       this.lastMatch = match
       this.saved = [match, ...this.saved.filter(item => item.trackId !== match.trackId)].slice(0, 50)
-      this.status = `${match.artist || 'Unknown artist'} — ${match.title || 'Unknown song'} · ${response.provider}`
+      this.status = `${match.artist || 'Unknown artist'} - ${match.title || 'Unknown song'} · ${response.provider}`
       this.sendParam(`${ROOT}OSCTrackID`, match.trackId, 'int')
       this.pulse('Recognized', 700)
       this.onRecognized(match, this.config)

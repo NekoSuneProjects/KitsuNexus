@@ -100,7 +100,7 @@ function migrateAiConfig (cfg) {
   return { cfg, changed: false }
 }
 
-const TIER_LABELS = { free: 'Free — no key', 'free-key': 'Free with a free key', local: 'Runs on your PC', gateway: 'Gateways / proxies (route to many providers)', paid: 'Paid', custom: 'Other' }
+const TIER_LABELS = { free: 'Free - no key', 'free-key': 'Free with a free key', local: 'Runs on your PC', gateway: 'Gateways / proxies (route to many providers)', paid: 'Paid', custom: 'Other' }
 
 const cleanBase = b => String(b || '').trim().replace(/\/+$/, '')
 

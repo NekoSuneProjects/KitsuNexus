@@ -43,6 +43,7 @@ class DesktopSttController {
   configure (config = {}) {
     this.config = {
       engine: config.engine === 'local' ? 'local' : 'cloud',
+      cloudProvider: String(config.cloudProvider || ''),
       cloudBaseUrl: String(config.cloudBaseUrl || ''),
       cloudApiKey: String(config.cloudApiKey || ''),
       cloudModel: String(config.cloudModel || ''),
@@ -128,7 +129,7 @@ class DesktopSttController {
         const audioBase64 = await blobToBase64(blob)
         const result = await this.transcribeCloud({
           audioBase64, mimeType: blob.type,
-          baseUrl: this.config.cloudBaseUrl, apiKey: this.config.cloudApiKey, model: this.config.cloudModel,
+          provider: this.config.cloudProvider, baseUrl: this.config.cloudBaseUrl, apiKey: this.config.cloudApiKey, model: this.config.cloudModel,
           language: this.config.sourceLang
         })
         text = result?.text || ''

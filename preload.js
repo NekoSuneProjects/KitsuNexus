@@ -20,6 +20,14 @@ window.electronAPI = {
   avatarRelayStatus: () => ipcRenderer.invoke('avatarRelay:status'),
   testJoinAlert: () => ipcRenderer.invoke('join-alert:test'),
   testMassLeaveAlert: () => ipcRenderer.invoke('mass-leave:test'),
+  // KitsuNexus safety alerts + Just B Club tags (modules/security/kitsunexusSafety.js)
+  safetyStatus: () => ipcRenderer.invoke('safety:status'),
+  safetyRefresh: () => ipcRenderer.invoke('safety:refresh'),
+  safetyProfile: (userId, displayName) => ipcRenderer.invoke('safety:profile', { userId, displayName }),
+  testSafetyAlert: () => ipcRenderer.invoke('safety:test'),
+  // Optional avatar-ID uploader (modules/vrchat/avatars/avatarUploader.js)
+  avatarUploadStatus: () => ipcRenderer.invoke('avatarUpload:status'),
+  avatarUploadFlush: () => ipcRenderer.invoke('avatarUpload:flush'),
   // generic
   getSetting: (key, def) => ipcRenderer.invoke('getSetting', key, def),
   saveSetting: (key, value) => ipcRenderer.invoke('saveSetting', key, value),
@@ -110,7 +118,7 @@ window.electronAPI = {
   tonApplyUnlocks: arg => ipcRenderer.invoke('ton:applyUnlocks', arg),
   clipboardWrite: text => ipcRenderer.invoke('app:clipboard', text),
   openExternal: url => ipcRenderer.invoke('app:openExternal', url),
-  updateCheck: () => ipcRenderer.invoke('update:check'),
+  updateCheck: opts => ipcRenderer.invoke('update:check', opts),
   discordAppId: () => ipcRenderer.invoke('discord:appId'),
   updateStart: opts => ipcRenderer.invoke('update:startUpdate', opts),
   hudShow: options => ipcRenderer.invoke('hud:show', options),
@@ -181,7 +189,7 @@ window.electronAPI = {
   avatarScalingClearHotkeys: () => ipcRenderer.invoke('avatarScaling:clearHotkeys'),
 
   // translator
-  translate: opts => ipcRenderer.invoke('translate:run', opts),
+  translate: opts => ipcRenderer.invoke('translate:run', opts).then(r => { if (r && r.__error) throw new Error(r.__error); return r }),
   translateTiers: () => ipcRenderer.invoke('translate:tiers'),
   hudTranslation: t => ipcRenderer.invoke('hud:translation', t),
   ocrRecognize: (lang, image) => ipcRenderer.invoke('ocr:recognize', { lang, image }),
@@ -199,6 +207,11 @@ window.electronAPI = {
   // text-to-speech
   ttsSpeak: opts => ipcRenderer.invoke('tts:speak', opts),
   ttsStreamElementsVoices: () => ipcRenderer.invoke('tts:streamElementsVoices'),
+  ttsXttsSpeakers: endpoint => ipcRenderer.invoke('tts:xttsSpeakers', endpoint),
+  ttsVoiceStudioLists: (endpoint, apiKey) => ipcRenderer.invoke('tts:voiceStudioLists', { endpoint, apiKey }),
+  ttsEdgeVoices: (endpoint, apiKey) => ipcRenderer.invoke('tts:edgeVoices', { endpoint, apiKey }),
+  rvcModels: endpoint => ipcRenderer.invoke('rvc:models', endpoint),
+  rvcConvert: opts => ipcRenderer.invoke('rvc:convert', opts),
   ttsProviders: () => ipcRenderer.invoke('tts:providers'),
   ttsSapiVoices: () => ipcRenderer.invoke('tts:sapiVoices'),
 
@@ -369,7 +382,22 @@ window.electronAPI = {
   greeterSet: cfg => ipcRenderer.invoke('greeter:set', cfg),
 
   // photo relay
-  photoRelaySet: cfg => ipcRenderer.invoke('photoRelay:set', cfg),
+  // LibreHardwareMonitor helper for CPU temperatures (modules/stats/hardwareMonitor.js)
+  hwmonStatus: () => ipcRenderer.invoke('hwmon:status'),
+  hwmonInstall: () => ipcRenderer.invoke('hwmon:install'),
+  hwmonStart: () => ipcRenderer.invoke('hwmon:start'),
+  hwmonStop: () => ipcRenderer.invoke('hwmon:stop'),
+  hwmonRestartElevated: () => ipcRenderer.invoke('hwmon:restartElevated'),
+  hwmonSetAutoStart: on => ipcRenderer.invoke('hwmon:setAutoStart', on),
+  // Photo auto-upload (modules/integrations/media/photoUploader.js). Keys go in, never come back out.
+  photoUploadState: () => ipcRenderer.invoke('photoUpload:state'),
+  photoUploadSetOptions: o => ipcRenderer.invoke('photoUpload:setOptions', o),
+  photoUploadAddDestination: d => ipcRenderer.invoke('photoUpload:addDestination', d),
+  photoUploadUpdateDestination: (id, patch) => ipcRenderer.invoke('photoUpload:updateDestination', { id, patch }),
+  photoUploadRemoveDestination: id => ipcRenderer.invoke('photoUpload:removeDestination', id),
+  photoUploadAcceptRules: id => ipcRenderer.invoke('photoUpload:acceptRules', id),
+  photoUploadTest: id => ipcRenderer.invoke('photoUpload:test', id),
+  photoUploadFile: file => ipcRenderer.invoke('photoUpload:uploadFile', file),
   screenshotMetadataSet: enabled => ipcRenderer.invoke('screenshotMetadata:set', enabled),
   screenshotsList: opts => ipcRenderer.invoke('screenshots:list', opts),
   screenshotsThumb: (p, mtimeMs) => ipcRenderer.invoke('screenshots:thumb', p, mtimeMs),

@@ -162,7 +162,7 @@ function renderNotices () {
   const now = Date.now()
   if (new URLSearchParams(location.search).get('diagnostics') === '1') window.kitsunexusHud.input({ op: 'diagnostics', widget: widgetMode || 'main', live: prefs.live, paused: document.getElementById('pauseNotices').checked, sequence: lastReceivedSequence, notices: notices.length, receivedMusic, musicVisible: document.getElementById('music').getBoundingClientRect().height > 0 }).catch(() => {})
   const filter = { join: prefs.joins, leave: prefs.leaves, portal: prefs.portals, avatar: prefs.avatars, world: prefs.worldEvents }
-  const active = notices.filter(n => filter[n.kind] !== false && (!prefs.fade || now - n.at < prefs.fade * 1000)).slice(0, prefs.limit)
+  const active = notices.filter(n => filter[n.kind] !== false && (!prefs.fade || now - n.at < Math.max(prefs.fade, n.kind === 'safety' ? 60 : 0) * 1000)).slice(0, prefs.limit)
   if ((!widgetMode || widgetMode === 'alerts') && mode !== 'vr') window.kitsunexusHud.input({ op: 'presentation', alertsOnly: document.body.dataset.alertsOnly === 'true', hasAlerts: active.length > 0, height: alerts.scrollHeight + 65 }).catch(() => {})
   const signature = active.map(e => e.id).join(',')
   if (signature === renderedActivity) return
@@ -174,7 +174,8 @@ function renderNotices () {
   }
   for (const event of [...active].reverse()) {
     const card = document.createElement('div'); card.className = 'activity-notice'; card.dataset.kind = event.kind
-    const icon = document.createElement('span'); icon.className = 'activity-icon'; icon.textContent = ({ join: '+', leave: '−', portal: '◇', avatar: '◈', world: '⌂', friend: '★', translate: '🌐', gift: '🎁' })[event.kind] || '•'; icon.setAttribute('aria-hidden', 'true')
+    if (event.severity) card.dataset.severity = event.severity
+    const icon = document.createElement('span'); icon.className = 'activity-icon'; icon.textContent = ({ join: '+', leave: '−', portal: '◇', avatar: '◈', world: '⌂', friend: '★', translate: '🌐', gift: '🎁', safety: '⚠' })[event.kind] || '•'; icon.setAttribute('aria-hidden', 'true')
     const content = document.createElement('div')
     const name = document.createElement('div'); name.className = 'activity-name'; name.textContent = event.name
     const detail = document.createElement('div'); detail.className = 'activity-detail'; detail.textContent = event.detail || ({ join: 'Joined the instance', leave: 'Left the instance' })[event.kind] || 'Activity detected'
@@ -225,7 +226,22 @@ function receiveGift (state) {
   notices.splice(100)
   renderNotices()
 }
+// KitsuNexus safety alerts (main: modules/security/kitsunexusSafety.js) — IP grabbers and
+// listed players/avatars/groups. Same once-per-id rule; never filtered by the join/leave prefs.
+let lastSafetyId = null
+function receiveSafetyAlert (state) {
+  const a = state && state.safetyAlert
+  if (!a || !Number.isFinite(a.id) || a.id === lastSafetyId) return
+  const stale = lastSafetyId === null && Date.now() - Number(a.at) > 30000
+  lastSafetyId = a.id
+  if (stale || document.getElementById('pauseNotices').checked) return
+  const severity = ['critical', 'high', 'warning'].includes(a.severity) ? a.severity : 'high'
+  notices.unshift({ id: a.id, at: Number(a.at) || Date.now(), kind: 'safety', severity, name: String(a.name || 'Safety alert').slice(0, 160), detail: String(a.detail || '').slice(0, 200) })
+  notices.splice(100)
+  renderNotices()
+}
 function receiveActivity (state) {
+  receiveSafetyAlert(state)
   receiveFriendAlert(state)
   receiveTranslation(state)
   receiveGift(state)

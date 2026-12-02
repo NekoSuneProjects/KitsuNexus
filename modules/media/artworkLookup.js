@@ -69,7 +69,7 @@ function getJson (url) {
   return new Promise((resolve, reject) => {
     const request = https.get(url, {
       headers: {
-        'User-Agent': 'KitsuNexus/' + require('../../package.json').version + ' (https://github.com/NekoSuneProjects/KitsuNexus)'
+        'User-Agent': require('../diagnostics/userAgent').USER_AGENT
       }
     }, response => {
       if (response.statusCode < 200 || response.statusCode >= 300) {

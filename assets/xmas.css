@@ -123,6 +123,7 @@ html[data-theme="xmas"] .home-quickbtn:hover { border-color:#ffd23f; box-shadow:
 html[data-theme="xmas"] .bell,
 html[data-theme="xmas"] select,
 html[data-theme="xmas"] input[type="text"],
+html[data-theme="xmas"] input:not([type]),
 html[data-theme="xmas"] input[type="number"],
 html[data-theme="xmas"] input[type="password"],
 html[data-theme="xmas"] textarea { border-color:#2f6450; background-color:#0e2622; }
@@ -202,7 +203,7 @@ html[data-theme="xmas"] .home-hero {
 html[data-theme="xmas"] .home-hero::before { background:linear-gradient(0deg,rgba(5,14,28,.8),transparent 65%); opacity:1; }
 html[data-theme="xmas"] .home-hero > div { text-shadow:0 2px 9px #03101b; position:relative; z-index:1; }
 html[data-theme="xmas"] .home-hero::after {
-  content:'❄  WINTER WONDERLAND  ·  DEC 01 — 31';
+  content:'❄  WINTER WONDERLAND  ·  DEC 01 - 31';
   position:absolute; top:14px; left:22px; z-index:1;
   font-size:.64rem; font-weight:800; letter-spacing:1.7px;
   color:#fff1cf; text-shadow:0 2px 8px #000; pointer-events:none;

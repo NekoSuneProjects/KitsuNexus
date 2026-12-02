@@ -1,6 +1,6 @@
 {
   "name": "kitsunexus",
-  "version": "1.0.85",
+  "version": "1.0.86",
   "main": "main.js",
   "bin": "main.js",
   "scripts": {
@@ -13,6 +13,7 @@
     "node": "^22.22.2 || >=24.15.0"
   },
   "build": {
+    "beforeBuild": "scripts/beforeBuild.cjs",
     "copyright": "Copyright © 2024-2026 NekoSuneVR",
     "appId": "com.nekosunevr.kitsunexus",
     "productName": "KitsuNexus",
@@ -200,6 +201,7 @@
     "electron-builder": "^26.15.0"
   },
   "overrides": {
-    "minimatch": "^11.0.1"
+    "minimatch": "^11.0.1",
+    "tar": "^8.0.5"
   }
 }

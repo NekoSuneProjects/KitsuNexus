@@ -349,7 +349,7 @@ class KatOscText {
       if (this.detectedSyncParams > 0) {
         this.emitStatus(`KAT sync params: ${this.syncParams} (auto-detected)`)
       } else {
-        this.emitStatus(`KAT sync params: ${this.syncParams} (auto-detect failed, using fallback — set manually if wrong)`)
+        this.emitStatus(`KAT sync params: ${this.syncParams} (auto-detect failed, using fallback - set manually if wrong)`)
       }
     }
   }

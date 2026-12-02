@@ -48,7 +48,27 @@ const state = {
   // What's playing in this instance (null when nothing): { source, kind, label,
   // videoName, thumbnailUrl, isPaused, startedAt, endsAt, ... } — see worldMedia.js.
   media: null,
-  portalSeq: 0 // increments each portal drop (so repeats are logged)
+  portalSeq: 0, // increments each portal drop (so repeats are logged)
+  // Per-instance counters for the chatbox ({joins} {leaves} {seen} {peak}). Built from the log
+  // itself, so they are right even when KitsuNexus starts mid-session (the log is replayed).
+  instanceJoins: 0, // people who joined after you arrived (not the ones already there)
+  instanceLeaves: 0, // people who left while you were there
+  instanceSeen: 0, // different people seen in this instance, you included
+  instancePeak: 0 // most people in the instance at once, you included
+}
+
+// VRChat logs an OnPlayerJoined for everyone already in the instance right after you arrive;
+// those are "already here", not joins. Anything later than this after arriving is a real join.
+const ARRIVAL_GRACE_MS = 15000
+let arrivedAt = 0
+const seenPlayers = new Set()
+function resetInstanceCounts (at) {
+  arrivedAt = at || 0
+  seenPlayers.clear()
+  state.instanceJoins = 0
+  state.instanceLeaves = 0
+  state.instanceSeen = 0
+  state.instancePeak = 0
 }
 
 // Radar player set, kept in sync with state.players. playerMap additionally
@@ -80,6 +100,11 @@ let onEvent = null
 function setEventListener (fn) { onEvent = typeof fn === 'function' ? fn : null }
 function event (e) { if (onEvent) { try { onEvent({ ...e, replay: primingActivity }) } catch (err) { console.warn('vrc world event listener:', err.message) } } }
 
+// Optional raw-line listener (KitsuNexus safety: IP-grabber URLs, listed avatar/group ids).
+// Gets every log line with its own timestamp; `replay` is true while the log is first read.
+let onLine = null
+function setLineListener (fn) { onLine = typeof fn === 'function' ? fn : null }
+
 function buildUrls () {
   state.worldUrl = state.worldId ? `https://vrchat.com/home/world/${state.worldId}` : ''
   state.joinUrl = (state.worldId && state.instanceId)
@@ -106,6 +131,7 @@ function leaveWorld (at) {
   state.worldName = ''
   media.reset(); media.setWorld(''); state.media = null
   playerSet.clear(); playerMap.clear(); syncPlayers()
+  resetInstanceCounts(0)
   return true
 }
 
@@ -116,6 +142,7 @@ function leaveWorld (at) {
 // Without it, Udon/world debug output and exception stack traces matched too,
 // e.g. "  at ÎÍÌ….OnLeftRoom () [0x00000]" blanked the current world.
 function processLine (line) {
+  if (onLine) { try { onLine(line, { at: lineTime(line), replay: primingActivity }) } catch (err) { console.warn('vrc world line listener:', err.message) } }
   activity.process(line)
   // "[Behaviour] Joining wrld_xxxx-...:12345~region(use)~nonce(...)" — a Group instance's id
   // additionally carries a "~group(grp_xxxx)" tag (VRChat's own instance-type marker).
@@ -127,6 +154,7 @@ function processLine (line) {
     state.inWorld = true
     media.reset(); media.setWorld(m[1]); state.media = null
     playerSet.clear(); playerMap.clear(); syncPlayers() // new instance — radar resets
+    resetInstanceCounts(lineTime(line))
     event({ type: 'instance', worldId: state.worldId, instanceId: state.instanceId, groupId: state.groupId, at: lineTime(line) })
     return true
   }
@@ -134,16 +162,24 @@ function processLine (line) {
   m = line.match(/\[Behaviour\] OnPlayerJoined\s+(.+)$/)
   if (m) {
     const { displayName, id } = splitNameAndId(m[1])
+    const at = lineTime(line)
+    const isMe = (id && id === state.userId) || (!!state.userDisplayName && displayName === state.userDisplayName)
+    if (!playerSet.has(displayName) && !isMe && arrivedAt && at - arrivedAt > ARRIVAL_GRACE_MS) state.instanceJoins++
     playerSet.add(displayName)
     if (id) playerMap.set(displayName, id)
+    seenPlayers.add(id || displayName)
+    state.instanceSeen = seenPlayers.size
+    state.instancePeak = Math.max(state.instancePeak, playerSet.size)
     syncPlayers()
-    event({ type: 'join', displayName, userId: id, at: lineTime(line) })
+    event({ type: 'join', displayName, userId: id, at })
     return true
   }
   // "[Behaviour] OnPlayerLeft <DisplayName> (usr_...)"
   m = line.match(/\[Behaviour\] OnPlayerLeft\s+(.+)$/)
   if (m) {
     const { displayName, id } = splitNameAndId(m[1])
+    const isMe = (id && id === state.userId) || (!!state.userDisplayName && displayName === state.userDisplayName)
+    if (playerSet.has(displayName) && !isMe) state.instanceLeaves++
     event({ type: 'leave', displayName, userId: id || playerMap.get(displayName) || '', at: lineTime(line) })
     playerSet.delete(displayName)
     playerMap.delete(displayName)
@@ -299,7 +335,7 @@ function stopVrcWorld () {
 function getVrcWorld () { return { ...state, media: state.media ? { ...state.media } : null, activityEvents: activity.snapshot(), activitySequence: activity.sequence } }
 
 module.exports = {
-  startVrcWorld, stopVrcWorld, getVrcWorld, setEventListener,
+  startVrcWorld, stopVrcWorld, getVrcWorld, setEventListener, setLineListener,
   _processLine: processLine,
   _checkVrchatGone: checkVrchatGone,
   _setIsVrchatRunning: fn => { isVrchatRunning = fn; lastGoneCheck = 0 }
