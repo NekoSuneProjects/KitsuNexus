@@ -2876,7 +2876,13 @@
           </div>
           <div class="card">
             <h3>🔄 Updates</h3>
-            <div class="muted" id="aboutUpdate" style="font-size:.84rem"> - </div>
+            <label>Update channel</label>
+            <select id="aboutUpdateChannel">
+              <option value="stable">Stable - full releases only</option>
+              <option value="nightly">Nightly - pre-releases too (newest builds, may have bugs)</option>
+            </select>
+            <div class="muted" id="aboutChannels" style="font-size:.78rem;margin-top:6px"></div>
+            <div class="muted" id="aboutUpdate" style="font-size:.84rem;margin-top:6px"> - </div>
             <button class="btn" id="aboutCheckUpdate" style="margin-top:10px">Check for updates</button>
           </div>
           <div class="card">

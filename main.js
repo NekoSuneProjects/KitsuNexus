@@ -1315,7 +1315,7 @@ ipcMain.handle('app:openExternal', async (e, url) => {
 })
 let verifiedUpdateAsset = null
 async function checkAndCacheUpdate () {
-  const result = await updater.check(app.getVersion(), getNekosuneBackendUrl())
+  const result = await updater.check(app.getVersion(), getNekosuneBackendUrl(), undefined, { channel: settings.get('updateChannel', 'stable') })
   verifiedUpdateAsset = result?.ok && result.available && result.updateAssetUrl
     ? { url: result.updateAssetUrl, name: result.updateAssetName, version: result.latest, digest: result.updateAssetDigest }
     : null

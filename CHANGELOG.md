@@ -8,6 +8,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [1.0.86] - 2026-12-01
 
 ### Added
+- **Update channels: Stable and Nightly (About > Updates).** Stable gets full releases
+  only, as before. Nightly also gets pre-releases (the newest builds, which may have bugs),
+  and still moves on to a stable release when that is newer. The card shows the newest
+  Stable and Nightly versions found on GitHub, and the version you have. Releasing a
+  nightly: publish a version with a suffix, e.g. `v1.0.87-nightly.1`; the build marks it
+  as a pre-release (never "latest") and uses the Unreleased changelog section as its notes.
 - **IP grabber alerts.** KitsuNexus now checks every URL VRChat writes to its log - 
   video players (AVPro, USharpVideo, ProTV, "User X added URL"), world String Downloads
   and Image Downloads, and anything else - against known IP-logger domains (grabify,

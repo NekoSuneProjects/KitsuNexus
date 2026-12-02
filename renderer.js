@@ -5626,12 +5626,35 @@ async function loadAbout () {
     }
   } catch (_) { if ($('aboutSupporters')) setText('aboutSupporters', 'Could not load supporters.') }
 }
-if ($('aboutCheckUpdate')) $('aboutCheckUpdate').addEventListener('click', async () => {
+// Update channel: stable (full releases) or nightly (pre-releases too). Both channels' newest
+// versions are shown, detected from the GitHub release list.
+async function checkForUpdatesNow () {
   const el = $('aboutUpdate'); if (el) el.textContent = 'Checking…'
   const r = await api.updateCheck()
-  if (!r || !r.ok) { if (el) el.textContent = 'Could not check (offline?).'; return }
-  if (r.available) { if (el) el.textContent = `🎉 v${r.latest} is available!`; showUpdate(r) } else if (el) el.textContent = `✓ You're up to date (v${r.current}).`
-})
+  const ch = r && r.channels
+  if (ch && $('aboutChannels')) {
+    setText('aboutChannels', [
+      `Stable: ${ch.stable ? 'v' + ch.stable : 'none yet'}`,
+      `Nightly: ${ch.nightly ? 'v' + ch.nightly : 'no pre-release yet'}`,
+      `You have: v${r.current}${r.currentIsNightly ? ' (nightly)' : ''}`
+    ].join('  ·  '))
+  }
+  if (!r || !r.ok) { if (el) el.textContent = `Could not check${r && r.error ? ': ' + r.error : ' (offline?)'}.`; return }
+  if (r.available) { if (el) el.textContent = `🎉 v${r.latest}${r.latestIsNightly ? ' (nightly)' : ''} is available!`; showUpdate(r); return }
+  if (el) {
+    el.textContent = r.channel === 'stable' && r.currentIsNightly
+      ? `✓ You're on a nightly build (v${r.current}), newer than the latest stable. You'll get the next stable release when it's newer.`
+      : `✓ You're up to date (v${r.current}).`
+  }
+}
+if ($('aboutCheckUpdate')) $('aboutCheckUpdate').addEventListener('click', checkForUpdatesNow)
+if ($('aboutUpdateChannel')) {
+  api.getSetting('updateChannel', 'stable').then(v => { $('aboutUpdateChannel').value = v === 'nightly' ? 'nightly' : 'stable' })
+  $('aboutUpdateChannel').addEventListener('change', async () => {
+    await api.saveSetting('updateChannel', $('aboutUpdateChannel').value)
+    checkForUpdatesNow()
+  })
+}
 const aboutBtn = document.querySelector('[data-tab="about"]')
 if (aboutBtn) aboutBtn.addEventListener('click', loadAbout)
 
