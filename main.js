@@ -1872,6 +1872,14 @@ ipcMain.handle('tts:xttsSpeakers', async (e, endpoint) => {
     return { ok: true, speakers: await require('./modules/ai/ttsProviders').listXttsSpeakers(u.href) }
   } catch (err) { return { ok: false, error: err.message, speakers: [] } }
 })
+// Edge voices an openai-edge-tts server offers, for its Voice box.
+ipcMain.handle('tts:edgeVoices', async (e, { endpoint, apiKey } = {}) => {
+  try {
+    const u = new URL(String(endpoint || 'http://localhost:5050'))
+    if (!/^https?:$/.test(u.protocol)) throw new Error('Server URL must start with http:// or https://')
+    return { ok: true, voices: await require('./modules/ai/ttsProviders').listEdgeTtsVoices(u.href, apiKey) }
+  } catch (err) { return { ok: false, error: err.message, voices: [] } }
+})
 // VoiceStudio voice profiles + installed engines, for its Voice / Engine boxes.
 ipcMain.handle('tts:voiceStudioLists', async (e, { endpoint, apiKey } = {}) => {
   try {

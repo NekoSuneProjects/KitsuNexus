@@ -49,6 +49,8 @@ const TTS_PROVIDERS = {
   selfhosted: { label: 'Self-hosted (Piper / XTTS / other)', needsEndpoint: true },
   xtts: { label: 'XTTS v2 — xtts-api-server (self-hosted, voice cloning)', needsEndpoint: true },
   voicestudio: { label: 'VoiceStudio (self-hosted, voice cloning & design)', needsEndpoint: true },
+  edgetts: { label: 'Edge TTS voices — openai-edge-tts (self-hosted, 400+ neural voices)', needsEndpoint: true },
+  pipertts_api: { label: 'Piper TTS API — piper-tts-api (self-hosted)', needsEndpoint: true },
   coqui: { label: 'Coqui TTS server (self-hosted, XTTS / VITS)', needsEndpoint: true },
   piper: { label: 'Piper HTTP server (self-hosted)', needsEndpoint: true },
   marytts: { label: 'MaryTTS (self-hosted)', needsEndpoint: true }
@@ -658,6 +660,58 @@ async function listVoiceStudio (endpoint, apiKey, fetchImpl = fetch) {
   return { voices, engines }
 }
 
+// Microsoft Edge "Read aloud" neural voices through openai-edge-tts
+// (github.com/travisvn/openai-edge-tts, `docker run -p 5050:5050 travisvn/openai-edge-tts`),
+// which the user runs themselves: its OpenAI-compatible /v1/audio/speech takes any Edge
+// voice (en-US-AvaNeural, en-GB-SoniaNeural, ja-JP-NanamiNeural…). It wants a Bearer key
+// by default; its out-of-the-box key is "your_api_key_here", used when none is entered.
+// (KitsuNexus doesn't talk to Microsoft's undocumented, token-protected Edge service itself.)
+const EDGE_TTS_URL = 'http://localhost:5050'
+const EDGE_TTS_DEFAULT_KEY = 'your_api_key_here'
+const edgeBase = endpoint => trimBase(endpoint, EDGE_TTS_URL).replace(/\/v1$/i, '')
+const edgeAuth = apiKey => ({ Authorization: `Bearer ${String(apiKey || '').trim() || EDGE_TTS_DEFAULT_KEY}` })
+async function speakEdgeTts ({ text, endpoint, apiKey, voice, speed }, fetchImpl = fetch) {
+  const body = { model: 'tts-1', input: text, voice: String(voice || '').trim() || 'en-US-AvaNeural', response_format: 'mp3' }
+  const sp = Number(speed)
+  if (Number.isFinite(sp) && sp > 0) body.speed = Math.min(4, Math.max(0.25, sp))
+  const res = await fetchImpl(`${edgeBase(endpoint)}/v1/audio/speech`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...edgeAuth(apiKey) }, body: JSON.stringify(body) })
+  if (!res.ok) {
+    const raw = await res.text().catch(() => '')
+    let msg = raw.slice(0, 200)
+    try { const j = JSON.parse(raw); msg = [j.error, j.details].filter(Boolean).join(': ') || msg } catch (_) {}
+    if (res.status === 401) msg = 'openai-edge-tts rejected the API key — enter the API_KEY your server was started with'
+    throw new Error(`Edge TTS: ${res.status} ${msg}`.trim())
+  }
+  return asAudio(res, 'audio/mpeg')
+}
+// Every Edge voice the server knows: [{ name, gender, language }].
+async function listEdgeTtsVoices (endpoint, apiKey, fetchImpl = fetch) {
+  const res = await fetchImpl(`${edgeBase(endpoint)}/v1/voices/all`, { headers: edgeAuth(apiKey), signal: AbortSignal.timeout(10000) })
+  if (!res.ok) throw new Error(`openai-edge-tts answered ${res.status}${res.status === 401 ? ' (API key)' : ''}`)
+  const data = await res.json()
+  return (Array.isArray(data && data.voices) ? data.voices : []).map(v => ({ name: String(v.name || ''), gender: String(v.gender || ''), language: String(v.language || '') })).filter(v => v.name)
+}
+
+// piper-tts-api (github.com/azim-charaniya/piper-tts-api, default port 17100): POST /tts.
+// Voices are keys hard-coded in its engines/piper_tts.py (en_us, en_gb, en_us_female); a
+// custom Piper voice is added there by hand. length_scale > 1 = slower, < 1 = faster.
+async function speakPiperTtsApi ({ text, endpoint, voice, speakerId, lengthScale }, fetchImpl = fetch) {
+  const base = trimBase(endpoint, 'http://localhost:17100')
+  const body = { engine: 'piper', text, voice: String(voice || '').trim() || 'en_us', format: 'wav' }
+  const sid = parseInt(speakerId, 10)
+  if (Number.isFinite(sid) && sid >= 0) body.speaker_id = sid
+  const ls = Number(lengthScale)
+  if (Number.isFinite(ls) && ls > 0) body.length_scale = Math.min(3, Math.max(0.3, ls))
+  const res = await fetchImpl(`${base}/tts`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  if (!res.ok) {
+    const raw = await res.text().catch(() => '')
+    let msg = raw.slice(0, 200)
+    try { msg = JSON.parse(raw).error || msg } catch (_) {}
+    throw new Error(`Piper TTS API: ${res.status} ${msg}`.trim())
+  }
+  return asAudio(res, 'audio/wav')
+}
+
 // Piper's HTTP server ("python -m piper.http_server"): POST the text, get WAV.
 async function speakPiper ({ text, endpoint, voice }) {
   const base = trimBase(endpoint, 'http://localhost:5000')
@@ -708,6 +762,8 @@ async function speak (opts = {}) {
     case 'gtts': return speakGtts({ ...opts, text: input })
     case 'xtts': return speakXtts({ ...opts, text: input })
     case 'voicestudio': return speakVoiceStudio({ ...opts, text: input })
+    case 'edgetts': return speakEdgeTts({ ...opts, text: input })
+    case 'pipertts_api': return speakPiperTtsApi({ ...opts, text: input })
     case 'openaicompat': return speakOpenAiCompatible({ ...opts, text: input })
     case 'geminitts': return speakGeminiTts({ ...opts, text: input })
     case 'unrealspeech': return speakUnrealSpeech({ ...opts, text: input })
@@ -725,4 +781,4 @@ async function speak (opts = {}) {
   }
 }
 
-module.exports = { speak, listSapiVoices, listStreamElementsVoices, speakStreamElements, speakGtts, speakXtts, listXttsSpeakers, speakVoiceStudio, listVoiceStudio, TTS_PROVIDERS, GTTS_ACCENTS, XTTS_LANGUAGES, splitForTts, pcmToWav }
+module.exports = { speak, listSapiVoices, listStreamElementsVoices, speakStreamElements, speakGtts, speakXtts, listXttsSpeakers, speakVoiceStudio, listVoiceStudio, speakEdgeTts, listEdgeTtsVoices, speakPiperTtsApi, TTS_PROVIDERS, GTTS_ACCENTS, XTTS_LANGUAGES, splitForTts, pcmToWav }

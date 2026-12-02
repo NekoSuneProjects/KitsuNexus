@@ -6998,6 +6998,8 @@ const TTS_GENERATED = {
   gtts: { label: 'gTTS — Google Translate voice with accents & slow mode (free, no key)', hint: 'The free voice the gTTS Python library uses. Accent picks the Google domain: com = US, co.uk = British, com.au = Australian, ca = Canadian, co.in = Indian, ie = Irish, co.za = South African; com.br / pt for Portuguese, com.mx / es for Spanish, fr / ca for French. Speed: normal or slow.', fields: [['languageCode', 'Language', 'text', 'en', 'list'], ['accent', 'Accent (Google domain)', 'text', 'com', 'list'], ['speed', 'Speed', 'text', 'normal', 'list']] },
   xtts: { label: 'XTTS v2 — xtts-api-server (self-hosted, voice cloning)', hint: 'Run xtts-api-server (github.com/daswer123/xtts-api-server, default port 8020). Speaker = a WAV name in its speakers folder (that is the voice it clones; "female" / "male" come with it) — the box lists them once the server is reachable. Languages: en es fr de it pt pl tr ru nl cs ar zh-cn ja hu ko hi.', fields: [['endpoint', 'Server URL', 'text', 'http://localhost:8020'], ['voice', 'Speaker (WAV name)', 'text', 'female', 'list'], ['language', 'Language', 'text', 'en', 'list']] },
   voicestudio: { label: 'VoiceStudio (self-hosted, voice cloning & design)', hint: 'Run VoiceStudio (github.com/debpalash/VoiceStudio, default port 3900). Voice = one of your VoiceStudio voice profiles (blank = the engine\'s default voice); Engine = omnivoice, voxcpm2, cosyvoice, kittentts, indextts2… (blank = whichever engine is active in VoiceStudio). Both boxes list what your VoiceStudio has once it is reachable. The API key is only needed when VoiceStudio runs on another machine.', fields: [['endpoint', 'Server URL', 'text', 'http://localhost:3900'], ['voice', 'Voice profile', 'text', '', 'list'], ['model', 'Engine (optional)', 'text', '', 'list'], ['language', 'Language (optional, e.g. en)', 'text', ''], ['speed', 'Speed (0.25 – 4)', 'text', '1'], ['apiKey', 'API key (remote only)', 'password']] },
+  edgetts: { label: 'Edge TTS voices — openai-edge-tts (self-hosted, 400+ neural voices)', hint: 'Microsoft Edge\'s free neural voices through openai-edge-tts, which you run: docker run -d -p 5050:5050 travisvn/openai-edge-tts:latest. Voice = any Edge voice (en-US-AvaNeural, en-GB-SoniaNeural, ja-JP-NanamiNeural…) — the box lists them all once the server is reachable. API key = the API_KEY it was started with (blank = its default "your_api_key_here"). rvc-python also defaults to port 5050: run one of them on another port (e.g. -p 5055:5050) if you use both.', fields: [['endpoint', 'Server URL', 'text', 'http://localhost:5050'], ['voice', 'Voice', 'text', 'en-US-AvaNeural', 'list'], ['speed', 'Speed (0.25 – 4)', 'text', '1'], ['apiKey', 'API key', 'password']] },
+  pipertts_api: { label: 'Piper TTS API — piper-tts-api (self-hosted)', hint: 'github.com/azim-charaniya/piper-tts-api (default port 17100). Voice = a key from its engines/piper_tts.py: en_us, en_gb (en_us_female has a typo in its file path there). To add your own Piper voice, add it to that list and put the .onnx + .onnx.json in its voices folder — or use the "Piper HTTP server" engine, which loads any voice file directly. Length scale: 1 = normal, higher = slower.', fields: [['endpoint', 'Server URL', 'text', 'http://localhost:17100'], ['voice', 'Voice key', 'text', 'en_us', 'list'], ['speakerId', 'Speaker id (multi-speaker voices)', 'text', ''], ['lengthScale', 'Length scale', 'text', '1']] },
   coqui: { label: 'Coqui TTS server (self-hosted, XTTS / VITS)', hint: 'Run "tts-server --model_name …" (default port 5002). Speaker / language only for multi-speaker or multilingual models.', fields: [['endpoint', 'Server URL', 'text', 'http://localhost:5002'], ['voice', 'Speaker id (optional)', 'text', ''], ['language', 'Language id (optional)', 'text', '']] },
   piper: { label: 'Piper HTTP server (self-hosted)', hint: 'Run "python -m piper.http_server -m en_GB-alan-medium" (default port 5000). Fast, light, fully offline.', fields: [['endpoint', 'Server URL', 'text', 'http://localhost:5000'], ['voice', 'Voice (optional)', 'text', '']] },
   marytts: { label: 'MaryTTS (self-hosted)', hint: 'Default port 59125. Locale like en_US / en_GB / de.', fields: [['endpoint', 'Server URL', 'text', 'http://localhost:59125'], ['voice', 'Voice (optional)', 'text', 'cmu-slt-hsmm'], ['language', 'Locale', 'text', 'en_US']] }
@@ -7035,6 +7037,18 @@ const TTS_GENERATED = {
     api.ttsXttsSpeakers(url).then(r => { if (r && r.ok && r.speakers.length) fillList('ttsGenXttsVoiceList', r.speakers) }).catch(() => {})
   }
   if ($('ttsGenXttsEndpoint')) $('ttsGenXttsEndpoint').addEventListener('change', loadXttsSpeakers)
+  fillList('ttsGenPipertts_apiVoiceList', ['en_us', 'en_gb', 'en_us_female'])
+  // Edge voices come from the openai-edge-tts server.
+  const loadEdgeVoices = () => {
+    const url = ($('ttsGenEdgettsEndpoint') && $('ttsGenEdgettsEndpoint').value.trim()) || 'http://localhost:5050'
+    const key = $('ttsGenEdgettsApiKey') ? $('ttsGenEdgettsApiKey').value : ''
+    api.ttsEdgeVoices(url, key).then(r => {
+      const dl = $('ttsGenEdgettsVoiceList')
+      if (dl && r && r.ok && r.voices.length) dl.replaceChildren(...r.voices.map(v => new Option(`${v.language} · ${v.gender}`, v.name)))
+    }).catch(() => {})
+  }
+  ;['ttsGenEdgettsEndpoint', 'ttsGenEdgettsApiKey'].forEach(id => { if ($(id)) $(id).addEventListener('change', loadEdgeVoices) })
+  if ($('ttsGenEdgettsVoice')) $('ttsGenEdgettsVoice').addEventListener('focus', loadEdgeVoices)
   // VoiceStudio: voice profiles and installed engines come from the server.
   const loadVoiceStudio = () => {
     const url = ($('ttsGenVoicestudioEndpoint') && $('ttsGenVoicestudioEndpoint').value.trim()) || 'http://localhost:3900'
@@ -7063,7 +7077,7 @@ const TTS_TIERS = [
   ['Free tier — free account / key', ['streamelements', 'geminitts', 'unrealspeech', 'elevenlabs', 'azure', 'google', 'ibmwatson']],
   ['Free trial / starter credits', ['deepgram', 'polly', 'cartesia', 'fishaudio', 'lmnt', 'hume', 'speechify', 'murf', 'ttsmonster']],
   ['Paid', ['openai', 'voiceforge', 'uberduck']],
-  ['Self-hosted — free, on your PC / server', ['openaicompat', 'voicestudio', 'xtts', 'coqui', 'piper', 'marytts', 'selfhosted', 'glados', 'moonbase']]
+  ['Self-hosted — free, on your PC / server', ['openaicompat', 'voicestudio', 'edgetts', 'xtts', 'coqui', 'piper', 'pipertts_api', 'marytts', 'selfhosted', 'glados', 'moonbase']]
 ]
 ;(function groupTtsEngines () {
   const sel = $('ttsEngine')

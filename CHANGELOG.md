@@ -67,6 +67,15 @@ This project follows [Semantic Versioning](https://semver.org/).
   without asking** registers a start-up task once (one admin prompt); after that it starts
   with no prompt at all. KitsuNexus itself stays a normal app and reads the temperature
   from LibreHardwareMonitor locally.
+- **Edge TTS voices and piper-tts-api.**
+  - **Edge TTS** — Microsoft Edge's free neural voices (400+, every language) through
+    openai-edge-tts, which you run yourself (`docker run -d -p 5050:5050
+    travisvn/openai-edge-tts:latest`). All its voices are listed; speed adjustable; its
+    default API key is used when none is entered. KitsuNexus doesn't call Microsoft's
+    token-protected Edge service directly.
+  - **Piper TTS API** (piper-tts-api, port 17100) — voice key, speaker id and length scale.
+    Its voices are fixed in its own code; for custom Piper voices the existing "Piper HTTP
+    server" engine loads any voice file directly.
 - **VoiceStudio TTS engine.** Speak with VoiceStudio (the open-source, local ElevenLabs
   alternative — voice cloning and voice design) through its OpenAI-compatible API
   (default port 3900). Your VoiceStudio voice profiles and installed engines (OmniVoice,
