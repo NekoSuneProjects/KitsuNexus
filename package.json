@@ -201,6 +201,12 @@
     "electron-builder": "^26.15.0"
   },
   "overrides": {
+    "@electron/asar": {
+      "glob": "^14.0.6"
+    },
+    "electron-winstaller": {
+      "glob": "^14.0.6"
+    },
     "minimatch": "^11.0.1",
     "tar": "^8.0.5"
   }

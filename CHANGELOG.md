@@ -238,6 +238,16 @@ This project follows [Semantic Versioning](https://semver.org/).
   `tar` is only used by the build tools (electron-builder / node-gyp), not by the app at
   runtime, but it is now forced to 8.0.5 (fixes ≥ 8.0.2) in both the app and updater
   lockfiles via `overrides`. tar 8 needs Node 22+, which the project already requires.
+- **Security: glob advisory GHSA-c6wh-w8c3-cv3g (absolute `ignore` pattern bypassed when
+  the path contains braces).** glob 7.2.3 came in only through build tools: electron-builder's
+  `@electron/asar` 3.4.1 and electron-winstaller's `temp` → `rimraf` 2. glob 7 has no fixed
+  release. Upgrading `@electron/asar` to 4.x was tried and rejected: with electron-builder
+  26.18.1 it wrote a corrupt app.asar (file data 734 bytes away from where the header said).
+  Instead, glob is overridden to ≥ 14.0.6 only under `@electron/asar` and electron-winstaller.
+  That is safe because electron-builder never calls asar's glob-based `createPackage` (it uses
+  `createPackageFromStreams`, `statFile` and `extractFile`), rimraf only calls glob for
+  wildcard paths, and the Squirrel target isn't built. Both lockfiles now contain only glob
+  14.0.9; `npm audit` reports 0 vulnerabilities.
 - **Inventory stayed on "Log in on the VRChat tab" while logged in.** Opening any user profile
   cleared the selected tab on every `.mtab` button in the app - including Inventory's
   Icons/Emoji/Stickers/Prints and My Content's Avatars/Worlds - so opening Inventory afterwards

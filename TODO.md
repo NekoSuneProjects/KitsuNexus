@@ -89,6 +89,8 @@
 - [x] Limit remote artwork response and cache memory usage; reject unrelated search results and unsafe artwork URLs.
 
 ## Security
+- [x] glob GHSA-c6wh-w8c3-cv3g (1.0.86): build-only glob 7.2.3 removed by overriding glob to ≥ 14.0.6 under `@electron/asar` and electron-winstaller (app + updater). Don't override `@electron/asar` to 4.x: it corrupts app.asar with electron-builder 26.18.1. Drop these overrides once electron-builder ships a newer asar itself.
+- [ ] Packaging: `build.files` pattern `node_modules/**/*` also matches `updater/node_modules/**` (the updater's own build tooling), so it ends up inside app.asar. Exclude it (`!updater/node_modules/**`) and check the installer size and that the updater still launches.
 - [x] KitsuNexus safety alerts (1.0.86): IP-grabber detection in video players and world string/image downloads (local check, built-in + server domain list), child-safety and crasher list alerts for players, avatars and groups, centre-screen popup + VR HUD feed. Lists and Just B Club tags only from kitsunexus.nekosunevr.co.uk.
 - [x] Photo auto-upload to Discord (1.0.86): port of VRCHAT_AUTO_UPLOAD_DISCORD (Nekumi community / own server / webhook / custom destinations, rules acceptance, VRCX rename handling, retries, persistent history, encrypted keys, gallery upload button). Replaces Photo Relay.
 - [ ] Photo auto-upload: use Nekumi's `/integration/vrchat/v1/check` to mark gallery photos already posted, and allow multi-select uploads from the gallery.
