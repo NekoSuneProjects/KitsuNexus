@@ -8,6 +8,22 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [1.0.86] - 2026-12-01
 
 ### Added
+- **VR overlay: laser pointer (phase 4 input).** Point a controller at any panel and pull the
+  trigger to click it (`vrPointer.js`). The ray runs along the controller's −Z; a small dot shows
+  where it lands and the hit is turned into mouse events on that panel's page
+  (`webContents.sendInputEvent`). Press/release use 0.75/0.35 trigger hysteresis, a hand can't
+  click a panel attached to itself, and clicks are skipped while both triggers are held (that is
+  the hand-frame gesture). Checked in SteamVR: the wrist-bar Lyrics button opens Lyrics.
+- **VR overlay: simulated controllers for testing without a headset.** Settings → VR Overlay →
+  *Simulated controllers* opens a small desktop window (`vrSimulator.html`) that drives two
+  virtual hands: presets (rest, wrist, point, frame), keyboard moves (WASD/RF, arrows, Shift for
+  fine steps, Space for the trigger), click, aim-at-panel, capture and recenter. It wraps the
+  SteamVR API (`vrSimulator.js`) so the pointer, wrist bar and hand frame all run unchanged; works
+  with SteamVR's null driver while VRChat stays in desktop mode.
+- **VR overlay: Recenter.** Puts every room-anchored panel back on the arc in front of where you
+  are looking, 15 cm below your eyes.
+- **Hand frame: option to open QR links.** *Open links from QR codes* (off by default) opens a
+  scanned http/https URL in your browser. Links with a username or password are never opened.
 - **Settings → ⚡ Performance & readability.** *Visual effects*: Full (default), Reduce
   motion (no snow or moving decorations) or Low-end PC (no motion, blur, glow or shadows).
   *Easy-read mode* (dyslexia-friendly): nothing drawn over or behind text (snow, sleigh,
@@ -192,6 +208,23 @@ This project follows [Semantic Versioning](https://semver.org/).
   kitsunexus.nekosunevr.co.uk; the device token is never sent to any other server.
 
 ### Fixed
+- **VR panels went white or invisible after a few minutes.** SteamVR refuses
+  `SetOverlayRaw` after about 200 calls per process (`VROverlayError_RequestFailed` for every
+  size until the app reconnects). Frames now go through a D3D11 shared texture and
+  `SetOverlayTexture` (`d3dTextures.js`, one texture per overlay, reused); the raw call is kept
+  only as a fallback.
+- **Hand frame read the wrong window.** `FindWindowW(null, 'VRChat')` could return a
+  browser/taskbar proxy window titled "VRChat", so the frame cropped the desktop. VRChat is now
+  found by its Unity window class, and the picture is taken from the VRChat window itself, so
+  other windows on top of it no longer end up in the shot.
+- **Translated text was cut off in the VR result card.** Hand-frame cards now wrap
+  (up to 6 lines of translation plus 3 of the original), the VR card is taller, and the
+  translation/AI text limit went from 120 to 500 characters.
+- **Hand-frame translation read badly on dark or low-contrast signs.** OCR now gets an upscaled
+  (up to 3×), greyscale, contrast-stretched picture, inverted when the text is light on dark.
+- **Activity and Players VR panels were tiny and scrolled.** They are larger (0.55 m wide,
+  at least 260 px tall, up to 460 px), Lyrics is 0.4 m, and scrollbars are hidden in VR.
+  Panel widths you never changed follow the new defaults.
 - **The old VR overlay could never have worked on a headset.** `openvrOverlay.js` asked for
   `IVROverlay_026` without the `FnTable:` prefix (which returns a C++ object, not the C
   function table) and then called the table's fields directly, but koffi 3 returns them as

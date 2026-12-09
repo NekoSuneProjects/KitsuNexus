@@ -11,6 +11,12 @@
 const ANCHOR_REFRESH_MS = 1000
 const CARD_MS = 20000 // matches the alert card's own "closes after 20 seconds"
 const STORE_KEY = 'vrOverlay.layouts'
+const SIM_KEY = 'vrOverlay.simulateControllers'
+const CLICK_MS = 180
+const CAPTURE_HOLD_MS = 450
+
+const { multiply, invertRigid, positionOf } = require('./vrLayout')
+const IDENTITY = Object.freeze([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0])
 
 function createVrOverlayController ({
   api, hud, joinAlerts, loadStore = () => null, saveStore = () => {},
@@ -18,6 +24,13 @@ function createVrOverlayController ({
   createBackend = a => require('./vrOverlayBackend').createOpenVrBackend(a),
   // Extra features that run while the overlay is on (the hand frame): (api, ctx) -> { start, stop }
   createServices = () => [],
+  // Laser pointer (vrPointer.js): aim at a panel, pull the trigger to click it.
+  createPointer = (a, opts) => require('./vrPointer').createVrPointer({ api: a, ...opts }),
+  // Simulated controllers (vrSimulator.js) for testing without hardware.
+  simulate = () => false,
+  createSimulator = () => require('./vrSimulator').createControllerSimulator(),
+  wrapApi = (a, sim) => require('./vrSimulator').withSimulatedControllers(a, sim),
+  openSimWindow = null, // () -> { isSender(webContents), send(state), close() }
   setTimeoutFn = setTimeout, clearTimeoutFn = clearTimeout,
   setIntervalFn = setInterval, clearIntervalFn = clearInterval
 } = {}) {
@@ -30,6 +43,12 @@ function createVrOverlayController ({
   let services = []
   let mainWindow = null
   let card = null // { timer, payload }
+  let vrApi = api   // api, or api with simulated controllers
+  let pointer = null
+  let sim = null
+  let simWindow = null
+  let lastPoint = null
+  const simTimers = new Set()
 
   // Music/lyrics are only collected while something shows them.
   function updateDemand (state) {
@@ -39,13 +58,18 @@ function createVrOverlayController ({
 
   function teardown () {
     if (timer) { clearIntervalFn(timer); timer = null }
+    for (const t of simTimers) clearTimeoutFn(t)
+    simTimers.clear()
+    if (pointer) { try { pointer.stop() } catch (_) {} pointer = null }
+    if (simWindow) { try { simWindow.close() } catch (_) {} simWindow = null }
+    sim = null; lastPoint = null
     if (card) { clearTimeoutFn(card.timer); card = null }
     for (const svc of services) { try { svc.stop() } catch (_) {} }
     services = []
     for (const off of unsubscribe) { try { off() } catch (_) {} }
     unsubscribe = []
     if (manager) { try { manager.stop() } catch (_) {} }
-    manager = null; backend = null
+    manager = null; backend = null; vrApi = api
     try { hud.setExternalDemand({}) } catch (_) {}
     try { api.shutdown() } catch (_) {}
   }
@@ -56,7 +80,13 @@ function createVrOverlayController ({
     starting = true
     try {
       api.init()
-      backend = createBackend(api)
+      vrApi = api
+      if (simulate()) {
+        sim = createSimulator()
+        vrApi = wrapApi(api, sim)
+        unsubscribe.push(sim.onChange(() => { try { vrApi.refresh?.() } catch (_) {} pushSimState() }))
+      }
+      backend = createBackend(vrApi)
       manager = createManager({
         backend,
         loadStore,
@@ -67,10 +97,18 @@ function createVrOverlayController ({
       unsubscribe.push(hud.onBroadcast(data => manager?.broadcast(data)))
       unsubscribe.push(joinAlerts.onAlert(alert => manager?.showAlert(alert)))
       updateDemand(manager.getState())
-      services = createServices(api, { getMainWindow: () => mainWindow, showCard, onError: err => onStatus({ running: true, error: err.message }) })
+      pointer = createPointer(vrApi, {
+        getTargets: () => (manager ? manager.hitTargets() : []),
+        onPoint: report => { lastPoint = report; pushSimState() },
+        setIntervalFn,
+        clearIntervalFn
+      })
+      pointer.start()
+      services = createServices(vrApi, { getMainWindow: () => mainWindow, showCard, onError: err => onStatus({ running: true, error: err.message }) })
       for (const svc of services) svc.start()
       timer = setIntervalFn(() => { try { backend?.refreshAnchors() } catch (err) { onStatus({ running: true, error: err.message }) } }, ANCHOR_REFRESH_MS)
-      onStatus({ running: true })
+      if (sim && openSimWindow) simWindow = openSimWindow()
+      onStatus({ running: true, simulated: !!sim })
     } catch (err) {
       teardown()
       throw err
@@ -89,6 +127,90 @@ function createVrOverlayController ({
     return true
   }
 
+  function headMatrix () {
+    try {
+      const p = vrApi.system.poses([vrApi.HMD_INDEX])[vrApi.HMD_INDEX]
+      return p?.valid ? p.matrix : IDENTITY
+    } catch (_) { return IDENTITY }
+  }
+
+  function simState () {
+    return { hands: sim ? sim.snapshot() : null, pointer: lastPoint, panels: manager ? manager.hitTargets().map(t => t.id) : [] }
+  }
+
+  function pushSimState () {
+    if (!simWindow || !sim) return
+    try { simWindow.send(simState()) } catch (_) {}
+  }
+
+  function later (fn, ms) {
+    const t = setTimeoutFn(() => { simTimers.delete(t); if (sim) fn() }, ms)
+    simTimers.add(t)
+  }
+
+  // Centre of an open panel, in head space (for "aim at").
+  function panelInHeadSpace (id) {
+    const target = manager?.hitTargets().find(t => t.id === id)
+    if (!target) return null
+    let base = IDENTITY
+    if (target.anchor === 'head') base = headMatrix()
+    else if (target.anchor !== 'world') {
+      const index = vrApi.system.controllerIndex(target.anchor)
+      const pose = index != null ? vrApi.system.poses([index])[index] : null
+      if (!pose?.valid) return null
+      base = pose.matrix
+    }
+    return positionOf(multiply(invertRigid(headMatrix()), multiply(base, target.matrix)))
+  }
+
+  // Requests from the simulator window (main.js 'vr:sim'); only that window may send them.
+  function handleSim (sender, request = {}) {
+    if (!sim || !simWindow || !simWindow.isSender(sender)) return { ok: false, error: 'The controller simulator is not running.' }
+    const hands = ['left', 'right']
+    const hand = hands.includes(request.hand) ? request.hand : null
+    switch (request.op) {
+      case 'state': break
+      case 'preset': if (!sim.preset(request.name)) return { ok: false, error: 'Unknown pose.' }; break
+      case 'set': {
+        if (!hand) return { ok: false, error: 'Pick a hand.' }
+        const p = request.patch || {}
+        const patch = {}
+        if (p.trigger !== undefined) patch.trigger = p.trigger
+        if (Array.isArray(p.position)) patch.position = p.position.slice(0, 3)
+        if (Array.isArray(p.rotation)) patch.rotation = p.rotation.slice(0, 3)
+        sim.set(hand, patch)
+        break
+      }
+      case 'nudge':
+        if (!hand) return { ok: false, error: 'Pick a hand.' }
+        sim.nudge(hand, { move: Array.isArray(request.move) ? request.move.slice(0, 3) : undefined, turn: Array.isArray(request.turn) ? request.turn.slice(0, 3) : undefined })
+        break
+      case 'aim': {
+        if (!hand) return { ok: false, error: 'Pick a hand.' }
+        const at = panelInHeadSpace(String(request.panel || ''))
+        if (!at) return { ok: false, error: 'That panel is not open.' }
+        sim.aim(hand, at)
+        break
+      }
+      case 'click':
+        if (!hand) return { ok: false, error: 'Pick a hand.' }
+        sim.set(hand, { trigger: 1 })
+        later(() => sim.set(hand, { trigger: 0 }), CLICK_MS)
+        break
+      case 'capture':
+        // Hold both triggers (the hand frame starts), then let go of one: capture.
+        sim.set('left', { trigger: 1 }); sim.set('right', { trigger: 1 })
+        later(() => sim.set('right', { trigger: 0 }), CAPTURE_HOLD_MS)
+        later(() => sim.set('left', { trigger: 0 }), CAPTURE_HOLD_MS + 150)
+        break
+      case 'recenter':
+        manager?.recenter(headMatrix())
+        break
+      default: return { ok: false, error: 'Unknown request.' }
+    }
+    return { ok: true, state: simState() }
+  }
+
   function stop () {
     const was = !!manager
     teardown()
@@ -98,6 +220,8 @@ function createVrOverlayController ({
   return {
     init (win, statusCb) { mainWindow = win || null; if (typeof statusCb === 'function') onStatus = statusCb },
     showCard,
+    handleSim,
+    isSimulated: () => !!sim,
     start,
     stop,
     isRunning: () => !!manager?.isRunning(),
@@ -137,6 +261,26 @@ function createHandsFrame (api, ctx, settings) {
   })
 }
 
+// The desktop window for simulated controllers (vrSimulator.html).
+function openSimWindow () {
+  const path = require('path')
+  const { BrowserWindow } = require('electron')
+  const win = new BrowserWindow({
+    width: 470,
+    height: 560,
+    title: 'KitsuNexus VR controller simulator',
+    autoHideMenuBar: true,
+    backgroundColor: '#0d1517',
+    webPreferences: { preload: path.join(__dirname, 'vrSimulatorPreload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
+  })
+  win.loadFile(path.join(__dirname, 'vrSimulator.html'))
+  return {
+    isSender: sender => !win.isDestroyed() && win.webContents === sender,
+    send: state => { if (!win.isDestroyed()) win.webContents.send('vr:sim-state', state) },
+    close: () => { if (!win.isDestroyed()) win.close() }
+  }
+}
+
 // The app's instance. Requires are lazy-safe: openvrApi loads koffi only on start.
 function createDefault () {
   const settings = require('../../../settings')
@@ -146,7 +290,9 @@ function createDefault () {
     joinAlerts: require('./joinAlertWindow'),
     loadStore: () => settings.get(STORE_KEY, null),
     saveStore: store => settings.set(STORE_KEY, store),
-    createServices: (api, ctx) => [createHandsFrame(api, ctx, settings)]
+    createServices: (api, ctx) => [createHandsFrame(api, ctx, settings)],
+    simulate: () => !!settings.get(SIM_KEY, false),
+    openSimWindow
   })
 }
 
@@ -163,5 +309,6 @@ module.exports = {
   handleWristAction: (...a) => get().handleWristAction(...a),
   handlePanelSize: (...a) => get().handlePanelSize(...a),
   showCard: card => get().showCard(card),
+  handleSim: (...a) => get().handleSim(...a),
   getState: () => get().getState()
 }

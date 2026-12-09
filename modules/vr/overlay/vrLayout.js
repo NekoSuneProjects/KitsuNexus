@@ -73,15 +73,30 @@ function facingPoint (position, target = [0, position[1], 0]) {
 // These offsets are first guesses; tune them on a real headset (TODO.md).
 const WRIST_PLACEMENT = Object.freeze({ anchor: 'left', matrix: Object.freeze(matrixFromPose([0, 0.02, 0.13], [-55, 0, 0])) })
 
+const ARC = Object.freeze(['tiles', 'alerts', 'players', 'music', 'heart', 'lyrics'])
+const ARC_DISTANCE = 1.1
+
+// A widget panel's spot on an arc ARC_DISTANCE around `center`, turned by yawDeg
+// (0 = the arc faces -Z), facing the centre.
+function arcPlacement (id, center = [0, 1.25, 0], yawDeg = 0) {
+  const i = Math.max(0, ARC.indexOf(id))
+  // Positive arc angles are to the right (+X); a positive yaw turns left.
+  const angle = rad(-50 + i * 20) - rad(yawDeg)
+  const position = [center[0] + Math.sin(angle) * ARC_DISTANCE, center[1], center[2] - Math.cos(angle) * ARC_DISTANCE]
+  return { anchor: 'world', matrix: facingPoint(position, center) }
+}
+
 // Widget panels in an arc 1.1 m in front of the standing origin at chest height.
 function defaultPlacement (id) {
   if (id === 'wrist') return { anchor: WRIST_PLACEMENT.anchor, matrix: [...WRIST_PLACEMENT.matrix] }
-  const arc = ['tiles', 'alerts', 'players', 'music', 'heart', 'lyrics']
-  const i = Math.max(0, arc.indexOf(id))
-  const angle = rad(-50 + i * 20)
-  const distance = 1.1
-  const position = [Math.sin(angle) * distance, 1.25, -Math.cos(angle) * distance]
-  return { anchor: 'world', matrix: facingPoint(position, [0, 1.25, 0]) }
+  return arcPlacement(id)
+}
+
+// Heading of a headset matrix in degrees, using the same sign as arcPlacement's yaw
+// (looking along -Z is 0, turning left is positive).
+function headingOf (m) {
+  const fx = -m[2]; const fz = -m[10]
+  return Math.atan2(-fx, -fz) * 180 / Math.PI
 }
 
 // Alerts: 0.8 m ahead of the headset, a little below eye line, tilted up toward you.
@@ -102,6 +117,10 @@ function normalizePlacement (p, id) {
   return defaultPlacement(id)
 }
 
+// Earlier default widths. Panels can't be resized yet, so a saved width equal to an old
+// default was never chosen by the user: it follows the current default instead.
+const OLD_DEFAULT_WIDTHS = Object.freeze({ alerts: [0.42], players: [0.42], lyrics: [0.36] })
+
 function normalizeLayout (raw) {
   const base = defaultLayout()
   const panels = raw && typeof raw === 'object' && raw.panels && typeof raw.panels === 'object' ? raw.panels : {}
@@ -112,7 +131,7 @@ function normalizeLayout (raw) {
     base.panels[id] = {
       open: id === 'wrist' ? true : saved.open === true,
       placement: normalizePlacement(saved.placement, id),
-      widthMeters: Number.isFinite(width) && width >= 0.05 && width <= 3 ? width : getPanel(id).widthMeters
+      widthMeters: Number.isFinite(width) && width >= 0.05 && width <= 3 && !(OLD_DEFAULT_WIDTHS[id] || []).includes(width) ? width : getPanel(id).widthMeters
     }
   }
   return base
@@ -188,6 +207,20 @@ function setFavorite (store, name) {
   return { ...s, favorite: s.layouts[name] ? name : null }
 }
 
+// "Bring panels in front of me": every room-anchored panel goes back on its arc,
+// centred on the headset (a little below eye level) and turned to where you look.
+// Panels on a hand or on the headset keep their place.
+function recenterLayout (store, hmdMatrix) {
+  if (!validMatrix(hmdMatrix)) return normalizeStore(store)
+  const center = [hmdMatrix[3], hmdMatrix[7] - 0.15, hmdMatrix[11]]
+  const yaw = headingOf(hmdMatrix)
+  return withCurrent(store, layout => {
+    for (const id of Object.keys(layout.panels)) {
+      if (layout.panels[id].placement.anchor === 'world') layout.panels[id].placement = arcPlacement(id, center, yaw)
+    }
+  })
+}
+
 function resetLayout (store) {
   const s = normalizeStore(store)
   return { ...s, layouts: { ...s.layouts, [s.current]: defaultLayout() } }
@@ -196,6 +229,6 @@ function resetLayout (store) {
 module.exports = {
   ANCHORS, MAX_LAYOUTS, ALERT_PLACEMENT, DEFAULT_LAYOUT_NAME, PANELS,
   matrixFromPose, multiply, invertRigid, positionOf, grabOffset, followGrab, facingPoint,
-  defaultPlacement, defaultLayout, normalizeLayout, normalizeStore, currentLayout,
+  defaultPlacement, arcPlacement, headingOf, recenterLayout, defaultLayout, normalizeLayout, normalizeStore, currentLayout,
   setPanelOpen, setPanelPlacement, saveLayoutAs, loadLayout, deleteLayout, setFavorite, resetLayout
 }

@@ -2912,13 +2912,17 @@ function renderVrOverlayState (running, error) {
   setText('vrOverlayOut', error ? `Error: ${error}` : (running ? 'Running - check your headset.' : 'Stopped'))
 }
 api.on('vrOverlay:status', s => renderVrOverlayState(!!s.running, s.error))
+if ($('vrSimulateControllers')) {
+  api.getSetting('vrOverlay.simulateControllers', false).then(on => { $('vrSimulateControllers').checked = !!on }).catch(() => {})
+  $('vrSimulateControllers').addEventListener('change', e => api.saveSetting('vrOverlay.simulateControllers', !!e.target.checked))
+}
 
 /* ---------------- Hand frame (VR) ---------------- */
 // Pictures arrive from the main process ('handsFrame:shot': a VR frame or the desktop
 // test); the chosen mode runs here, where OCR, translation, chatbox and AI live, and the
 // result card goes back to VR. See modules/vr/handsFrame/.
 ;(() => {
-  const { MODES, normalizeFrameSettings, createFrameModes } = require('./modules/vr/handsFrame/frameModes')
+  const { MODES, normalizeFrameSettings, createFrameModes, prepareForOcr } = require('./modules/vr/handsFrame/frameModes')
   const { clipboard, nativeImage } = require('electron')
   const fs = require('fs'); const path = require('path')
   let hf = normalizeFrameSettings(null)
@@ -2932,6 +2936,19 @@ api.on('vrOverlay:status', s => renderVrOverlayState(!!s.running, s.error))
     const data = ctx.getImageData(0, 0, c.width, c.height)
     return jsQR(data.data, c.width, c.height, { inversionAttempts: 'attemptBoth' })?.data || null
   }
+  // Scale small crops up (Tesseract wants text roughly 30 px tall) and clean them up.
+  async function ocrImage (dataUrl) {
+    const img = new Image(); img.src = dataUrl; await img.decode()
+    const scale = Math.min(3, Math.max(1, 900 / Math.max(img.naturalWidth, 1)))
+    const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * scale); c.height = Math.round(img.naturalHeight * scale)
+    const ctx = c.getContext('2d', { willReadFrequently: true })
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(img, 0, 0, c.width, c.height)
+    const data = ctx.getImageData(0, 0, c.width, c.height)
+    prepareForOcr(data.data)
+    ctx.putImageData(data, 0, 0)
+    return c.toDataURL('image/png')
+  }
   async function postForm (url, png, filename, content) {
     const form = new FormData()
     form.append('content', content)
@@ -2944,12 +2961,13 @@ api.on('vrOverlay:status', s => renderVrOverlayState(!!s.running, s.error))
     picturesDir: () => picturesDir,
     copyImage: dataUrl => clipboard.writeImage(nativeImage.createFromDataURL(dataUrl)),
     copyText: text => clipboard.writeText(text),
-    ocr: (lang, image) => api.ocrRecognize(lang, image),
+    ocr: async (lang, image) => api.ocrRecognize(lang, await ocrImage(image).catch(() => image)),
     translate: text => translateWithSettings(text),
     sendChatbox: text => sendChatboxMessage(text, false),
     askAi: (image, question) => api.handsFrameAskAi(image, question),
     decodeQr,
-    postForm
+    postForm,
+    openLink: url => api.openExternal(url) // main.js checks it again (safeHttpUrl)
   })
 
   const fill = sel => { if (!$(sel)) return; $(sel).textContent = ''; for (const [k, label] of Object.entries(MODES)) { const o = document.createElement('option'); o.value = k; o.textContent = label; $(sel).append(o) } }
@@ -2957,16 +2975,16 @@ api.on('vrOverlay:status', s => renderVrOverlayState(!!s.running, s.error))
   const show = () => {
     if (!$('hfEnabled')) return
     $('hfEnabled').checked = hf.enabled; $('hfLeftTopMode').value = hf.leftTopMode; $('hfRightTopMode').value = hf.rightTopMode
-    $('hfToChatbox').checked = hf.toChatbox; $('hfOcrLang').value = hf.ocrLang; $('hfAiQuestion').value = hf.aiQuestion; $('hfWebhook').value = hf.webhook
+    $('hfToChatbox').checked = hf.toChatbox; if ($('hfQrOpenLinks')) $('hfQrOpenLinks').checked = hf.qrOpenLinks; $('hfOcrLang').value = hf.ocrLang; $('hfAiQuestion').value = hf.aiQuestion; $('hfWebhook').value = hf.webhook
     $('hfCalScale').value = hf.calibration.scale; $('hfCalX').value = hf.calibration.offsetX; $('hfCalY').value = hf.calibration.offsetY
   }
   const read = () => normalizeFrameSettings({
     enabled: $('hfEnabled').checked, leftTopMode: $('hfLeftTopMode').value, rightTopMode: $('hfRightTopMode').value,
-    toChatbox: $('hfToChatbox').checked, ocrLang: $('hfOcrLang').value.trim() || 'eng', aiQuestion: $('hfAiQuestion').value, webhook: $('hfWebhook').value,
+    toChatbox: $('hfToChatbox').checked, qrOpenLinks: !!$('hfQrOpenLinks')?.checked, ocrLang: $('hfOcrLang').value.trim() || 'eng', aiQuestion: $('hfAiQuestion').value, webhook: $('hfWebhook').value,
     calibration: { scale: $('hfCalScale').value, offsetX: $('hfCalX').value, offsetY: $('hfCalY').value }
   })
   api.getSetting('handsFrame', null).then(saved => { hf = normalizeFrameSettings(saved); show() })
-  for (const id of ['hfEnabled', 'hfLeftTopMode', 'hfRightTopMode', 'hfToChatbox', 'hfOcrLang', 'hfAiQuestion', 'hfWebhook', 'hfCalScale', 'hfCalX', 'hfCalY']) {
+  for (const id of ['hfEnabled', 'hfLeftTopMode', 'hfRightTopMode', 'hfToChatbox', 'hfQrOpenLinks', 'hfOcrLang', 'hfAiQuestion', 'hfWebhook', 'hfCalScale', 'hfCalX', 'hfCalY']) {
     if ($(id)) $(id).addEventListener('change', () => { hf = read(); api.saveSetting('handsFrame', hf); show() })
   }
 

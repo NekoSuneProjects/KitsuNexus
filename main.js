@@ -1514,12 +1514,14 @@ ipcMain.handle('vrOverlay:isRunning', () => vrOverlay.isRunning())
 // their content height. vrPanelManager checks which page sent each one.
 ipcMain.handle('vr:wrist-action', (event, request) => vrOverlay.handleWristAction(event.sender, request))
 ipcMain.on('vr:panel-size', (event, size) => { vrOverlay.handlePanelSize(event.sender, size) })
+// Controller simulator window (vrSimulator.html); vrOverlay only accepts it from that window.
+ipcMain.handle('vr:sim', (event, request) => vrOverlay.handleSim(event.sender, request))
 
 // Hand frame (modules/vr/handsFrame). The main window's page runs the mode and sends the
 // result card here; it's shown in VR when the overlay is on.
 ipcMain.handle('handsFrame:result', (event, card = {}) => {
   if (event.sender !== mainWindow?.webContents) return false
-  const clean = v => String(v || '').slice(0, 400)
+  const clean = v => String(v || '').slice(0, 600)
   return vrOverlay.showCard({ title: clean(card.title), name: clean(card.name), detail: clean(card.detail) })
 })
 // Ask AI about a framed picture. Needs a model that accepts images (e.g. GPT-4o-mini,

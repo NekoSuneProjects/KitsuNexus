@@ -19,6 +19,7 @@ const DEFAULTS = Object.freeze({
   leftTopMode: 'photo',
   rightTopMode: 'translate',
   toChatbox: false,
+  qrOpenLinks: false, // off by default: a QR code in a world can point anywhere
   ocrLang: 'eng',
   webhook: '',
   aiQuestion: 'What is in this picture? Answer in one or two short sentences.',
@@ -37,6 +38,7 @@ function normalizeFrameSettings (raw) {
     leftTopMode: mode(r.leftTopMode, DEFAULTS.leftTopMode),
     rightTopMode: mode(r.rightTopMode, DEFAULTS.rightTopMode),
     toChatbox: r.toChatbox === true,
+    qrOpenLinks: r.qrOpenLinks === true,
     ocrLang: /^[a-z_+]{3,40}$/i.test(String(r.ocrLang || '')) ? r.ocrLang : DEFAULTS.ocrLang,
     webhook: typeof r.webhook === 'string' ? r.webhook.trim() : '',
     aiQuestion: typeof r.aiQuestion === 'string' && r.aiQuestion.trim() ? r.aiQuestion.trim().slice(0, 500) : DEFAULTS.aiQuestion,
@@ -59,7 +61,40 @@ function stamp (date) {
 
 const short = (s, n) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t }
 
-function createFrameModes ({ fs, path, picturesDir, now = () => new Date(), copyImage, copyText, ocr, translate, sendChatbox, askAi, decodeQr, postForm }) {
+// Make a framed picture easier for Tesseract: greyscale, stretched contrast, and
+// light-on-dark text (signs and posters in worlds) turned into dark-on-light. Works on
+// RGBA pixel data in place; returns whether it inverted.
+function prepareForOcr (rgba) {
+  const n = rgba.length / 4
+  if (!n) return false
+  let lo = 255; let hi = 0; let sum = 0
+  const grey = new Uint8Array(n)
+  for (let i = 0; i < n; i++) {
+    const g = Math.round(0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2])
+    grey[i] = g; sum += g
+    if (g < lo) lo = g
+    if (g > hi) hi = g
+  }
+  const invert = sum / n < 110 // mostly dark: the text is the light part
+  const span = Math.max(1, hi - lo)
+  for (let i = 0; i < n; i++) {
+    let v = Math.round((grey[i] - lo) * 255 / span)
+    if (invert) v = 255 - v
+    rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = v
+    rgba[i * 4 + 3] = 255
+  }
+  return invert
+}
+
+// A QR link we may open: plain http(s) only, no credentials in the URL.
+function openableLink (text) {
+  try {
+    const u = new URL(String(text).trim())
+    return (u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password ? u.href : null
+  } catch (_) { return null }
+}
+
+function createFrameModes ({ fs, path, picturesDir, now = () => new Date(), copyImage, copyText, ocr, translate, sendChatbox, askAi, decodeQr, postForm, openLink = null }) {
   // picturesDir may be a function: the main process tells the page where Pictures is.
   const pictures = () => (typeof picturesDir === 'function' ? picturesDir() : picturesDir) || path.join(require('os').homedir(), 'Pictures')
 
@@ -94,19 +129,25 @@ function createFrameModes ({ fs, path, picturesDir, now = () => new Date(), copy
       const translated = String(await translate(text) || '').trim() || text
       let sent = false
       if (settings.toChatbox) { sendChatbox(short(translated, CHATBOX_MAX)); sent = true }
-      return { title: sent ? '🔤 Translated · sent to chatbox' : '🔤 Translated', name: short(translated, 220), detail: short(text, 160) }
+      return { title: sent ? '🔤 Translated · sent to chatbox' : '🔤 Translated', name: short(translated, 500), detail: short(text, 300) }
     },
-    async qr (shot) {
+    async qr (shot, settings = {}) {
       const data = await decodeQr(shot.dataUrl)
       if (!data) return { title: '▦ No QR code found', name: 'Nothing to read', detail: 'Fill the frame with the code and try again.' }
       try { copyText(data) } catch (_) {}
-      // Links are never opened automatically: they're shown and copied.
-      return { title: '▦ QR code · copied', name: short(data, 220), detail: /^https?:\/\//i.test(data) ? 'Link copied. It was not opened.' : 'Text copied to your clipboard.' }
+      // Links are only opened when you turned that on (Settings), and only http(s).
+      const link = openableLink(data)
+      if (link && settings.qrOpenLinks && typeof openLink === 'function') {
+        let opened = false
+        try { opened = await openLink(link) !== false } catch (_) {}
+        if (opened) return { title: '▦ QR link opened', name: short(link, 220), detail: 'Opened in your browser and copied.' }
+      }
+      return { title: '▦ QR code · copied', name: short(data, 220), detail: link ? 'Link copied. It was not opened.' : 'Text copied to your clipboard.' }
     },
     async ai (shot, settings) {
       const r = await askAi(shot.dataUrl, settings.aiQuestion)
       if (!r || !r.ok) return { title: '🤖 AI could not answer', name: short(r?.error || 'No answer', 200), detail: 'Check Settings → AI, and use a model that can see images.' }
-      return { title: '🤖 AI', name: short(r.text, 300), detail: short(settings.aiQuestion, 120) }
+      return { title: '🤖 AI', name: short(r.text, 500), detail: short(settings.aiQuestion, 120) }
     },
     async discord (shot, settings) {
       if (!isDiscordWebhook(settings.webhook)) return { title: '💬 Discord webhook not set', name: 'Nothing was sent', detail: 'Add a Discord webhook URL in Settings → Hand frame.' }
@@ -125,4 +166,4 @@ function createFrameModes ({ fs, path, picturesDir, now = () => new Date(), copy
   }
 }
 
-module.exports = { MODES, DEFAULTS, normalizeFrameSettings, isDiscordWebhook, createFrameModes, CHATBOX_MAX }
+module.exports = { MODES, DEFAULTS, normalizeFrameSettings, isDiscordWebhook, openableLink, prepareForOcr, createFrameModes, CHATBOX_MAX }

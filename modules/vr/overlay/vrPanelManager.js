@@ -207,7 +207,8 @@ function createVrPanelManager ({ backend, createSurface = defaultCreateSurface, 
     const found = entryForSender(sender)
     if (!found || found.id === 'wrist') return false
     const { entry } = found
-    const height = Math.round(Math.min(entry.panel.resHeight, Math.max(MIN_PANEL_HEIGHT, Number(size.height) || 0)))
+    const min = Math.max(MIN_PANEL_HEIGHT, entry.panel.minHeight || 0)
+    const height = Math.round(Math.min(entry.panel.resHeight, Math.max(min, Number(size.height) || 0)))
     if (height === entry.height) return false
     entry.height = height
     try { entry.surface.setContentSize(entry.panel.resWidth, height) } catch (_) { return false }
@@ -243,6 +244,19 @@ function createVrPanelManager ({ backend, createSurface = defaultCreateSurface, 
     deleteLayout: name => update(layoutLib.deleteLayout(store, name)),
     setFavorite: name => update(layoutLib.setFavorite(store, name)),
     resetLayout: () => update(layoutLib.resetLayout(store)),
+    // "Bring panels in front of me": room panels move to an arc around the headset.
+    recenter: hmdMatrix => update(layoutLib.recenterLayout(store, hmdMatrix)),
+    // Open panels the laser pointer can hit (vrPointer.js). The alert pop-up isn't clickable.
+    hitTargets () {
+      const panels = layoutLib.currentLayout(store).panels
+      const out = []
+      for (const [id, entry] of live) {
+        const cfg = panels[id]
+        if (!cfg || entry.surface.isDestroyed()) continue
+        out.push({ id, anchor: cfg.placement.anchor, matrix: cfg.placement.matrix, widthMeters: cfg.widthMeters, pxWidth: entry.panel.resWidth, pxHeight: entry.height, surface: entry.surface })
+      }
+      return out
+    },
     // For input/grab code (phase 4): which overlay handle belongs to which panel.
     panelForHandle: handle => { for (const [id, e] of live) if (e.handle === handle) return id; return null },
     surfaceFor: id => live.get(id)?.surface || null,

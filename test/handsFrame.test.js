@@ -145,7 +145,7 @@ test('service: frame with the triggers, release -> buzz, capture, right mode; di
   const api = {
     HMD_INDEX: 0,
     overlay: {
-      create: () => { calls.push('create'); return 9n }, setSortOrder () {}, setRaw: (h, b, w, ht) => calls.push(['raw', w, ht]),
+      create: () => { calls.push('create'); return 9n }, setSortOrder () {}, setImage: (h, b, w, ht) => calls.push(['raw', w, ht]),
       setWidth () {}, setTransformAbsolute: () => calls.push('place'), show: () => calls.push('show'), hide: () => calls.push('hide'), destroy: () => calls.push('destroy')
     },
     system: {
@@ -177,4 +177,36 @@ test('service: frame with the triggers, release -> buzz, capture, right mode; di
   assert.equal(shots.length, 1, 'switched off: no capture')
   svc.stop()
   assert.ok(calls.includes('destroy'))
+})
+
+test('QR: links open only when the setting is on, and only http(s)', async () => {
+  const { createFrameModes, openableLink, normalizeFrameSettings } = require('../modules/vr/handsFrame/frameModes')
+  assert.equal(normalizeFrameSettings({}).qrOpenLinks, false, 'off by default')
+  assert.equal(openableLink('https://example.com/a?b=1'), 'https://example.com/a?b=1')
+  assert.equal(openableLink('javascript:alert(1)'), null)
+  assert.equal(openableLink('file:///C:/Windows'), null)
+  assert.equal(openableLink('https://user:pw@example.com'), null, 'no credentials in links')
+  assert.equal(openableLink('hello world'), null)
+  let code = 'https://store.steampowered.com/app/1'
+  const opened = []; const copied = []
+  const m = createFrameModes({ fs: {}, path: require('path'), copyText: t => copied.push(t), decodeQr: async () => code, openLink: async url => { opened.push(url); return true } })
+  const shot = { png: Buffer.alloc(0), dataUrl: 'data:image/png;base64,' }
+  let card = await m.handle('qr', shot, normalizeFrameSettings({}))
+  assert.deepEqual(opened, []); assert.match(card.detail, /not opened/)
+  card = await m.handle('qr', shot, normalizeFrameSettings({ qrOpenLinks: true }))
+  assert.deepEqual(opened, [code]); assert.match(card.title, /opened/)
+  code = 'ms-settings:privacy'
+  card = await m.handle('qr', shot, normalizeFrameSettings({ qrOpenLinks: true }))
+  assert.equal(opened.length, 1, 'non-http scheme never opened'); assert.equal(copied.at(-1), code)
+})
+
+test('OCR prep: greyscale, stretched, light-on-dark inverted', () => {
+  const { prepareForOcr } = require('../modules/vr/handsFrame/frameModes')
+  // dark purple background with one light pixel of "text"
+  const px = Buffer.from([40, 30, 60, 255, 40, 30, 60, 255, 40, 30, 60, 255, 230, 230, 240, 255])
+  assert.equal(prepareForOcr(px), true)
+  assert.deepEqual([px[0], px[12]], [255, 0], 'background white, text black')
+  const light = Buffer.from([250, 250, 250, 255, 10, 10, 10, 255])
+  assert.equal(prepareForOcr(light), false, 'already dark on light')
+  assert.deepEqual([light[0], light[4]], [255, 0])
 })

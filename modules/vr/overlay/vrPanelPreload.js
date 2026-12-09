@@ -27,7 +27,9 @@ window.addEventListener('DOMContentLoaded', () => {
   // Here the window follows the content, so that cap would shrink the list, then the
   // window, then the list again. In VR the panel's maximum height is the only cap.
   const style = document.createElement('style')
-  style.textContent = 'body[data-mode="vr"] #alerts, body[data-mode="vr"] #players { max-height:none !important; }'
+  // No scrollbars in VR: they can't be dragged with a laser and only eat space.
+  style.textContent = 'body[data-mode="vr"] #alerts, body[data-mode="vr"] #players { max-height:none !important; }' +
+    ' body[data-mode="vr"] ::-webkit-scrollbar { width:0 !important; height:0 !important; display:none !important; }'
   document.head.append(style)
   let last = 0
   let queued = false

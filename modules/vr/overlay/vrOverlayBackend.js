@@ -4,10 +4,11 @@
 //   anchor 'head'  -> relative to the headset (device 0)
 //   anchor 'left' / 'right' -> relative to that controller. A controller that isn't
 //   connected yet is remembered and attached by refreshAnchors() once it appears.
-// Frames: Electron's off-screen 'paint' image is BGRA; SteamVR's SetOverlayRaw wants
-// RGBA. No PNG and no disk on the way.
+// Frames: Electron's off-screen 'paint' image (BGRA) goes to a GPU texture
+// (openvrApi.overlay.setImage). Not SetOverlayRaw: SteamVR refuses every raw upload
+// after about 200 per process, which live panels reach within minutes.
 
-// In place is fine: the buffer comes from NativeImage.toBitmap(), a fresh copy.
+// BGRA -> RGBA in place, for callers that need RGBA.
 function bgraToRgba (buf) {
   for (let i = 0; i + 3 < buf.length; i += 4) { const b = buf[i]; buf[i] = buf[i + 2]; buf[i + 2] = b }
   return buf
@@ -43,7 +44,7 @@ function createOpenVrBackend (api) {
       if (!image || image.isEmpty?.()) return
       const { width, height } = image.getSize()
       if (!width || !height) return
-      api.overlay.setRaw(handle, bgraToRgba(image.toBitmap()), width, height)
+      api.overlay.setImage(handle, image.toBitmap(), width, height, 'bgra')
     },
     // Called about once a second: attach hand panels whose controller turned on late.
     refreshAnchors () {

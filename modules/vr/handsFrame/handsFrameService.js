@@ -65,7 +65,7 @@ function createHandsFrameService ({ api, getSettings, capture, sendShot, onError
     const aspect = Math.round(Math.min(4, Math.max(0.25, pose.height / pose.width)) * 20) / 20
     if (aspect !== outline.aspect || frame.slot !== outline.slot) {
       const w = 160; const h = Math.max(16, Math.round(w * aspect))
-      api.overlay.setRaw(outline.handle, outlineImage(w, h, OUTLINE_COLORS[frame.slot] || OUTLINE_COLORS.leftTop), w, h)
+      api.overlay.setImage(outline.handle, outlineImage(w, h, OUTLINE_COLORS[frame.slot] || OUTLINE_COLORS.leftTop), w, h, 'rgba')
       outline.aspect = aspect; outline.slot = frame.slot
     }
     api.overlay.setWidth(outline.handle, pose.width)
@@ -121,8 +121,34 @@ function createHandsFrameService ({ api, getSettings, capture, sendShot, onError
 // Grab part of VRChat's window. `rect` is a fraction of the window's client area.
 // Screen capture (not window capture): Windows can't capture a DirectX game window
 // directly, but the whole screen is fine (same reason as the OCR translator).
+// The VRChat window itself, even when other windows cover it (SteamVR's headset window,
+// KitsuNexus...). Its capture includes the title bar and borders: cut out the game area.
+async function captureVrchatWindow (rect, win, desktopCapturer) {
+  if (!win?.hwnd || !win.frame || !(win.frame.width > 0 && win.frame.height > 0)) return null
+  const sources = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: win.frame.width, height: win.frame.height } })
+  const source = sources.find(s => String(s.id).startsWith(`window:${win.hwnd}:`))
+  if (!source || source.thumbnail.isEmpty()) return null
+  const shot = source.thumbnail
+  const real = shot.getSize()
+  // The thumbnail can be a little smaller than the frame (it skips the invisible bottom
+  // border): map frame coordinates with the thumbnail's own scale.
+  const sx = real.width / win.frame.width
+  const area = { x: (win.x - win.frame.x) * sx, y: (win.y - win.frame.y) * sx, width: win.width * sx, height: win.height * sx }
+  const px = pixelRect(rect, Math.round(area.width), Math.round(area.height))
+  const crop = { x: Math.round(area.x) + px.x, y: Math.round(area.y) + px.y, width: px.width, height: px.height }
+  crop.x = Math.max(0, Math.min(real.width - 1, crop.x)); crop.y = Math.max(0, Math.min(real.height - 1, crop.y))
+  crop.width = Math.max(1, Math.min(crop.width, real.width - crop.x)); crop.height = Math.max(1, Math.min(crop.height, real.height - crop.y))
+  return shot.crop(crop)
+}
+
 async function captureVrchatRegion (rect, { desktopCapturer, screen, readGameWindow }) {
-  const win = readGameWindow() // physical pixels { x, y, width, height } or null
+  const win = readGameWindow() // physical pixels { x, y, width, height, hwnd, frame } or null
+  if (win) {
+    try {
+      const image = await captureVrchatWindow(rect, win, desktopCapturer)
+      if (image) return { image, foundVrchat: true }
+    } catch (_) {} // fall back to the screen below
+  }
   const display = win ? screen.getDisplayMatching(screen.screenToDipRect(null, win)) : screen.getPrimaryDisplay()
   const scale = display.scaleFactor || 1
   const size = { width: Math.round(display.bounds.width * scale), height: Math.round(display.bounds.height * scale) }

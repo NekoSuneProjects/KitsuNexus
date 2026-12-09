@@ -1561,6 +1561,8 @@
             <h3>🥽 VR Overlay <span class="pill" id="vrOverlayState">off</span> <span class="muted" style="font-size:.68rem">(experimental)</span></h3>
             <div class="muted" style="font-size:.72rem;margin-bottom:6px">A wrist bar on your left controller (look at your wrist) opens KitsuNexus panels in your headset: Activity, Players, Now Playing, Lyrics, Heart Rate and Stats. Staff, blocked-player and safety alerts pop up in front of you. Windows + SteamVR only; start SteamVR with your headset on first. Not yet tested on a headset: please report anything odd.</div>
             <button class="btn" id="vrOverlayToggle">Start VR overlay</button>
+            <label class="switch" style="margin-top:10px" title="For testing without controllers, e.g. SteamVR's null (virtual) headset driver. Takes effect next time the overlay starts."><input type="checkbox" id="vrSimulateControllers"> 🎮 Simulated controllers (testing without controllers: a desktop window moves two virtual hands)</label>
+            <div class="muted" style="font-size:.72rem;margin-top:4px">In VR: point a controller at a panel and pull the trigger to click it.</div>
             <div id="vrOverlayOut" class="muted" style="margin-top:10px">Stopped</div>
           </div>
           <div class="card" id="handsFramePanel">
@@ -1572,6 +1574,7 @@
               <label style="flex:1;min-width:180px">🩵 Right hand on top<select id="hfRightTopMode"></select></label>
             </div>
             <label class="switch" style="margin-top:10px"><input type="checkbox" id="hfToChatbox"> Send translations to the VRChat chatbox</label>
+            <label class="switch" style="margin-top:6px" title="QR codes in worlds can point anywhere, including scam pages. Only http(s) links are opened; anything else is just copied."><input type="checkbox" id="hfQrOpenLinks"> Scan QR: open links in my browser (off: links are only copied)</label>
             <label style="margin-top:8px">Text language to read <span class="muted" style="font-size:.72rem">(OCR, e.g. eng, jpn, kor, chi_sim, eng+jpn)</span></label>
             <input type="text" id="hfOcrLang" placeholder="eng" maxlength="40">
             <div class="muted" style="font-size:.72rem;margin-top:4px">Translations use your translator from Settings → Translation.</div>

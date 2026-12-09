@@ -32,12 +32,16 @@
 - [x] Join alerts (staff / blocked player / lobby crash / KitsuNexus safety) mirrored into VR as a head-locked pop-up.
 - [x] VR overlay phase 2: wrist bar page (vrWrist.html + vrWristPreload.js, buttons to open panels, layout mode, layout switching) and panels resizing to fit their content (vrPanelPreload.js). main.js must register `vr:wrist-action` (handle) and `vr:panel-size` (on) in phase 3.
 - [x] VR overlay phase 3: openvrApi (FnTable bindings), backend (room/head/controller anchors, SetOverlayRaw RGBA frames), controller wired to Start VR overlay, HUD data + alerts + music demand, IPC for wrist/panel size. Old openvrOverlay.js removed (was broken: no FnTable: prefix, fields called directly).
-- [ ] Zero-copy GPU frames (Electron offscreen useSharedTexture → SetOverlayTexture with a DXGI shared handle). Not done: Electron hands out NT handles, OpenVR's DXGISharedHandle type expects legacy shared handles; needs a headset to try. SetOverlayRaw (CPU copy, no disk) is used meanwhile.
+- [ ] Zero-copy GPU frames (Electron offscreen useSharedTexture → SetOverlayTexture with a DXGI shared handle). Frames now go through our own D3D11 texture (CPU upload); zero-copy still open. Not done: Electron hands out NT handles, OpenVR's DXGISharedHandle type expects legacy shared handles; needs a headset to try.
 - [ ] Headset: first real start of the new overlay. Check every panel appears, wrist attaches, alerts pop up, colours look right (Electron bitmaps are premultiplied alpha; SetOverlayRaw may expect straight alpha, so watch for dark edges).
 - [x] Hand frame: gesture maths + state machine, outline overlay, controller buzz, VRChat-window capture, six modes (photo, VRChat photos, translate (+chatbox), QR, Ask AI, Discord), result cards in VR, calibration, desktop test button.
 - [ ] Hand frame on a headset: check the projection convention (OpenVR raw top/bottom), trigger thresholds, outline position/size, and calibrate VRChat's mirror crop; consider defaulting calibration per headset.
 - [ ] Hand frame: optional SteamVR action bindings instead of legacy GetControllerState (phase 5), and a "frame colour" setting.
-- [ ] VR overlay phase 4: laser input (overlay mouse events → webContents.sendInputEvent), grab-to-move with the controller, saved layouts UI.
+- [~] VR overlay phase 4: laser pointer done (vrPointer.js, tested in SteamVR null driver with simulated controllers). Still to do: grab-to-move with the controller, saved layouts UI.
+- [x] Simulated controllers window (vrSimulator) for testing VR overlay, pointer and hand frame without a headset (SteamVR null driver, VRChat in desktop mode).
+- [x] SetOverlayRaw stops working after ~200 calls per process (RequestFailed) — frames now use D3D11 shared textures + SetOverlayTexture (d3dTextures.js).
+- [ ] Hand frame: one test run captured the screen (KitsuNexus window) instead of the VRChat window, so the window capture silently fell back; could not reproduce. Log when the fallback is used and why.
+- [ ] Hand frame OCR picks up a few stray characters at the frame edge ("Pp", "pr"); consider trimming a small border before OCR.
 - [ ] VR overlay phase 5: SteamVR action manifest + bindings, haptics on click.
 - [ ] Headset checks: wrist offset/angle, alert distance/size, text readability, panel sizes.
 - [x] VR lag pass (no headset available): SteamVR HUD overlay only re-sent on repaint; desktop HUD foreground check cached; effects pause while another app is focused.

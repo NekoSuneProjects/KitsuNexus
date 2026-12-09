@@ -65,7 +65,8 @@ const OVERLAY_SIGS = {
   SetOverlayTransformTrackedDeviceRelative: 'int __stdcall SetOverlayTransformTrackedDeviceRelativeFn(uint64_t ulOverlayHandle, uint32_t unTrackedDevice, HmdMatrix34_t *pmatTrackedDeviceToOverlayTransform)',
   ShowOverlay: 'int __stdcall ShowOverlayFn(uint64_t ulOverlayHandle)',
   HideOverlay: 'int __stdcall HideOverlayFn(uint64_t ulOverlayHandle)',
-  SetOverlayRaw: 'int __stdcall SetOverlayRawFn(uint64_t ulOverlayHandle, void *pvBuffer, uint32_t unWidth, uint32_t unHeight, uint32_t unBytesPerPixel)'
+  SetOverlayRaw: 'int __stdcall SetOverlayRawFn(uint64_t ulOverlayHandle, void *pvBuffer, uint32_t unWidth, uint32_t unHeight, uint32_t unBytesPerPixel)',
+  SetOverlayTexture: 'int __stdcall SetOverlayTextureFn(uint64_t ulOverlayHandle, void *pTexture)'
 }
 
 let types = null
@@ -165,7 +166,13 @@ function init () {
   }
 }
 
+// GPU textures for overlay images (d3dTextures.js), created on first use.
+let textures = null
+let texturesFailed = false
+
 function shutdown () {
+  if (textures) { try { textures.dispose() } catch (_) {} textures = null }
+  texturesFailed = false
   sys = null; ovl = null
   if (fn) { try { fn.shutdown() } catch (_) {} }
 }
@@ -187,7 +194,7 @@ const overlay = {
     check(ovl.CreateOverlay(key, name, out), 'CreateOverlay')
     return out[0]
   },
-  destroy: handle => { need(); check(ovl.DestroyOverlay(handle), 'DestroyOverlay') },
+  destroy: handle => { need(); if (textures) textures.forget(handle); check(ovl.DestroyOverlay(handle), 'DestroyOverlay') },
   show: handle => { need(); check(ovl.ShowOverlay(handle), 'ShowOverlay') },
   hide: handle => { need(); check(ovl.HideOverlay(handle), 'HideOverlay') },
   setWidth: (handle, meters) => { need(); check(ovl.SetOverlayWidthInMeters(handle, meters), 'SetOverlayWidthInMeters') },
@@ -195,8 +202,33 @@ const overlay = {
   setSortOrder: (handle, order) => { need(); check(ovl.SetOverlaySortOrder(handle, order), 'SetOverlaySortOrder') },
   setTransformAbsolute: (handle, m) => { need(); check(ovl.SetOverlayTransformAbsolute(handle, ORIGIN_STANDING, matrix(m)), 'SetOverlayTransformAbsolute') },
   setTransformDeviceRelative: (handle, deviceIndex, m) => { need(); check(ovl.SetOverlayTransformTrackedDeviceRelative(handle, deviceIndex, matrix(m)), 'SetOverlayTransformTrackedDeviceRelative') },
-  // RGBA, 4 bytes per pixel. Copied into SteamVR's texture: no PNG, no disk.
-  setRaw: (handle, rgba, width, height) => { need(); check(ovl.SetOverlayRaw(handle, rgba, width, height, 4), 'SetOverlayRaw') }
+  // RGBA, 4 bytes per pixel. SteamVR only accepts about 200 of these per process
+  // (then every overlay's SetOverlayRaw fails), so use setImage for anything that changes.
+  setRaw: (handle, rgba, width, height) => { need(); check(ovl.SetOverlayRaw(handle, rgba, width, height, 4), 'SetOverlayRaw') },
+  // An image for the overlay, 4 bytes per pixel in 'bgra' (Electron's paint) or 'rgba'
+  // order. Goes through a Direct3D 11 texture (no upload limit); if Direct3D can't start,
+  // falls back to SetOverlayRaw (converting BGRA to RGBA).
+  setImage (handle, pixels, width, height, format = 'bgra') {
+    need()
+    if (!texturesFailed) {
+      try {
+        textures ||= require('./d3dTextures').createTexturePool({ koffi: getKoffi })
+        check(ovl.SetOverlayTexture(handle, textures.upload(handle, pixels, width, height, format)), 'SetOverlayTexture')
+        return 'texture'
+      } catch (err) {
+        if (/SetOverlayTexture failed/.test(err.message)) throw err
+        texturesFailed = true // no Direct3D 11 here: raw from now on
+      }
+    }
+    const rgba = format === 'bgra' ? swapRedBlue(Buffer.from(pixels)) : pixels
+    check(ovl.SetOverlayRaw(handle, rgba, width, height, 4), 'SetOverlayRaw')
+    return 'raw'
+  }
+}
+
+function swapRedBlue (buf) {
+  for (let i = 0; i + 3 < buf.length; i += 4) { const b = buf[i]; buf[i] = buf[i + 2]; buf[i + 2] = b }
+  return buf
 }
 
 const system = {

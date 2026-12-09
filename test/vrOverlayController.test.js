@@ -27,7 +27,7 @@ function fakeApi ({ leftConnected = true, initError = null } = {}) {
       setSortOrder: (h, o) => calls.push(['sort', h, o]),
       setTransformAbsolute: (h) => calls.push(['abs', h]),
       setTransformDeviceRelative: (h, d) => calls.push(['rel', h, d]),
-      setRaw: (h, buf, w, ht) => calls.push(['raw', h, [...buf], w, ht])
+      setImage: (h, buf, w, ht, format) => calls.push(['image', h, [...buf], w, ht, format])
     },
     system: { controllerIndex: hand => hand === 'left' ? (left ? 3 : null) : 4 }
   }
@@ -53,13 +53,13 @@ test('backend: room, head and hand anchors; a late controller is attached on ref
   assert.equal(b.refreshAnchors(), 0, 'only once')
 })
 
-test('backend: frames go to SteamVR as RGBA (Electron paints BGRA)', () => {
+test('backend: frames go to SteamVR as a BGRA texture, unconverted', () => {
   assert.deepEqual([...bgraToRgba(Buffer.from([1, 2, 3, 4, 10, 20, 30, 40]))], [3, 2, 1, 4, 30, 20, 10, 40])
   const api = fakeApi()
   const b = createOpenVrBackend(api)
   const h = b.createOverlay('KitsuNexus.heart', 'H')
   b.setFrame(h, { isEmpty: () => false, getSize: () => ({ width: 1, height: 1 }), toBitmap: () => Buffer.from([255, 0, 0, 255]) })
-  assert.deepEqual(api.calls.at(-1), ['raw', h, [0, 0, 255, 255], 1, 1], 'blue stays blue')
+  assert.deepEqual(api.calls.at(-1), ['image', h, [255, 0, 0, 255], 1, 1, 'bgra'], 'Electron paint passed as BGRA')
   const before = api.calls.length
   b.setFrame(h, { isEmpty: () => true })
   assert.equal(api.calls.length, before, 'empty frames skipped')

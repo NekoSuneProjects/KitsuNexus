@@ -9,13 +9,14 @@ function createReader () {
   const iconic = user.func('int __stdcall IsIconic(void *)')
   const visible = user.func('int __stdcall IsWindowVisible(void *)')
   const rect = user.func('int __stdcall GetClientRect(void *, void *)')
+  const windowRect = user.func('int __stdcall GetWindowRect(void *, void *)')
   const origin = user.func('int __stdcall ClientToScreen(void *, void *)')
   const open = kernel.func('void * __stdcall OpenProcess(uint32_t, int, uint32_t)')
   const query = kernel.func('int __stdcall QueryFullProcessImageNameW(void *, uint32_t, void *, _Inout_ uint32_t *)')
   const close = kernel.func('int __stdcall CloseHandle(void *)')
   const focus = user.func('int __stdcall SetForegroundWindow(void *)')
   const valid = user.func('int __stdcall IsWindow(void *)')
-  const find = user.func('void * __stdcall FindWindowW(void *, str16)')
+  const find = user.func('void * __stdcall FindWindowW(str16, str16)')
   let game = null
   // This runs every 150 ms while the desktop HUD is open. Only look the process up
   // when the foreground window changes, and reuse one buffer for the path.
@@ -23,7 +24,9 @@ function createReader () {
   let lastFocused = null
   let lastWasGame = false
   const reader = (handles, explicitOpen = false) => {
-    const focused = explicitOpen ? (game && valid(game) ? game : find(null, 'VRChat')) : foreground()
+    // By class too: other windows can be titled "VRChat" (a browser tab's taskbar proxy
+    // is enough), and the first match by title alone may not be the game.
+    const focused = explicitOpen ? (game && valid(game) ? game : find('UnityWndClass', 'VRChat')) : foreground()
     if (!focused) return null
     const focusedAddress = ffi.address(focused)
     const owned = handles.some(h => BigInt(h) === focusedAddress)
@@ -47,7 +50,15 @@ function createReader () {
     if (!rect(game, bounds) || !origin(game, point)) return null
     const width = bounds.readInt32LE(8); const height = bounds.readInt32LE(12)
     if (width < 280 || height < 280) return null
-    return { x: point.readInt32LE(0), y: point.readInt32LE(4), width, height }
+    // hwnd + window frame: lets callers capture the window itself (desktopCapturer ids
+    // are "window:<hwnd>:0") and find the game area inside that capture.
+    const frame = Buffer.alloc(16)
+    const framed = windowRect(game, frame)
+    return {
+      x: point.readInt32LE(0), y: point.readInt32LE(4), width, height,
+      hwnd: String(ffi.address(game)),
+      frame: framed ? { x: frame.readInt32LE(0), y: frame.readInt32LE(4), width: frame.readInt32LE(8) - frame.readInt32LE(0), height: frame.readInt32LE(12) - frame.readInt32LE(4) } : null
+    }
   }
   reader.focusGame = () => !!(game && !iconic(game) && visible(game) && focus(game))
   return reader
