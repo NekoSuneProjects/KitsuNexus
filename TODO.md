@@ -22,7 +22,30 @@
 - [~] Translate the new `nav.home/quicklaunch/favorites/feed/ai/facetracking` and `navGroup.*` keys into the other 101 locales (they show English until then). — Done for 20 major languages (de ja es fr ru pl nl ko zh pt it tr uk sv ar hi id vi th cs); the other 81 still show English.
 - [ ] Repair the kitsunexus-server Community Booster role-fixture tests in that checkout's own branch (see Server section).
 - [x] Christmas theme decorated like Halloween: falling snow, fairy lights, snow drifts, winter-night art, tree, sleigh, Christmas countdown (assets/xmas.css + xmas-*.svg).
-- [ ] Check the snow's CPU cost on a low-end PC with hardware acceleration off (it animates two full-window layers with transforms; Settings → Theme can switch it off).
+- [~] Check the snow's CPU cost on a low-end PC with hardware acceleration off (it animates two full-window layers with transforms; Settings → Theme can switch it off). Measured ~1–2% on a mid-range PC; Low-end PC mode now removes it entirely. Still untested on a real low-end PC.
+- [x] Settings → ⚡ Performance & readability: Full / Reduce motion / Low-end PC effects, dyslexia-friendly Easy-read mode, 100–140% interface size.
+- [x] Pause all decorations while the main window is in the tray (backgroundThrottling:false hid it from document.hidden); twinkle/sleigh made compositor-only.
+- [x] ShazamOSC / Desktop STT: request the unused screen video at 1 fps / 320×180 (full-rate Desktop Duplication lagged the cursor and held full frames in memory).
+- [x] Verify ShazamOSC and Desktop STT still receive system audio with the 1 fps video constraint (isolated Electron 42 test: a 440 Hz tone played by another process was captured; video delivered at 320×180 @ 1). Still worth a check in the installed build with a real song.
+- [x] Jarvis instant-replay buffer capped to 720p @ 15 fps, 1.5 Mbps (was full desktop at native rate).
+- [x] VR overlay phase 1: panel manifests, placement/layout maths + saved layouts, panel manager with fake-backend tests; off-screen render check of every panel and a VR join alert.
+- [x] Join alerts (staff / blocked player / lobby crash / KitsuNexus safety) mirrored into VR as a head-locked pop-up.
+- [x] VR overlay phase 2: wrist bar page (vrWrist.html + vrWristPreload.js, buttons to open panels, layout mode, layout switching) and panels resizing to fit their content (vrPanelPreload.js). main.js must register `vr:wrist-action` (handle) and `vr:panel-size` (on) in phase 3.
+- [x] VR overlay phase 3: openvrApi (FnTable bindings), backend (room/head/controller anchors, SetOverlayRaw RGBA frames), controller wired to Start VR overlay, HUD data + alerts + music demand, IPC for wrist/panel size. Old openvrOverlay.js removed (was broken: no FnTable: prefix, fields called directly).
+- [ ] Zero-copy GPU frames (Electron offscreen useSharedTexture → SetOverlayTexture with a DXGI shared handle). Not done: Electron hands out NT handles, OpenVR's DXGISharedHandle type expects legacy shared handles; needs a headset to try. SetOverlayRaw (CPU copy, no disk) is used meanwhile.
+- [ ] Headset: first real start of the new overlay. Check every panel appears, wrist attaches, alerts pop up, colours look right (Electron bitmaps are premultiplied alpha; SetOverlayRaw may expect straight alpha, so watch for dark edges).
+- [x] Hand frame: gesture maths + state machine, outline overlay, controller buzz, VRChat-window capture, six modes (photo, VRChat photos, translate (+chatbox), QR, Ask AI, Discord), result cards in VR, calibration, desktop test button.
+- [ ] Hand frame on a headset: check the projection convention (OpenVR raw top/bottom), trigger thresholds, outline position/size, and calibrate VRChat's mirror crop; consider defaulting calibration per headset.
+- [ ] Hand frame: optional SteamVR action bindings instead of legacy GetControllerState (phase 5), and a "frame colour" setting.
+- [ ] VR overlay phase 4: laser input (overlay mouse events → webContents.sendInputEvent), grab-to-move with the controller, saved layouts UI.
+- [ ] VR overlay phase 5: SteamVR action manifest + bindings, haptics on click.
+- [ ] Headset checks: wrist offset/angle, alert distance/size, text readability, panel sizes.
+- [x] VR lag pass (no headset available): SteamVR HUD overlay only re-sent on repaint; desktop HUD foreground check cached; effects pause while another app is focused.
+- [ ] Verify on a real headset: SteamVR frame timing (Advanced Frame Timing) with the HUD overlay on, before/after; and that the overlay still updates when the HUD changes.
+- [ ] Longer-term VR: replace SetOverlayFromFile (PNG encode → disk → SteamVR decode) with SetOverlayRaw from the off-screen `paint` bitmap, or a shared texture. Needs a headset to test.
+- [ ] Desktop HUD is a transparent always-on-top window over VRChat; on some GPUs that can stop the game using independent flip and add latency. Measure in desktop mode with PresentMon.
+- [ ] Main-process memory (~196 MB private) and GPU process (~182 MB): profile with the app closed to see what can be lazy-loaded (target ~400 MB total).
+- [ ] Jarvis SOS clip upload: a 5-minute clip (~25–60 MB) is larger than a Discord webhook accepts without boosts (10 MB). Check what happens and consider trimming or compressing before upload.
 - [x] OCR translate reads only inside the VRChat window (crop to the game area; nothing read while VRChat isn't visible).
 - [ ] Live-test OCR "Only read inside the VRChat window" with VRChat on a second monitor and at non-100% Windows scaling.
 - [x] Favourite groups in the friends bar list only online friends; offline favourites go to Offline.

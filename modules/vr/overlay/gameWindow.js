@@ -17,18 +17,29 @@ function createReader () {
   const valid = user.func('int __stdcall IsWindow(void *)')
   const find = user.func('void * __stdcall FindWindowW(void *, str16)')
   let game = null
+  // This runs every 150 ms while the desktop HUD is open. Only look the process up
+  // when the foreground window changes, and reuse one buffer for the path.
+  const text = Buffer.alloc(65536)
+  let lastFocused = null
+  let lastWasGame = false
   const reader = (handles, explicitOpen = false) => {
     const focused = explicitOpen ? (game && valid(game) ? game : find(null, 'VRChat')) : foreground()
     if (!focused) return null
-    const owned = handles.some(h => BigInt(h) === ffi.address(focused))
+    const focusedAddress = ffi.address(focused)
+    const owned = handles.some(h => BigInt(h) === focusedAddress)
     if (!owned) {
-      const pid = [0]; pidOf(focused, pid)
-      const processHandle = open(0x1000, 0, pid[0])
-      if (!processHandle) return null
-      const text = Buffer.alloc(65536); const size = [32768]
-      let name = ''
-      try { if (query(processHandle, 0, text, size)) name = text.toString('utf16le', 0, size[0] * 2) } finally { close(processHandle) }
-      if (!/[\\/]VRChat\.exe$/i.test(name)) return null
+      if (focusedAddress !== lastFocused) {
+        lastFocused = focusedAddress
+        lastWasGame = false
+        const pid = [0]; pidOf(focused, pid)
+        const processHandle = open(0x1000, 0, pid[0])
+        if (!processHandle) { lastFocused = null; return null }
+        const size = [32768]
+        let name = ''
+        try { if (query(processHandle, 0, text, size)) name = text.toString('utf16le', 0, size[0] * 2) } finally { close(processHandle) }
+        lastWasGame = /[\\/]VRChat\.exe$/i.test(name)
+      }
+      if (!lastWasGame) return null
       game = focused
     }
     if (!game || iconic(game) || !visible(game)) return null

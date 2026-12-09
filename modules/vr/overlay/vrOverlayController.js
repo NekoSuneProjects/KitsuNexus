@@ -1,96 +1,167 @@
 'use strict'
+// "Start VR overlay": connects to SteamVR and runs the panel overlay (wrist bar,
+// Activity, Players, Now Playing, Lyrics, Heart Rate, Stats) plus VR join alerts.
+// MAIN process. Replaces the old single mirror overlay (PNG written to disk and
+// re-read by SteamVR twice a second).
+//
+// Pieces: openvrApi (SteamVR bindings) -> vrOverlayBackend (anchors, pixels) ->
+// vrPanelManager (pages, layouts, frames). Live data comes from the desktop HUD's
+// broadcast; alerts from joinAlertWindow, so desktop and VR show the same thing.
 
-// Mirrors the main window into the VR overlay by periodically screenshotting
-// it and pushing the image to SteamVR (see openvrOverlay.js). Non-interactive
-// first slice - see it floating in VR, click-through input is a follow-up
-// once this base mirror is confirmed working on a real headset. Runs in the
-// MAIN process.
+const ANCHOR_REFRESH_MS = 1000
+const CARD_MS = 20000 // matches the alert card's own "closes after 20 seconds"
+const STORE_KEY = 'vrOverlay.layouts'
 
-const path = require('path')
-const fs = require('fs')
-const os = require('os')
-const overlay = require('./openvrOverlay')
-const hud = require('./hudWindow')
+function createVrOverlayController ({
+  api, hud, joinAlerts, loadStore = () => null, saveStore = () => {},
+  createManager = opts => require('./vrPanelManager').createVrPanelManager(opts),
+  createBackend = a => require('./vrOverlayBackend').createOpenVrBackend(a),
+  // Extra features that run while the overlay is on (the hand frame): (api, ctx) -> { start, stop }
+  createServices = () => [],
+  setTimeoutFn = setTimeout, clearTimeoutFn = clearTimeout,
+  setIntervalFn = setInterval, clearIntervalFn = clearInterval
+} = {}) {
+  let onStatus = () => {}
+  let manager = null
+  let backend = null
+  let timer = null
+  let unsubscribe = []
+  let starting = false
+  let services = []
+  let mainWindow = null
+  let card = null // { timer, payload }
 
-let mainWindowRef = null
-let captureTimer = null
-let running = false
-let framePath = null
-let onStatus = () => {}
-let busy = false
-
-function init (mainWindow, statusCb) {
-  mainWindowRef = mainWindow
-  if (statusCb) onStatus = statusCb
-}
-
-async function captureAndPush () {
-  if (!running || busy) return
-  busy = true
-  try {
-    const surface = hud.getVrSurface()
-    if (surface.webContents.isLoading()) return
-    const image = await surface.webContents.capturePage()
-    await fs.promises.writeFile(framePath, image.toPNG())
-    overlay.updateFrame(framePath)
-  } catch (err) {
-    onStatus({ running: true, error: err.message })
-  } finally {
-    busy = false
+  // Music/lyrics are only collected while something shows them.
+  function updateDemand (state) {
+    const open = state?.panels || {}
+    hud.setExternalDemand({ music: !!(open.music?.open || open.tiles?.open), lyrics: !!open.lyrics?.open })
   }
-}
 
-// `running` is only set after the awaits below, so a second start() (double
-// click / auto-start + click) used to get past the check and create a second
-// overlay + capture loop. `starting` closes that gap. `generation` is bumped by
-// every stop(), so a stop() that lands while start() is still awaiting SteamVR
-// (or the first frame) cancels that start instead of it finishing as running.
-let starting = false
-let generation = 0
-async function start ({ intervalMs = 500 } = {}) {
-  if (running || starting) return
-  if (!overlay.isAvailable()) throw new Error('SteamVR does not appear to be installed.')
-
-  const gen = ++generation
-  starting = true
-  hud.getVrSurface()
-  try {
-    await overlay.start({ overlayKey: 'KitsuNexus.hud', overlayName: 'KitsuNexus HUD' })
-  } catch (err) {
-    if (gen === generation) { starting = false; hud.closeVrSurface() }
-    throw err
+  function teardown () {
+    if (timer) { clearIntervalFn(timer); timer = null }
+    if (card) { clearTimeoutFn(card.timer); card = null }
+    for (const svc of services) { try { svc.stop() } catch (_) {} }
+    services = []
+    for (const off of unsubscribe) { try { off() } catch (_) {} }
+    unsubscribe = []
+    if (manager) { try { manager.stop() } catch (_) {} }
+    manager = null; backend = null
+    try { hud.setExternalDemand({}) } catch (_) {}
+    try { api.shutdown() } catch (_) {}
   }
-  if (gen !== generation) {
-    // stop() already ran and reported "not running"; tear down what this start() just
-    // made, unless a newer start() has begun since and now owns the overlay.
-    if (!starting && !running) {
-      try { overlay.stop() } catch (_) {}
-      hud.closeVrSurface()
+
+  async function start () {
+    if (manager || starting) return
+    if (!api.isAvailable()) throw new Error('SteamVR does not appear to be installed.')
+    starting = true
+    try {
+      api.init()
+      backend = createBackend(api)
+      manager = createManager({
+        backend,
+        loadStore,
+        saveStore,
+        onStatus: s => { updateDemand(manager?.getState()); onStatus({ running: s.running, layout: s.layout, open: s.open, error: s.error }) }
+      })
+      manager.start()
+      unsubscribe.push(hud.onBroadcast(data => manager?.broadcast(data)))
+      unsubscribe.push(joinAlerts.onAlert(alert => manager?.showAlert(alert)))
+      updateDemand(manager.getState())
+      services = createServices(api, { getMainWindow: () => mainWindow, showCard, onError: err => onStatus({ running: true, error: err.message }) })
+      for (const svc of services) svc.start()
+      timer = setIntervalFn(() => { try { backend?.refreshAnchors() } catch (err) { onStatus({ running: true, error: err.message }) } }, ANCHOR_REFRESH_MS)
+      onStatus({ running: true })
+    } catch (err) {
+      teardown()
+      throw err
+    } finally {
+      starting = false
     }
-    return
   }
-  starting = false
-  framePath = path.join(os.tmpdir(), `KitsuNexus-vr-frame-${process.pid}.png`)
-  running = true
-  onStatus({ running: true })
 
-  await captureAndPush()
-  if (gen !== generation || !running) return
-  captureTimer = setInterval(captureAndPush, Math.max(200, intervalMs))
+  // A result card (hand frame) in front of you, using the alert pop-up.
+  function showCard (payload) {
+    if (!manager) return false
+    if (card) clearTimeoutFn(card.timer)
+    const shown = { kind: 'handsFrame', severity: '', ...payload }
+    manager.showAlert(shown)
+    card = { payload: shown, timer: setTimeoutFn(() => { if (card?.payload === shown) { manager?.showAlert(null); card = null } }, CARD_MS) }
+    return true
+  }
+
+  function stop () {
+    const was = !!manager
+    teardown()
+    if (was) onStatus({ running: false })
+  }
+
+  return {
+    init (win, statusCb) { mainWindow = win || null; if (typeof statusCb === 'function') onStatus = statusCb },
+    showCard,
+    start,
+    stop,
+    isRunning: () => !!manager?.isRunning(),
+    isAvailable: () => api.isAvailable(),
+    // IPC from the VR pages (registered in main.js).
+    handleWristAction: (sender, request) => manager ? manager.handleWristAction(sender, request) : { ok: false, error: 'VR overlay is not running' },
+    handlePanelSize: (sender, size) => manager ? manager.handlePanelSize(sender, size) : false,
+    getState: () => manager ? manager.getState() : null
+  }
 }
 
-function stop () {
-  generation++
-  starting = false
-  if (captureTimer) { clearInterval(captureTimer); captureTimer = null }
-  running = false
-  try { overlay.stop() } catch (_) {}
-  hud.closeVrSurface()
-  if (framePath) { try { fs.unlinkSync(framePath) } catch (_) {} }
-  onStatus({ running: false })
+// Hand frame (modules/vr/handsFrame): pictures go to the main window's page, which runs
+// the chosen mode and sends a result card back (main.js 'handsFrame:result').
+function createHandsFrame (api, ctx, settings) {
+  const { app, desktopCapturer, screen } = require('electron')
+  const { createHandsFrameService, captureVrchatRegion } = require('../handsFrame/handsFrameService')
+  const { normalizeFrameSettings } = require('../handsFrame/frameModes')
+  let reader = null
+  const readGameWindow = () => {
+    if (process.platform !== 'win32') return null
+    try { reader ||= require('./gameWindow').createReader(); return reader([], true) } catch (_) { return null }
+  }
+  return createHandsFrameService({
+    api,
+    getSettings: () => normalizeFrameSettings(settings.get('handsFrame', null)),
+    capture: async rect => {
+      const { image, foundVrchat } = await captureVrchatRegion(rect, { desktopCapturer, screen, readGameWindow })
+      return { dataUrl: image.toDataURL(), foundVrchat }
+    },
+    sendShot: ({ mode, image }) => {
+      const win = ctx.getMainWindow()
+      if (!win || win.isDestroyed()) return
+      win.webContents.send('handsFrame:shot', { mode, dataUrl: image.dataUrl, picturesDir: app.getPath('pictures'), source: 'vr' })
+      ctx.showCard({ title: '📸 Framed', name: 'Working on it…', detail: '' })
+    },
+    onError: ctx.onError
+  })
 }
 
-function isRunning () { return running }
-function isAvailable () { return overlay.isAvailable() }
+// The app's instance. Requires are lazy-safe: openvrApi loads koffi only on start.
+function createDefault () {
+  const settings = require('../../../settings')
+  return createVrOverlayController({
+    api: require('./openvrApi'),
+    hud: require('./hudWindow'),
+    joinAlerts: require('./joinAlertWindow'),
+    loadStore: () => settings.get(STORE_KEY, null),
+    saveStore: store => settings.set(STORE_KEY, store),
+    createServices: (api, ctx) => [createHandsFrame(api, ctx, settings)]
+  })
+}
 
-module.exports = { init, start, stop, isRunning, isAvailable }
+let instance = null
+const get = () => instance || (instance = createDefault())
+
+module.exports = {
+  createVrOverlayController,
+  init: (...a) => get().init(...a),
+  start: (...a) => get().start(...a),
+  stop: (...a) => get().stop(...a),
+  isRunning: () => get().isRunning(),
+  isAvailable: () => get().isAvailable(),
+  handleWristAction: (...a) => get().handleWristAction(...a),
+  handlePanelSize: (...a) => get().handlePanelSize(...a),
+  showCard: card => get().showCard(card),
+  getState: () => get().getState()
+}

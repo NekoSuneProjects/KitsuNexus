@@ -1,0 +1,253 @@
+'use strict'
+// Runs the VR overlay's panels in the MAIN process: one off-screen page per open
+// panel, one SteamVR overlay per panel, frames pushed only when a page repaints.
+//
+// SteamVR is reached through `backend` so this file never loads OpenVR itself:
+//   createOverlay(key, name) -> handle      destroyOverlay(handle)
+//   setWidth(handle, meters)                setTransform(handle, anchor, matrix12)
+//   show(handle)                            hide(handle)
+//   setFrame(handle, image)                 (image: Electron NativeImage from 'paint')
+// Off-screen pages come from `createSurface(panel)`; the default makes an
+// offscreen BrowserWindow. Tests pass fakes for both.
+
+const path = require('path')
+const { PANELS, ALERT_PANEL, getPanel } = require('./vrPanels')
+const layoutLib = require('./vrLayout')
+
+const FRAME_INTERVAL_MS = 100 // at most 10 frames/s per panel, and only when repainted
+const SURFACE_FPS = 10
+// Fit-to-content: a panel's page keeps its width, its height follows the content
+// within these bounds (the manifest's resHeight is the maximum).
+const MIN_PANEL_HEIGHT = 80
+
+function defaultCreateSurface (panel) {
+  const { BrowserWindow } = require('electron')
+  const win = new BrowserWindow({
+    width: panel.resWidth,
+    height: panel.resHeight,
+    show: false,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    webPreferences: {
+      offscreen: true,
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: false,
+      backgroundThrottling: false,
+      preload: path.join(__dirname, { wrist: 'vrWristPreload.js', joinAlert: 'joinAlertPreload.js' }[panel.page] || 'vrPanelPreload.js')
+    }
+  })
+  win.webContents.setFrameRate(SURFACE_FPS)
+  if (panel.page === 'joinAlert') {
+    // The desktop alert window already plays the sound; don't play it twice.
+    win.webContents.setAudioMuted(true)
+    win.loadFile(path.join(__dirname, 'joinAlert.html'))
+  } else if (panel.page === 'wrist') win.loadFile(path.join(__dirname, 'vrWrist.html'))
+  else win.loadFile(path.join(__dirname, 'hud.html'), { query: { mode: 'vr', widget: panel.widget } })
+  return win
+}
+
+function createVrPanelManager ({ backend, createSurface = defaultCreateSurface, loadStore = () => null, saveStore = () => {}, onStatus = () => {}, setIntervalFn = setInterval, clearIntervalFn = clearInterval } = {}) {
+  if (!backend) throw new Error('VR panel manager needs a backend.')
+  let store = layoutLib.normalizeStore(loadStore())
+  let running = false
+  let timer = null
+  let lastData = {}
+  // id -> { panel, surface, handle, dirty, frame }
+  const live = new Map()
+  let alertEntry = null
+  // Layout mode: panels can be grabbed and moved (grab handling arrives in phase 4).
+  let layoutMode = false
+
+  const persist = () => { try { saveStore(store) } catch (_) {} }
+  const status = extra => onStatus({ running, layout: store.current, open: [...live.keys()], ...extra })
+
+  function applyPlacement (id) {
+    const entry = live.get(id)
+    if (!entry) return
+    const cfg = layoutLib.currentLayout(store).panels[id]
+    backend.setWidth(entry.handle, cfg.widthMeters)
+    backend.setTransform(entry.handle, cfg.placement.anchor, cfg.placement.matrix)
+  }
+
+  function openLive (id) {
+    if (live.has(id)) return
+    const entry = makeEntry(getPanel(id))
+    live.set(id, entry)
+    const { surface } = entry
+    const wc = surface.webContents
+    wc.on('did-finish-load', () => {
+      if (surface.isDestroyed()) return
+      wc.send('kitsunexus:hud-data', lastData)
+      if (id === 'wrist') wc.send('vr:wrist-state', wristState())
+    })
+    const { handle } = entry
+    applyPlacement(id)
+    backend.show(handle)
+  }
+
+  function destroyEntry (entry) {
+    try { backend.hide(entry.handle) } catch (_) {}
+    try { backend.destroyOverlay(entry.handle) } catch (_) {}
+    try { if (!entry.surface.isDestroyed()) entry.surface.destroy() } catch (_) {}
+  }
+
+  function closeLive (id) {
+    const entry = live.get(id)
+    if (!entry) return
+    live.delete(id)
+    destroyEntry(entry)
+  }
+
+  function makeEntry (panel) {
+    const handle = backend.createOverlay(`KitsuNexus.${panel.id}`, `KitsuNexus ${panel.title}`)
+    let surface
+    try { surface = createSurface(panel) } catch (err) { backend.destroyOverlay(handle); throw err }
+    const entry = { panel, surface, handle, dirty: false, frame: null, height: panel.resHeight }
+    surface.webContents.on('paint', (_event, _dirtyRect, image) => { entry.frame = image; entry.dirty = true })
+    return entry
+  }
+
+  // Mirror of the desktop join-alert window: payload shows it, null hides it.
+  // One page per alert, like the desktop window (its preload listens once).
+  function showAlert (alert) {
+    if (alertEntry) { destroyEntry(alertEntry); alertEntry = null }
+    if (!running || !alert) return
+    const entry = alertEntry = makeEntry(ALERT_PANEL)
+    const wc = entry.surface.webContents
+    wc.on('did-finish-load', () => { if (alertEntry === entry && !entry.surface.isDestroyed()) wc.send('join-alert:show', alert) })
+    backend.setWidth(entry.handle, ALERT_PANEL.widthMeters)
+    backend.setTransform(entry.handle, layoutLib.ALERT_PLACEMENT.anchor, layoutLib.ALERT_PLACEMENT.matrix)
+    backend.show(entry.handle)
+  }
+
+  // Open/close live panels to match the current layout.
+  function sync () {
+    if (!running) return
+    const panels = layoutLib.currentLayout(store).panels
+    for (const panel of PANELS) {
+      const want = panels[panel.id].open
+      if (want && !live.has(panel.id)) openLive(panel.id)
+      else if (!want && live.has(panel.id)) closeLive(panel.id)
+      else if (want) applyPlacement(panel.id)
+    }
+    sendWristState()
+    status()
+  }
+
+  function pushFrames () {
+    for (const entry of [...live.values(), ...(alertEntry ? [alertEntry] : [])]) {
+      if (!entry.dirty || !entry.frame) continue
+      entry.dirty = false
+      try { backend.setFrame(entry.handle, entry.frame) } catch (err) { status({ error: err.message }) }
+    }
+  }
+
+  function start () {
+    if (running) return
+    running = true
+    try { sync() } catch (err) { stop(); throw err }
+    timer = setIntervalFn(pushFrames, FRAME_INTERVAL_MS)
+  }
+
+  function stop () {
+    if (timer) { clearIntervalFn(timer); timer = null }
+    for (const id of [...live.keys()]) closeLive(id)
+    if (alertEntry) { destroyEntry(alertEntry); alertEntry = null }
+    layoutMode = false
+    running = false
+    status()
+  }
+
+  function update (next) { store = next; persist(); sync(); return getState() }
+
+  function wristState () {
+    const panels = layoutLib.currentLayout(store).panels
+    return {
+      panels: PANELS.map(p => ({ id: p.id, title: p.title, open: !!panels[p.id].open })),
+      layoutMode,
+      layout: store.current,
+      layouts: Object.keys(store.layouts),
+      favorite: store.favorite
+    }
+  }
+
+  function sendWristState () {
+    const wrist = live.get('wrist')
+    if (wrist && !wrist.surface.isDestroyed()) { try { wrist.surface.webContents.send('vr:wrist-state', wristState()) } catch (_) {} }
+  }
+
+  function entryForSender (sender) {
+    for (const [id, entry] of live) if (entry.surface.webContents === sender) return { id, entry }
+    return null
+  }
+
+  // Buttons on the wrist bar. Only the wrist page itself may call this.
+  function handleWristAction (sender, request = {}) {
+    if (entryForSender(sender)?.id !== 'wrist') return { ok: false, error: 'not the wrist bar' }
+    const op = request.op
+    if (op === 'toggle' && getPanel(request.id) && request.id !== 'wrist') {
+      store = layoutLib.setPanelOpen(store, request.id, !layoutLib.currentLayout(store).panels[request.id].open)
+    } else if (op === 'layoutMode') {
+      layoutMode = !!request.on
+    } else if (op === 'cycleLayout') {
+      const names = Object.keys(store.layouts)
+      const step = request.step < 0 ? -1 : 1
+      store = layoutLib.loadLayout(store, names[(names.indexOf(store.current) + step + names.length) % names.length])
+    } else {
+      return { ok: false, error: 'unknown action' }
+    }
+    persist(); sync()
+    return { ok: true, state: wristState() }
+  }
+
+  // A widget page reports its content height; resize its page to fit.
+  function handlePanelSize (sender, size = {}) {
+    const found = entryForSender(sender)
+    if (!found || found.id === 'wrist') return false
+    const { entry } = found
+    const height = Math.round(Math.min(entry.panel.resHeight, Math.max(MIN_PANEL_HEIGHT, Number(size.height) || 0)))
+    if (height === entry.height) return false
+    entry.height = height
+    try { entry.surface.setContentSize(entry.panel.resWidth, height) } catch (_) { return false }
+    return true
+  }
+
+  function getState () {
+    return { running, layoutMode, current: store.current, favorite: store.favorite, layouts: Object.keys(store.layouts), panels: layoutLib.currentLayout(store).panels }
+  }
+
+  return {
+    start,
+    stop,
+    isRunning: () => running,
+    showAlert,
+    handleWristAction,
+    handlePanelSize,
+    wristState,
+    getState,
+    // Same data the desktop HUD gets; forwarded to every open panel page.
+    broadcast (data) {
+      if (!data || typeof data !== 'object') return
+      lastData = { ...lastData, ...data }
+      for (const entry of live.values()) {
+        try { if (!entry.surface.isDestroyed()) entry.surface.webContents.send('kitsunexus:hud-data', data) } catch (_) {}
+      }
+    },
+    setPanelOpen: (id, open) => update(layoutLib.setPanelOpen(store, id, open)),
+    togglePanel: id => update(layoutLib.setPanelOpen(store, id, !layoutLib.currentLayout(store).panels[id]?.open)),
+    setPanelPlacement: (id, placement) => update(layoutLib.setPanelPlacement(store, id, placement)),
+    saveLayoutAs: name => update(layoutLib.saveLayoutAs(store, name)),
+    loadLayout: name => update(layoutLib.loadLayout(store, name)),
+    deleteLayout: name => update(layoutLib.deleteLayout(store, name)),
+    setFavorite: name => update(layoutLib.setFavorite(store, name)),
+    resetLayout: () => update(layoutLib.resetLayout(store)),
+    // For input/grab code (phase 4): which overlay handle belongs to which panel.
+    panelForHandle: handle => { for (const [id, e] of live) if (e.handle === handle) return id; return null },
+    surfaceFor: id => live.get(id)?.surface || null,
+    pushFrames
+  }
+}
+
+module.exports = { createVrPanelManager, FRAME_INTERVAL_MS }

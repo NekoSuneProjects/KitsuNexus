@@ -17,6 +17,7 @@ const { seasonalTheme, christmasCountdown } = require('./modules/ui/seasonalThem
 const { mergeSidebarOrder, orderWithinGroups } = require('./modules/ui/sidebarOrder')
 const { normalizeDashboards, activeBoard, addBoard, removeBoard, updateBoard, moveWidget } = require('./modules/ui/dashboards')
 const { createHalloweenSpeech } = require('./modules/ui/halloweenPhrases')
+const { normalizeDisplayPrefs, displayPrefClasses } = require('./modules/ui/displayPrefs')
 const { avatarUrls, loadProfileImages } = require('./modules/ui/profileImages')
 const { friendSections, friendState } = require('./modules/ui/friendSections')
 const { RealisticOscLeashController } = require('./modules/integrations/osc/leash/realisticOscLeash')
@@ -293,6 +294,43 @@ if ($('xmasSnowEnable')) $('xmasSnowEnable').addEventListener('change', e => {
   api.saveSetting('xmasSnow', e.target.checked)
 })
 document.addEventListener('visibilitychange', () => document.documentElement.classList.toggle('xmas-paused', document.hidden))
+// The main window disables background throttling, so document.hidden never flips;
+// main.js tells us when the window goes to the tray instead, and every animation pauses.
+api.on('app:visibility', s => {
+  const hidden = !!(s && s.hidden)
+  document.documentElement.classList.toggle('app-hidden', hidden)
+  // In the tray nobody sees the friend avatars/banners: drop the decoded image and
+  // resource cache so it isn't held in memory for hours. It refills on demand.
+  if (hidden) { try { require('electron').webFrame.clearCache() } catch (_) {} }
+})
+
+// Performance & readability (Settings → Theme area): low-end PC mode, reduce motion,
+// dyslexia-friendly easy-read mode and interface size.
+let displayPrefs = normalizeDisplayPrefs(null)
+let appFocused = document.hasFocus()
+function applyFocusPause () {
+  document.documentElement.classList.toggle('app-unfocused', displayPrefs.pauseWhenUnfocused && !appFocused)
+}
+api.on('app:focus', s => { appFocused = !!(s && s.focused); applyFocusPause() })
+function applyDisplayPrefs () {
+  const cls = displayPrefClasses(displayPrefs)
+  for (const name of Object.keys(cls)) document.documentElement.classList.toggle(name, cls[name])
+  try { require('electron').webFrame.setZoomFactor(displayPrefs.textScale) } catch (_) {}
+  if ($('perfMode')) $('perfMode').value = displayPrefs.perfMode
+  if ($('readableMode')) $('readableMode').checked = displayPrefs.readable
+  if ($('uiTextScale')) $('uiTextScale').value = String(displayPrefs.textScale)
+  if ($('pauseUnfocused')) $('pauseUnfocused').checked = displayPrefs.pauseWhenUnfocused
+  applyFocusPause()
+}
+api.getSetting('displayPrefs', null).then(saved => { displayPrefs = normalizeDisplayPrefs(saved); applyDisplayPrefs() })
+for (const id of ['perfMode', 'readableMode', 'uiTextScale', 'pauseUnfocused']) {
+  if (!$(id)) continue
+  $(id).addEventListener('change', () => {
+    displayPrefs = normalizeDisplayPrefs({ perfMode: $('perfMode').value, readable: $('readableMode').checked, textScale: $('uiTextScale').value, pauseWhenUnfocused: $('pauseUnfocused').checked })
+    applyDisplayPrefs()
+    api.saveSetting('displayPrefs', displayPrefs)
+  })
+}
 for (const id of ['accentEnable', 'accentColor']) {
   if (!$(id)) continue
   $(id).addEventListener(id === 'accentColor' ? 'input' : 'change', () => {
@@ -2874,6 +2912,90 @@ function renderVrOverlayState (running, error) {
   setText('vrOverlayOut', error ? `Error: ${error}` : (running ? 'Running - check your headset.' : 'Stopped'))
 }
 api.on('vrOverlay:status', s => renderVrOverlayState(!!s.running, s.error))
+
+/* ---------------- Hand frame (VR) ---------------- */
+// Pictures arrive from the main process ('handsFrame:shot': a VR frame or the desktop
+// test); the chosen mode runs here, where OCR, translation, chatbox and AI live, and the
+// result card goes back to VR. See modules/vr/handsFrame/.
+;(() => {
+  const { MODES, normalizeFrameSettings, createFrameModes } = require('./modules/vr/handsFrame/frameModes')
+  const { clipboard, nativeImage } = require('electron')
+  const fs = require('fs'); const path = require('path')
+  let hf = normalizeFrameSettings(null)
+  let picturesDir = null
+
+  async function decodeQr (dataUrl) {
+    const jsQR = require('jsqr')
+    const img = new Image(); img.src = dataUrl; await img.decode()
+    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight
+    const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.drawImage(img, 0, 0)
+    const data = ctx.getImageData(0, 0, c.width, c.height)
+    return jsQR(data.data, c.width, c.height, { inversionAttempts: 'attemptBoth' })?.data || null
+  }
+  async function postForm (url, png, filename, content) {
+    const form = new FormData()
+    form.append('content', content)
+    form.append('file', new Blob([png], { type: 'image/png' }), filename)
+    const res = await fetch(url, { method: 'POST', body: form })
+    if (!res.ok) throw new Error(`Discord answered ${res.status}`)
+  }
+  const modes = createFrameModes({
+    fs, path,
+    picturesDir: () => picturesDir,
+    copyImage: dataUrl => clipboard.writeImage(nativeImage.createFromDataURL(dataUrl)),
+    copyText: text => clipboard.writeText(text),
+    ocr: (lang, image) => api.ocrRecognize(lang, image),
+    translate: text => translateWithSettings(text),
+    sendChatbox: text => sendChatboxMessage(text, false),
+    askAi: (image, question) => api.handsFrameAskAi(image, question),
+    decodeQr,
+    postForm
+  })
+
+  const fill = sel => { if (!$(sel)) return; $(sel).textContent = ''; for (const [k, label] of Object.entries(MODES)) { const o = document.createElement('option'); o.value = k; o.textContent = label; $(sel).append(o) } }
+  ;['hfLeftTopMode', 'hfRightTopMode', 'hfTestMode'].forEach(fill)
+  const show = () => {
+    if (!$('hfEnabled')) return
+    $('hfEnabled').checked = hf.enabled; $('hfLeftTopMode').value = hf.leftTopMode; $('hfRightTopMode').value = hf.rightTopMode
+    $('hfToChatbox').checked = hf.toChatbox; $('hfOcrLang').value = hf.ocrLang; $('hfAiQuestion').value = hf.aiQuestion; $('hfWebhook').value = hf.webhook
+    $('hfCalScale').value = hf.calibration.scale; $('hfCalX').value = hf.calibration.offsetX; $('hfCalY').value = hf.calibration.offsetY
+  }
+  const read = () => normalizeFrameSettings({
+    enabled: $('hfEnabled').checked, leftTopMode: $('hfLeftTopMode').value, rightTopMode: $('hfRightTopMode').value,
+    toChatbox: $('hfToChatbox').checked, ocrLang: $('hfOcrLang').value.trim() || 'eng', aiQuestion: $('hfAiQuestion').value, webhook: $('hfWebhook').value,
+    calibration: { scale: $('hfCalScale').value, offsetX: $('hfCalX').value, offsetY: $('hfCalY').value }
+  })
+  api.getSetting('handsFrame', null).then(saved => { hf = normalizeFrameSettings(saved); show() })
+  for (const id of ['hfEnabled', 'hfLeftTopMode', 'hfRightTopMode', 'hfToChatbox', 'hfOcrLang', 'hfAiQuestion', 'hfWebhook', 'hfCalScale', 'hfCalX', 'hfCalY']) {
+    if ($(id)) $(id).addEventListener('change', () => { hf = read(); api.saveSetting('handsFrame', hf); show() })
+  }
+
+  const out = (card) => {
+    if (!$('hfOut')) return
+    $('hfOut').textContent = ''
+    const b = document.createElement('b'); b.textContent = card.title
+    const n = document.createElement('div'); n.textContent = card.name
+    const d = document.createElement('div'); d.className = 'muted'; d.style.fontSize = '.72rem'; d.textContent = card.detail || ''
+    $('hfOut').append(b, n, d)
+  }
+  api.on('handsFrame:shot', async shot => {
+    if (!shot || typeof shot.dataUrl !== 'string') return
+    picturesDir = shot.picturesDir || picturesDir
+    const png = Buffer.from(shot.dataUrl.split(',')[1] || '', 'base64')
+    const card = await modes.handle(shot.mode, { png, dataUrl: shot.dataUrl }, hf)
+    out(card)
+    api.handsFrameResult(card).catch(() => {})
+  })
+  if ($('hfTest')) $('hfTest').addEventListener('click', async () => {
+    $('hfTest').disabled = true
+    out({ title: 'Capturing…', name: '', detail: '' })
+    try {
+      const r = await api.handsFrameTest($('hfTestMode').value)
+      if (!r.ok) out({ title: '⚠ Test failed', name: r.error, detail: '' })
+      else if (!r.foundVrchat) out({ title: 'Working… (VRChat window not found, used your main screen)', name: '', detail: '' })
+    } finally { $('hfTest').disabled = false }
+  })
+})()
 $('vrOverlayToggle').addEventListener('click', async () => {
   $('vrOverlayToggle').disabled = true
   try {

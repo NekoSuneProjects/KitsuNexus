@@ -5,17 +5,59 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
-### Fixed
-- **Nightly packaging skips Discord RPC's unused native protocol helper.** Before
-  rebuilding native dependencies, packaging removes only the optional register-scheme
-  module: Discord RPC uses Electron's built-in protocol registration instead. This
-  avoids node-gyp's incompatible tar stream API without downgrading the tar 8
-  security fixes or disabling other native rebuilds. Nightly builds keep the 1.0.86
-  base version and advance only the nightly attempt suffix, including failed runs.
-
 ## [1.0.86] - 2026-12-01
 
 ### Added
+- **Settings → ⚡ Performance & readability.** *Visual effects*: Full (default), Reduce
+  motion (no snow or moving decorations) or Low-end PC (no motion, blur, glow or shadows).
+  *Easy-read mode* (dyslexia-friendly): nothing drawn over or behind text (snow, sleigh,
+  banner/hero pictures, Christmas tree behind the friend list, Halloween specters/whispers),
+  Verdana with extra letter, word and line spacing, and darker hint text. *Text & interface
+  size* 100–140%. Saved as `displayPrefs`; the existing ❄ snow toggle stays in the Theme card.
+- **VR overlay, phase 1 (foundation, not wired into the app yet).** New XSOverlay-style
+  multi-panel system that runs in Electron (no Unity): `vrPanels.js` (wrist bar + Activity,
+  Players, Now Playing, Lyrics, Heart Rate, Stats panels, each reusing the desktop-HUD widget
+  page), `vrLayout.js` (OpenVR 3×4 placement maths for room / controller / headset anchors,
+  grab-to-move maths, default arc in front of you, named saved layouts with a favourite) and
+  `vrPanelManager.js` (one off-screen page and one SteamVR overlay per open panel; a frame is
+  pushed only after that page repaints, at most 10/s). SteamVR is reached through a swappable
+  backend, so it is fully tested with fakes. Not testable in a headset yet.
+- **VR overlay, phase 2: wrist bar and fit-to-content panels.** `vrWrist.html` shows the
+  clock, live heart rate, the current layout (‹ › to switch when there are several), a button
+  per panel (lit when open) and a Move button for layout mode. Only the wrist page may send
+  wrist actions (`vrPanelManager.handleWristAction`). Widget panels now load
+  `vrPanelPreload.js`, which measures the real content height (the HUD's `.panel` is
+  `height:100%`, so its own height can't be used) and the manager resizes the page between
+  80 px and the panel's maximum, keeping its width, so physical text size in VR stays the
+  same. The desktop pop-outs' 100vh list caps are lifted in VR only, so lists can't shrink
+  the panel in a loop. Checked off-screen: a mouse click sent into the wrist page opened the
+  Music panel; Now Playing fitted to 170 px, an empty Activity panel to 123 px.
+- **VR overlay, phase 3: real SteamVR connection, wired to "Start VR overlay".** New
+  `openvrApi.js` binds SteamVR's C function tables (`FnTable:IVRSystem_026`,
+  `FnTable:IVROverlay_029`; field order generated from Valve's openvr_capi.h 2.18.4 into
+  `openvrFnTables.js`). `vrOverlayBackend.js` places panels in the room, on the headset or on
+  a controller (`SetOverlayTransformTrackedDeviceRelative`; a controller that turns on late
+  is attached within a second) and sends frames with `SetOverlayRaw` as RGBA, with no PNG and
+  no disk. `vrOverlayController.js` now runs the panel manager, receives the HUD's live data
+  (`hudWindow.onBroadcast`), keeps music/lyrics collection on while VR panels show them
+  (`hudWindow.setExternalDemand`), mirrors join alerts, and registers `vr:wrist-action` /
+  `vr:panel-size`. Tested with fakes and stand-in C functions; SteamVR was never started.
+- **🖼 Hand frame (own take on the VRHandsFrame idea).** With the VR overlay on, hold both
+  controllers up like a picture frame, hold both triggers, release: that part of VRChat is
+  captured. A pink (left hand on top) or cyan (right hand on top) outline shows while framing,
+  and both controllers buzz on capture. Each gesture runs its own mode: Photo (save + copy),
+  Save to VRChat photos, Translate (OCR + your translator, optional chatbox), Scan QR (copied,
+  links never opened), Ask AI (vision model, `handsFrame:askAi`) or Share to Discord (only real
+  discord.com webhook URLs). Results appear as a card in front of you and in Settings.
+  Calibration (zoom/shift) for VRChat's cropped mirror view, and **Test from desktop** runs
+  any mode on the middle of the VRChat window (or main screen) with no VR.
+- **Join alerts in VR.** VRChat staff, blocked-player, possible-lobby-crash and KitsuNexus
+  safety alerts are mirrored into the VR overlay as a pop-up 0.8 m in front of your face, for
+  exactly as long as the desktop alert shows (same queue, priority and 20 s timing; muted so
+  the sound plays once). `joinAlertWindow.onAlert()` notifies the VR side.
+- **🎮 Pause effects while using another app** (Settings → Performance & readability, on by
+  default). Animations freeze while KitsuNexus isn't the focused window, so VRChat, VR and
+  games get the GPU. main.js forwards the window's focus/blur as `app:focus`.
 - **Update channels: Stable and Nightly (About > Updates).** Stable gets full releases
   only, as before. Nightly also gets pre-releases (the newest builds, which may have bugs),
   and still moves on to a stable release when that is newer. The card shows the newest
@@ -150,6 +192,40 @@ This project follows [Semantic Versioning](https://semver.org/).
   kitsunexus.nekosunevr.co.uk; the device token is never sent to any other server.
 
 ### Fixed
+- **The old VR overlay could never have worked on a headset.** `openvrOverlay.js` asked for
+  `IVROverlay_026` without the `FnTable:` prefix (which returns a C++ object, not the C
+  function table) and then called the table's fields directly, but koffi 3 returns them as
+  plain addresses ("is not a function"). Replaced by `openvrApi.js`; the old file is removed.
+- **Whole PC (mouse cursor included) lagged while ShazamOSC or Desktop speech-to-text was
+  on.** Both only use system audio, but `getDisplayMedia` asked for `video: true`, so Desktop
+  Duplication captured the full screen at native refresh rate the whole time, keeping the
+  GPU process busy and holding full-size frames in memory. The unused video track is now
+  requested at 1 fps / 320×180 (`modules/integrations/osc/audioOnlyCapture.js`).
+- **Jarvis instant-replay recorded the full desktop at native resolution and frame rate.**
+  The SOS replay buffer now captures at most 1280×720 @ 15 fps with a fixed bitrate
+  (1.5 Mbps video / 96 kbps audio). Tested on a 1080p screen: 1920×1080 @ 30 → 1280×720 @ 15,
+  about 1490 → 695 kbps, so roughly half the buffer memory. System audio is still captured.
+- **Christmas decorations kept animating while KitsuNexus was hidden in the tray.** The main
+  window has `backgroundThrottling: false`, which also pins `document.hidden` to false, so the
+  "pause snow while hidden" check never fired. main.js now sends `app:visibility` on
+  hide/minimize/show/restore and every animation pauses while hidden. The fairy-light
+  twinkle now animates opacity instead of a filter, and the sleigh moves with `transform`
+  instead of `left`, so neither repaints the page every frame.
+  While hidden, the page also clears its decoded image/resource cache (`webFrame.clearCache()`).
+- **VR stutter from the SteamVR HUD overlay.** The overlay screenshotted the HUD, PNG-encoded
+  it on the main process and made SteamVR reload it from disk (`SetOverlayFromFile`) every
+  500 ms, even when nothing on the HUD had changed, and every reload re-uploads the texture
+  inside the VR compositor. Frames are now pushed only after the off-screen HUD repaints, with
+  a forced refresh every 10 s in case SteamVR restarts.
+- **Desktop HUD checked the foreground window's process 7× a second.** `gameWindow.js` opened
+  the focused process and allocated a 64 KB path buffer every 150 ms. It now looks the process
+  up only when the foreground window changes and reuses one buffer: 257 µs → 2.5 µs per check.
+- **Nightly packaging skips Discord RPC's unused native protocol helper.** Before
+  rebuilding native dependencies, packaging removes only the optional register-scheme
+  module: Discord RPC uses Electron's built-in protocol registration instead. This
+  avoids node-gyp's incompatible tar stream API without downgrading the tar 8
+  security fixes or disabling other native rebuilds. Nightly builds keep the 1.0.86
+  base version and advance only the nightly attempt suffix, including failed runs.
 - **CPU temperature stayed "not available" with LibreHardwareMonitor running.** Two causes:
   LibreHardwareMonitor 0.9.6 doesn't ask for admin by itself, so starting it normally ran it
   as a plain user and every CPU sensor read "N/A"; and its sensor list has no "Type" field,

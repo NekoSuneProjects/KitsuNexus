@@ -631,6 +631,16 @@ function createWindow () {
     mainWindow.hide()
   })
   mainWindow.on('restore', () => mainWindow.show())
+  // backgroundThrottling:false keeps document.hidden false forever, so the page
+  // can't tell it's in the tray. Tell it, so decorative animations stop drawing.
+  const sendVisibility = hidden => { if (!mainWindow.isDestroyed()) mainWindow.webContents.send('app:visibility', { hidden }) }
+  mainWindow.on('hide', () => sendVisibility(true))
+  mainWindow.on('minimize', () => sendVisibility(true))
+  mainWindow.on('show', () => sendVisibility(false))
+  mainWindow.on('restore', () => sendVisibility(false))
+  // Lets the page pause its decorations while a game / VR has focus (Settings option).
+  mainWindow.on('blur', () => { if (!mainWindow.isDestroyed()) mainWindow.webContents.send('app:focus', { focused: false }) })
+  mainWindow.on('focus', () => { if (!mainWindow.isDestroyed()) mainWindow.webContents.send('app:focus', { focused: true }) })
 
   vrOverlay.init(mainWindow, state => push('vrOverlay:status', state))
 
@@ -1380,9 +1390,9 @@ ipcMain.handle('update:startUpdate', async (e, { url, name, version } = {}) => {
   }
 })
 
-// VR overlay (experimental, Windows + SteamVR only) - mirrors the main
-// window into a floating VR panel. Non-interactive first slice; see
-// modules/vr/overlay/openvrOverlay.js for what is/isn't verified.
+// VR overlay (experimental, Windows + SteamVR only): wrist bar + widget panels
+// + VR join alerts. See modules/vr/overlay/vrOverlayController.js and openvrApi.js
+// for what is/isn't verified (no headset was available while building it).
 hudWindow.setBoundsCallback(bounds => {
   settings.set('hudDesktopBounds', bounds)
 })
@@ -1500,6 +1510,53 @@ ipcMain.handle('vrOverlay:start', async () => {
 })
 ipcMain.handle('vrOverlay:stop', () => { vrOverlay.stop(); return true })
 ipcMain.handle('vrOverlay:isRunning', () => vrOverlay.isRunning())
+// From the VR overlay's own pages: wrist-bar buttons, and widget panels reporting
+// their content height. vrPanelManager checks which page sent each one.
+ipcMain.handle('vr:wrist-action', (event, request) => vrOverlay.handleWristAction(event.sender, request))
+ipcMain.on('vr:panel-size', (event, size) => { vrOverlay.handlePanelSize(event.sender, size) })
+
+// Hand frame (modules/vr/handsFrame). The main window's page runs the mode and sends the
+// result card here; it's shown in VR when the overlay is on.
+ipcMain.handle('handsFrame:result', (event, card = {}) => {
+  if (event.sender !== mainWindow?.webContents) return false
+  const clean = v => String(v || '').slice(0, 400)
+  return vrOverlay.showCard({ title: clean(card.title), name: clean(card.name), detail: clean(card.detail) })
+})
+// Ask AI about a framed picture. Needs a model that accepts images (e.g. GPT-4o-mini,
+// Gemini, Claude); text-only models answer with an error that is shown to the user.
+ipcMain.handle('handsFrame:askAi', async (event, { image, question } = {}) => {
+  if (event.sender !== mainWindow?.webContents) return { ok: false, error: 'Not allowed' }
+  if (typeof image !== 'string' || !image.startsWith('data:image/png;base64,') || image.length > 12 * 1024 * 1024) return { ok: false, error: 'Bad picture' }
+  try {
+    const r = await aiProviders.chatWithFallback([settings.get('ai', null)], {
+      messages: [
+        { role: 'system', content: 'You describe pictures taken inside VRChat for the user. Be brief and friendly. Never guess who a real person is.' },
+        { role: 'user', content: [{ type: 'text', text: String(question || 'What is in this picture?').slice(0, 500) }, { type: 'image_url', image_url: { url: image } }] }
+      ],
+      maxTokens: 300,
+      timeout: 45000
+    })
+    return { ok: true, text: String(r.text || '').trim() }
+  } catch (err) {
+    return { ok: false, error: err.explained || err.message }
+  }
+})
+// Try a mode from the desktop, no VR needed: the middle half of VRChat's window
+// (or the main screen if VRChat isn't open) goes through the same path as a VR frame.
+ipcMain.handle('handsFrame:test', async (event, mode) => {
+  if (event.sender !== mainWindow?.webContents) return { ok: false, error: 'Not allowed' }
+  try {
+    const { screen } = require('electron')
+    const { captureVrchatRegion } = require('./modules/vr/handsFrame/handsFrameService')
+    let reader = null
+    const readGameWindow = () => { try { reader ||= require('./modules/vr/overlay/gameWindow').createReader(); return reader([], true) } catch (_) { return null } }
+    const { image, foundVrchat } = await captureVrchatRegion({ x: 0.25, y: 0.25, w: 0.5, h: 0.5 }, { desktopCapturer, screen, readGameWindow })
+    mainWindow.webContents.send('handsFrame:shot', { mode: String(mode || 'photo'), dataUrl: image.toDataURL(), picturesDir: app.getPath('pictures'), source: 'test' })
+    return { ok: true, foundVrchat }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
 
 // Achievements auto-unlock from the live WS feed; all categories are click-to-toggle.
 const tonSetFor = cat => ({ achievements: tonUnlockAch, items: tonUnlockItems, rounds: tonUnlockRounds, terrors: tonSeenTerrors, locations: tonSeenMaps }[cat])

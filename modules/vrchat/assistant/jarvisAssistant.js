@@ -40,6 +40,13 @@ const clockSync = require('../../time/clockSync')
 // How often the instant-replay recorder rotates to a fresh, independently
 // valid segment (see startReplayBuffer below).
 const REPLAY_SEGMENT_MS = 10000
+// The replay is evidence for an SOS clip, not a stream: 720p at 15 fps is clear
+// enough to see what happened. Full-desktop capture at native resolution and
+// refresh rate kept the GPU busy and lagged the mouse cursor the whole time the
+// buffer was on, and a fixed bitrate keeps the in-memory buffer predictable
+// (about 1.6 Mbps, so roughly 12 MB per buffered minute).
+const REPLAY_VIDEO = Object.freeze({ frameRate: { max: 15 }, width: { max: 1280 }, height: { max: 720 } })
+const REPLAY_BITRATE = Object.freeze({ videoBitsPerSecond: 1500000, audioBitsPerSecond: 96000 })
 
 const INSTANCE_SPEECH = {
   public: 'a public instance',
@@ -140,7 +147,7 @@ class JarvisAssistant {
   // opt-in extra functionality, not required for voice commands.
   async ensureReplayCapture () {
     if (this.replayStream?.active && this.replayStream.getVideoTracks().length) return
-    this.replayStream = await this.getDisplayMedia({ video: true, audio: true })
+    this.replayStream = await this.getDisplayMedia({ video: REPLAY_VIDEO, audio: true })
     this.replayStream.getTracks().forEach(track => track.addEventListener('ended', () => {
       this.stopReplayBuffer()
       if (this.replayStream) { this.replayStream.getTracks().forEach(t => t.stop()); this.replayStream = null }
@@ -603,7 +610,7 @@ class JarvisAssistant {
       'video/webm;codecs=vp8,opus',
       'video/webm'
     ].find(t => MediaRecorder.isTypeSupported(t)) || ''
-    const recorder = new MediaRecorder(this.replayStream, preferred ? { mimeType: preferred } : undefined)
+    const recorder = new MediaRecorder(this.replayStream, preferred ? { mimeType: preferred, ...REPLAY_BITRATE } : { ...REPLAY_BITRATE })
     this.replayRecorder = recorder
     const chunks = []
     recorder.ondataavailable = e => { if (e.data?.size) chunks.push(e.data) }

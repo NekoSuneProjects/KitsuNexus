@@ -193,6 +193,10 @@ window.electronAPI = {
   translateTiers: () => ipcRenderer.invoke('translate:tiers'),
   hudTranslation: t => ipcRenderer.invoke('hud:translation', t),
   ocrRecognize: (lang, image) => ipcRenderer.invoke('ocr:recognize', { lang, image }),
+  // Hand frame (VR): result cards, Ask AI with the picture, desktop test capture
+  handsFrameResult: card => ipcRenderer.invoke('handsFrame:result', card),
+  handsFrameAskAi: (image, question) => ipcRenderer.invoke('handsFrame:askAi', { image, question }),
+  handsFrameTest: mode => ipcRenderer.invoke('handsFrame:test', mode),
   translateOverlayShow: payload => ipcRenderer.invoke('translateOverlay:show', payload),
   translateOverlayHide: () => ipcRenderer.invoke('translateOverlay:hide'),
   hudGift: g => ipcRenderer.invoke('hud:gift', g),

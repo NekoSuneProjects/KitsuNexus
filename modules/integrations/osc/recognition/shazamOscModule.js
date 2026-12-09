@@ -1,4 +1,5 @@
 'use strict'
+const { AUDIO_ONLY_VIDEO } = require('../audioOnlyCapture')
 
 const ROOT = '/avatar/parameters/ShazamOSC/'
 const METADATA = '/avatar/parameters/VRCOSC/Metadata/Modules/YUCP.VIRA.yeusepesmodules.shazamosc'
@@ -55,7 +56,10 @@ class ShazamOscController {
     if (this.stream?.active && this.stream.getAudioTracks().length) return
     this.status = 'Choose a screen and enable system audio…'
     this.emit('sharing')
-    this.stream = await this.getDisplayMedia({ video: true, audio: true })
+    // Only the system audio is used. Screen capture cannot be audio-only, so keep the
+    // unused video at 1 fps / thumbnail size: full-rate desktop duplication made the
+    // whole PC (mouse cursor included) lag while this feature was on.
+    this.stream = await this.getDisplayMedia({ video: AUDIO_ONLY_VIDEO, audio: true })
     if (!this.stream.getAudioTracks().length) {
       this.stream.getTracks().forEach(track => track.stop())
       this.stream = null

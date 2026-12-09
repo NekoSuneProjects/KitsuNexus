@@ -356,6 +356,7 @@
   </style>
   <link rel="stylesheet" href="assets/halloween.css" />
   <link rel="stylesheet" href="assets/xmas.css" />
+  <link rel="stylesheet" href="assets/display-prefs.css" />
 </head>
 
 <body>
@@ -1558,9 +1559,41 @@
           </div>
           <div class="card">
             <h3>🥽 VR Overlay <span class="pill" id="vrOverlayState">off</span> <span class="muted" style="font-size:.68rem">(experimental)</span></h3>
-            <div class="muted" style="font-size:.72rem;margin-bottom:6px">Displays a dedicated KitsuNexus HUD in your SteamVR headset, independently of the desktop app window. Windows + SteamVR only, needs your headset connected and powered on. First version: view-only (not yet clickable in VR).</div>
+            <div class="muted" style="font-size:.72rem;margin-bottom:6px">A wrist bar on your left controller (look at your wrist) opens KitsuNexus panels in your headset: Activity, Players, Now Playing, Lyrics, Heart Rate and Stats. Staff, blocked-player and safety alerts pop up in front of you. Windows + SteamVR only; start SteamVR with your headset on first. Not yet tested on a headset: please report anything odd.</div>
             <button class="btn" id="vrOverlayToggle">Start VR overlay</button>
             <div id="vrOverlayOut" class="muted" style="margin-top:10px">Stopped</div>
+          </div>
+          <div class="card" id="handsFramePanel">
+            <h3>🖼 Hand frame <span class="muted" style="font-size:.68rem">(experimental, needs the VR overlay)</span></h3>
+            <div class="muted" style="font-size:.72rem;margin-bottom:8px">In VR, hold up both controllers like a picture frame, hold both triggers, line it up, and let go. The part of VRChat inside your hands is captured. Which hand is on top picks what happens.</div>
+            <label class="switch"><input type="checkbox" id="hfEnabled"> Turn on the hand frame</label>
+            <div class="row" style="gap:10px;margin-top:10px;flex-wrap:wrap">
+              <label style="flex:1;min-width:180px">🩷 Left hand on top<select id="hfLeftTopMode"></select></label>
+              <label style="flex:1;min-width:180px">🩵 Right hand on top<select id="hfRightTopMode"></select></label>
+            </div>
+            <label class="switch" style="margin-top:10px"><input type="checkbox" id="hfToChatbox"> Send translations to the VRChat chatbox</label>
+            <label style="margin-top:8px">Text language to read <span class="muted" style="font-size:.72rem">(OCR, e.g. eng, jpn, kor, chi_sim, eng+jpn)</span></label>
+            <input type="text" id="hfOcrLang" placeholder="eng" maxlength="40">
+            <div class="muted" style="font-size:.72rem;margin-top:4px">Translations use your translator from Settings → Translation.</div>
+            <label style="margin-top:8px">Ask AI question</label>
+            <input type="text" id="hfAiQuestion" maxlength="500" placeholder="What is in this picture?">
+            <div class="muted" style="font-size:.72rem;margin-top:4px">Uses your AI from Settings → AI. The model must accept images (e.g. GPT-4o mini, Gemini, Claude).</div>
+            <label style="margin-top:8px">Discord webhook URL <span class="muted" style="font-size:.72rem">(for "Share to Discord")</span></label>
+            <input type="password" id="hfWebhook" placeholder="https://discord.com/api/webhooks/…" autocomplete="off">
+            <details style="margin-top:10px"><summary class="muted" style="cursor:pointer">Calibration (if pictures are off-target)</summary>
+              <div class="muted" style="font-size:.72rem;margin:6px 0">VRChat shows one eye in its window, cropped to the window's shape. If your pictures come out shifted or too big/small, nudge these.</div>
+              <div class="row" style="gap:10px;flex-wrap:wrap">
+                <label style="flex:1;min-width:120px">Zoom<input type="number" id="hfCalScale" min="0.3" max="3" step="0.05" value="1"></label>
+                <label style="flex:1;min-width:120px">Shift right<input type="number" id="hfCalX" min="-0.5" max="0.5" step="0.01" value="0"></label>
+                <label style="flex:1;min-width:120px">Shift down<input type="number" id="hfCalY" min="-0.5" max="0.5" step="0.01" value="0"></label>
+              </div>
+            </details>
+            <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap;align-items:center">
+              <select id="hfTestMode" style="max-width:220px"></select>
+              <button class="btn ghost" id="hfTest">Test from desktop</button>
+            </div>
+            <div class="muted" style="font-size:.72rem;margin-top:4px">Test uses the middle of the VRChat window (or your main screen if VRChat isn't open), no VR needed.</div>
+            <div id="hfOut" class="muted" style="margin-top:8px"></div>
           </div>
           <div class="card">
             <h3>🖥 OBS Overlay</h3>
@@ -2525,6 +2558,27 @@
           <div class="muted" style="font-size:.72rem;margin-top:4px">Off by default. Replaces the theme's highlight colour; holiday themes still take over while they run. For the background, see 🖼️ Background further down.</div>
           <label class="switch" style="margin-top:8px"><input type="checkbox" id="xmasSnowEnable" checked> ❄ Falling snow during the Christmas theme</label>
           <div class="muted" style="font-size:.75rem;margin-top:6px">"Auto" defaults to Black &amp; Green. Halloween runs October 1–31; Christmas/Pride/Easter follow their seasonal dates. Event themes override even custom picks and your chosen colours return automatically when the event ends.</div>
+        </div>
+        <div class="card" id="displayPrefsPanel">
+          <h3>⚡ Performance &amp; readability</h3>
+          <label for="perfMode">Visual effects</label>
+          <select id="perfMode">
+            <option value="full">Full effects (default)</option>
+            <option value="reduced">Reduce motion: no snow or moving decorations</option>
+            <option value="lite">Low-end PC: no motion, blur or glow</option>
+          </select>
+          <div class="muted" style="font-size:.75rem;margin-top:6px">If your mouse or other apps lag while KitsuNexus is open, pick <b>Low-end PC</b>. It stops every animation and the blur/glow effects that keep the graphics card busy. Features and OSC work exactly the same.</div>
+          <label class="switch" style="margin-top:10px"><input type="checkbox" id="pauseUnfocused" checked> 🎮 Pause effects while I'm using another app (VRChat, VR, games)</label>
+          <div class="muted" style="font-size:.75rem;margin-top:4px">Snow and other animations freeze while KitsuNexus isn't the active window, so your game or headset gets the graphics card. Click KitsuNexus and they carry on.</div>
+          <label class="switch" style="margin-top:12px"><input type="checkbox" id="readableMode"> 📖 Easy-read mode (dyslexia-friendly)</label>
+          <div class="muted" style="font-size:.75rem;margin-top:4px">Removes snow, pictures and glow behind or over text, uses a clearer font with more space between letters, words and lines, and makes grey hint text darker.</div>
+          <label for="uiTextScale" style="margin-top:12px">Text &amp; interface size</label>
+          <select id="uiTextScale">
+            <option value="1">100% (default)</option>
+            <option value="1.1">110%</option>
+            <option value="1.25">125%</option>
+            <option value="1.4">140%</option>
+          </select>
         </div>
         <div class="card" id="clockSyncPanel">
           <h3>🕒 Clock &amp; timezone</h3>
