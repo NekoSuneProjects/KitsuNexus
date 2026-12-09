@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'">
+<title>KitsuNexus VR controller simulator</title>
+<style>
+  body { margin:0; padding:12px 14px; font:14px/1.45 'Segoe UI', system-ui, sans-serif; background:#0d1517; color:#e6f5ee; user-select:none; }
+  h1 { font-size:16px; margin:0 0 4px; }
+  .muted { color:#8fb3a6; font-size:12px; }
+  .row { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; align-items:center; }
+  button { font:inherit; color:inherit; background:#173029; border:1px solid #2d5a4c; border-radius:8px; padding:5px 10px; cursor:pointer; }
+  button:hover { background:#1f4036; }
+  button.on { background:#2f8f6b; border-color:#5fd3a5; color:#04140e; font-weight:700; }
+  .hands { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:8px 0; }
+  .hand { border:1px solid #2d5a4c; border-radius:10px; padding:8px; cursor:pointer; }
+  .hand.selected { border-color:#5fd3a5; box-shadow:0 0 0 1px #5fd3a5 inset; }
+  .hand b { display:block; margin-bottom:2px; }
+  .mono { font-family:Consolas, monospace; font-size:12px; color:#bfe3d4; white-space:pre-line; }
+  .trig { height:6px; border-radius:3px; background:#21352f; margin-top:6px; overflow:hidden; }
+  .trig i { display:block; height:100%; width:0; background:#ff9f43; }
+  .point { margin-top:4px; font-size:12px; color:#ffd479; min-height:1.2em; }
+  table { border-collapse:collapse; font-size:12px; margin-top:6px; }
+  td { padding:1px 8px 1px 0; } kbd { background:#21352f; border-radius:4px; padding:0 5px; font-family:Consolas, monospace; }
+  #err { color:#ff8f8f; font-size:12px; min-height:1.2em; }
+</style>
+</head>
+<body>
+  <h1>🎮 VR controller simulator</h1>
+  <div class="muted">Moves two virtual controllers in front of the headset. Watch the result in SteamVR's VR View. Keys work while this window is focused.</div>
+
+  <div class="hands">
+    <div class="hand" id="hand-left" data-hand="left"><b>Left hand</b><div class="mono" id="pos-left"></div><div class="trig"><i id="trig-left"></i></div><div class="point" id="point-left"></div></div>
+    <div class="hand" id="hand-right" data-hand="right"><b>Right hand</b><div class="mono" id="pos-right"></div><div class="trig"><i id="trig-right"></i></div><div class="point" id="point-right"></div></div>
+  </div>
+
+  <div class="row"><span class="muted">Poses:</span>
+    <button data-preset="rest">Hands down</button>
+    <button data-preset="wrist">Look at wrist</button>
+    <button data-preset="point">Point ahead</button>
+    <button data-preset="frame">Frame gesture</button>
+  </div>
+  <div class="row"><span class="muted">Actions:</span>
+    <button data-op="click">Click (selected hand)</button>
+    <button data-op="capture">📸 Hand-frame capture</button>
+    <button data-op="recenter">Bring panels in front of me</button>
+  </div>
+  <div class="row" id="aimRow"><span class="muted">Aim selected hand at:</span></div>
+  <div id="err"></div>
+
+  <table>
+    <tr><td><kbd>Tab</kbd></td><td>switch hand</td><td><kbd>Space</kbd></td><td>hold trigger</td></tr>
+    <tr><td><kbd>W</kbd><kbd>S</kbd></td><td>forward / back</td><td><kbd>A</kbd><kbd>D</kbd></td><td>left / right</td></tr>
+    <tr><td><kbd>R</kbd><kbd>F</kbd></td><td>up / down</td><td><kbd>←</kbd><kbd>→</kbd></td><td>turn</td></tr>
+    <tr><td><kbd>↑</kbd><kbd>↓</kbd></td><td>tilt</td><td><kbd>Shift</kbd></td><td>small steps</td></tr>
+  </table>
+  <script src="vrSimulatorPage.js"></script>
+</body>
+</html>

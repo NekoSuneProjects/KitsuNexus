@@ -16,12 +16,14 @@
 // string, so spoken text can never break out of the PowerShell command.
 
 const { spawn } = require('child_process')
-const { PollyClient, SynthesizeSpeechCommand } = require('@aws-sdk/client-polly')
+// @aws-sdk/client-polly is large; it is required only when Amazon Polly is actually used.
 const { getTikTokTtsAudio } = require('../live/tiktokTts')
 
 const TTS_PROVIDERS = {
   sapi: { label: 'Windows built-in (SAPI)' },
   googletranslate: { label: 'Google Translate voice (free, no key)' },
+  gtts: { label: 'gTTS - Google Translate voice with accents & slow mode (free, no key)' },
+  voicerss: { label: 'VoiceRSS (free key, 350 requests/day)', needsKey: true },
   tiktok: { label: 'TikTok TTS (free, 73 voices)' },
   streamelements: { label: 'StreamElements (Brian etc., free account token)', needsKey: true },
   openaicompat: { label: 'OpenAI-compatible TTS (Groq free tier, Kokoro, LocalAI…)', needsEndpoint: true },
@@ -46,12 +48,18 @@ const TTS_PROVIDERS = {
   glados: { label: 'GLaDOS TTS (self-hosted)', needsEndpoint: true },
   moonbase: { label: 'Moonbase Voices (local app)', needsEndpoint: true },
   selfhosted: { label: 'Self-hosted (Piper / XTTS / other)', needsEndpoint: true },
+  xtts: { label: 'XTTS v2 - xtts-api-server (self-hosted, voice cloning)', needsEndpoint: true },
+  voicestudio: { label: 'VoiceStudio (self-hosted, voice cloning & design)', needsEndpoint: true },
+  edgetts: { label: 'Edge TTS voices - openai-edge-tts (self-hosted, 400+ neural voices)', needsEndpoint: true },
+  pipertts_api: { label: 'Piper TTS API - piper-tts-api (self-hosted)', needsEndpoint: true },
   coqui: { label: 'Coqui TTS server (self-hosted, XTTS / VITS)', needsEndpoint: true },
   piper: { label: 'Piper HTTP server (self-hosted)', needsEndpoint: true },
   marytts: { label: 'MaryTTS (self-hosted)', needsEndpoint: true }
 }
 
-function speakSapi ({ text, voice, rate, volume }) {
+// toWav: render to a WAV and return it (so RVC can re-voice it) instead of playing it
+// straight through Windows. The file path goes in as an environment variable.
+function speakSapi ({ text, voice, rate, volume, toWav }) {
   return new Promise((resolve, reject) => {
     if (process.platform !== 'win32') {
       reject(new Error('Windows built-in TTS is only available on Windows'))
@@ -65,19 +73,30 @@ function speakSapi ({ text, voice, rate, volume }) {
     if (voice) psLines.push(`try { $s.SelectVoice('${String(voice).replace(/'/g, "''")}') } catch {};`)
     if (Number.isFinite(rate)) psLines.push(`$s.Rate = ${Math.max(-10, Math.min(10, Math.round(rate)))};`)
     if (Number.isFinite(volume)) psLines.push(`$s.Volume = ${Math.max(0, Math.min(100, Math.round(volume)))};`)
+    const wavPath = toWav ? require('path').join(require('os').tmpdir(), `kitsunexus-sapi-${process.pid}-${Date.now()}.wav`) : ''
+    if (wavPath) psLines.push('$s.SetOutputToWaveFile($env:KN_WAV);')
     psLines.push('$t = [Console]::In.ReadToEnd();', '$s.Speak($t);')
+    if (wavPath) psLines.push('$s.Dispose();')
 
     // stdout is unused here - 'ignore' it so its pipe doesn't linger and keep
     // this process (or its parent) referenced after the child exits.
     const proc = spawn('powershell', ['-NoProfile', '-NonInteractive', '-Command', psLines.join(' ')], {
       windowsHide: true,
-      stdio: ['pipe', 'ignore', 'pipe']
+      stdio: ['pipe', 'ignore', 'pipe'],
+      env: wavPath ? { ...process.env, KN_WAV: wavPath } : process.env
     })
     let stderr = ''
     proc.stderr.on('data', d => { stderr += d.toString() })
     proc.on('error', reject)
     proc.on('exit', code => {
-      if (code === 0) resolve({ playedLocally: true })
+      if (code === 0 && wavPath) {
+        try {
+          const fs = require('fs')
+          const buf = fs.readFileSync(wavPath)
+          try { fs.unlinkSync(wavPath) } catch (_) {}
+          resolve({ audio: buf.toString('base64'), mime: 'audio/wav' })
+        } catch (err) { reject(new Error('SAPI did not write the WAV: ' + err.message)) }
+      } else if (code === 0) resolve({ playedLocally: true })
       else reject(new Error(`SAPI speech failed (exit ${code}): ${stderr.trim().slice(0, 300)}`))
     })
     proc.stdin.write(String(text || ''))
@@ -182,6 +201,7 @@ async function speakAzure ({ text, apiKey, region, voiceName }) {
 async function speakPolly ({ text, accessKeyId, secretAccessKey, region, voiceId, engine }) {
   if (!accessKeyId || !secretAccessKey) throw new Error('AWS access key ID and secret access key are required')
 
+  const { PollyClient, SynthesizeSpeechCommand } = require('@aws-sdk/client-polly')
   const client = new PollyClient({ region: region || 'us-east-1', credentials: { accessKeyId, secretAccessKey } })
   const command = new SynthesizeSpeechCommand({
     OutputFormat: 'mp3',
@@ -362,6 +382,43 @@ async function speakGoogleTranslate ({ text, languageCode }) {
   }
   if (!pieces.length) throw new Error('Nothing to speak')
   return { audio: Buffer.concat(pieces).toString('base64'), mime: 'audio/mpeg' }
+}
+
+// gTTS: the same free Google Translate voice the gTTS Python library uses, with its extras —
+// a regional accent picked by the Google domain (co.uk = British, com.au = Australian…),
+// slow mode, and 100-character pieces (what gTTS sends; longer ones get refused more often).
+const GTTS_ACCENTS = ['com', 'co.uk', 'com.au', 'ca', 'co.in', 'ie', 'co.za', 'com.ng', 'us', 'com.br', 'pt', 'com.mx', 'es', 'fr']
+async function speakGtts ({ text, languageCode, accent, speed }, fetchImpl = fetch) {
+  const tl = String(languageCode || 'en').trim() || 'en'
+  const tld = GTTS_ACCENTS.includes(String(accent || '').trim().toLowerCase()) ? String(accent).trim().toLowerCase() : 'com'
+  const slow = /^slow$/i.test(String(speed || '').trim())
+  const parts = splitForTts(text, 100).slice(0, 20)
+  const pieces = []
+  for (let i = 0; i < parts.length; i++) {
+    const q = new URLSearchParams({ ie: 'UTF-8', client: 'tw-ob', tl, q: parts[i], total: String(parts.length), idx: String(i), textlen: String(parts[i].length) })
+    if (slow) q.set('ttsspeed', '0.24')
+    // Google only answers browser-like agents on this endpoint.
+    const res = await fetchImpl(`https://translate.google.${tld}/translate_tts?${q}`, { headers: { 'User-Agent': 'Mozilla/5.0' } })
+    if (!res.ok) throw new Error(`gTTS request failed: ${res.status}${res.status === 429 ? ' (Google is rate-limiting free voice requests - wait a bit)' : ''}`)
+    pieces.push(Buffer.from(await res.arrayBuffer()))
+  }
+  if (!pieces.length) throw new Error('Nothing to speak')
+  return { audio: Buffer.concat(pieces).toString('base64'), mime: 'audio/mpeg' }
+}
+
+// VoiceRSS (voicerss.org): free key, 350 requests a day. Errors come back as HTTP 200 with
+// a plain-text "ERROR: …" body instead of audio.
+async function speakVoiceRss ({ text, apiKey, languageCode, voice, speed }, fetchImpl = fetch) {
+  const key = String(apiKey || '').trim()
+  if (!key) throw new Error('VoiceRSS needs a free API key (voicerss.org)')
+  const q = new URLSearchParams({ key, hl: String(languageCode || 'en-us').trim().toLowerCase() || 'en-us', src: String(text).slice(0, 3000), c: 'MP3', f: '44khz_16bit_mono' })
+  if (String(voice || '').trim()) q.set('v', String(voice).trim())
+  const r = parseInt(speed, 10)
+  if (Number.isFinite(r) && r !== 0) q.set('r', String(Math.max(-10, Math.min(10, r))))
+  const res = await fetchImpl('https://api.voicerss.org/', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: q.toString() })
+  const buf = Buffer.from(await res.arrayBuffer())
+  if (!res.ok || buf.slice(0, 6).toString() === 'ERROR:') throw new Error(`VoiceRSS: ${res.ok ? buf.toString('utf8').slice(0, 200) : res.status}`)
+  return { audio: buf.toString('base64'), mime: 'audio/mpeg' }
 }
 
 // Any OpenAI-compatible /audio/speech endpoint: Groq (free tier), OpenAI-format
@@ -550,6 +607,127 @@ async function speakCoqui ({ text, endpoint, voice, language }) {
   return asAudio(res, 'audio/wav')
 }
 
+// XTTS v2 via xtts-api-server (github.com/daswer123/xtts-api-server, default port 8020):
+// POST /tts_to_audio/ with the speaker (a WAV in the server's speakers folder — that's the
+// voice clone) and language; WAV back. Not the same API as Coqui's own tts-server above.
+const XTTS_LANGUAGES = ['en', 'es', 'fr', 'de', 'it', 'pt', 'pl', 'tr', 'ru', 'nl', 'cs', 'ar', 'zh-cn', 'ja', 'hu', 'ko', 'hi']
+async function speakXtts ({ text, endpoint, voice, language }, fetchImpl = fetch) {
+  const base = trimBase(endpoint, 'http://localhost:8020')
+  const body = { text, speaker_wav: String(voice || '').trim() || 'female', language: String(language || '').trim().toLowerCase() || 'en' }
+  const res = await fetchImpl(`${base}/tts_to_audio/`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'audio/wav' }, body: JSON.stringify(body) })
+  if (!res.ok) {
+    const detail = (await res.text().catch(() => '')).slice(0, 200)
+    throw new Error(`XTTS request failed: ${res.status}${res.status === 422 || res.status === 400 ? ' - check the speaker name and language' : ''} ${detail}`.trim())
+  }
+  return asAudio(res, 'audio/wav')
+}
+// Speaker names the server has (its speakers folder), for the Speaker box.
+async function listXttsSpeakers (endpoint, fetchImpl = fetch) {
+  const base = trimBase(endpoint, 'http://localhost:8020')
+  const res = await fetchImpl(`${base}/speakers_list`, { signal: AbortSignal.timeout(5000) })
+  if (!res.ok) throw new Error(`XTTS server answered ${res.status}`)
+  const data = await res.json()
+  return (Array.isArray(data) ? data : []).map(s => (typeof s === 'string' ? s : (s && (s.name || s.voice_id)) || '')).filter(Boolean)
+}
+
+// VoiceStudio (github.com/debpalash/VoiceStudio, AGPL-3.0, default port 3900): its
+// OpenAI-compatible POST /v1/audio/speech. model = one of its engines (omnivoice, voxcpm2,
+// cosyvoice, kittentts, indextts2…) or "tts-1" = whichever engine is active; voice = a
+// VoiceStudio voice profile (id or name) or an OpenAI voice name (= the engine's default).
+// From this PC no key is needed; a remote VoiceStudio wants its API key as a Bearer token.
+const VOICESTUDIO_URL = 'http://localhost:3900'
+const voiceStudioBase = endpoint => trimBase(endpoint, VOICESTUDIO_URL).replace(/\/v1$/i, '')
+function voiceStudioHeaders (apiKey, json) {
+  const h = json ? { 'Content-Type': 'application/json' } : {}
+  if (String(apiKey || '').trim()) h.Authorization = `Bearer ${String(apiKey).trim()}`
+  return h
+}
+async function speakVoiceStudio ({ text, endpoint, apiKey, model, voice, language, speed }, fetchImpl = fetch) {
+  const body = {
+    model: String(model || '').trim() || 'tts-1',
+    input: text,
+    voice: String(voice || '').trim() || 'alloy',
+    response_format: 'wav'
+  }
+  const sp = Number(speed)
+  if (Number.isFinite(sp) && sp > 0) body.speed = Math.min(4, Math.max(0.25, sp))
+  if (String(language || '').trim()) body.language = String(language).trim()
+  const res = await fetchImpl(`${voiceStudioBase(endpoint)}/v1/audio/speech`, { method: 'POST', headers: voiceStudioHeaders(apiKey, true), body: JSON.stringify(body) })
+  if (!res.ok) {
+    const raw = await res.text().catch(() => '')
+    let msg = raw.slice(0, 200)
+    try { const j = JSON.parse(raw); msg = (j.error && j.error.message) || j.detail || msg } catch (_) {}
+    if (res.status === 401) msg = 'VoiceStudio wants its API key (only needed when it runs on another machine)'
+    throw new Error(`VoiceStudio: ${res.status} ${msg}`.trim())
+  }
+  return asAudio(res, 'audio/wav')
+}
+// Voice profiles and installed TTS engines, for the Voice / Engine boxes.
+async function listVoiceStudio (endpoint, apiKey, fetchImpl = fetch) {
+  const base = voiceStudioBase(endpoint)
+  const get = async path => {
+    const res = await fetchImpl(`${base}${path}`, { headers: voiceStudioHeaders(apiKey, false), signal: AbortSignal.timeout(6000) })
+    if (!res.ok) throw new Error(`VoiceStudio answered ${res.status}${res.status === 401 ? ' (API key needed)' : ''}`)
+    return res.json()
+  }
+  const [v, m] = await Promise.all([get('/v1/audio/voices'), get('/v1/models').catch(() => ({ data: [] }))])
+  const voices = (Array.isArray(v && v.voices) ? v.voices : []).map(x => ({ id: String(x.id || x.voice_id || ''), name: String(x.name || x.id || x.voice_id || ''), language: String(x.language || '') })).filter(x => x.id)
+  const engines = (Array.isArray(m && m.data) ? m.data : []).filter(x => x && x.voicestudio && x.voicestudio.kind === 'tts' && !x.voicestudio.alias_for_active_engine).map(x => String(x.id))
+  return { voices, engines }
+}
+
+// Microsoft Edge "Read aloud" neural voices through openai-edge-tts
+// (github.com/travisvn/openai-edge-tts, `docker run -p 5050:5050 travisvn/openai-edge-tts`),
+// which the user runs themselves: its OpenAI-compatible /v1/audio/speech takes any Edge
+// voice (en-US-AvaNeural, en-GB-SoniaNeural, ja-JP-NanamiNeural…). It wants a Bearer key
+// by default; its out-of-the-box key is "your_api_key_here", used when none is entered.
+// (KitsuNexus doesn't talk to Microsoft's undocumented, token-protected Edge service itself.)
+const EDGE_TTS_URL = 'http://localhost:5050'
+const EDGE_TTS_DEFAULT_KEY = 'your_api_key_here'
+const edgeBase = endpoint => trimBase(endpoint, EDGE_TTS_URL).replace(/\/v1$/i, '')
+const edgeAuth = apiKey => ({ Authorization: `Bearer ${String(apiKey || '').trim() || EDGE_TTS_DEFAULT_KEY}` })
+async function speakEdgeTts ({ text, endpoint, apiKey, voice, speed }, fetchImpl = fetch) {
+  const body = { model: 'tts-1', input: text, voice: String(voice || '').trim() || 'en-US-AvaNeural', response_format: 'mp3' }
+  const sp = Number(speed)
+  if (Number.isFinite(sp) && sp > 0) body.speed = Math.min(4, Math.max(0.25, sp))
+  const res = await fetchImpl(`${edgeBase(endpoint)}/v1/audio/speech`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...edgeAuth(apiKey) }, body: JSON.stringify(body) })
+  if (!res.ok) {
+    const raw = await res.text().catch(() => '')
+    let msg = raw.slice(0, 200)
+    try { const j = JSON.parse(raw); msg = [j.error, j.details].filter(Boolean).join(': ') || msg } catch (_) {}
+    if (res.status === 401) msg = 'openai-edge-tts rejected the API key - enter the API_KEY your server was started with'
+    throw new Error(`Edge TTS: ${res.status} ${msg}`.trim())
+  }
+  return asAudio(res, 'audio/mpeg')
+}
+// Every Edge voice the server knows: [{ name, gender, language }].
+async function listEdgeTtsVoices (endpoint, apiKey, fetchImpl = fetch) {
+  const res = await fetchImpl(`${edgeBase(endpoint)}/v1/voices/all`, { headers: edgeAuth(apiKey), signal: AbortSignal.timeout(10000) })
+  if (!res.ok) throw new Error(`openai-edge-tts answered ${res.status}${res.status === 401 ? ' (API key)' : ''}`)
+  const data = await res.json()
+  return (Array.isArray(data && data.voices) ? data.voices : []).map(v => ({ name: String(v.name || ''), gender: String(v.gender || ''), language: String(v.language || '') })).filter(v => v.name)
+}
+
+// piper-tts-api (github.com/azim-charaniya/piper-tts-api, default port 17100): POST /tts.
+// Voices are keys hard-coded in its engines/piper_tts.py (en_us, en_gb, en_us_female); a
+// custom Piper voice is added there by hand. length_scale > 1 = slower, < 1 = faster.
+async function speakPiperTtsApi ({ text, endpoint, voice, speakerId, lengthScale }, fetchImpl = fetch) {
+  const base = trimBase(endpoint, 'http://localhost:17100')
+  const body = { engine: 'piper', text, voice: String(voice || '').trim() || 'en_us', format: 'wav' }
+  const sid = parseInt(speakerId, 10)
+  if (Number.isFinite(sid) && sid >= 0) body.speaker_id = sid
+  const ls = Number(lengthScale)
+  if (Number.isFinite(ls) && ls > 0) body.length_scale = Math.min(3, Math.max(0.3, ls))
+  const res = await fetchImpl(`${base}/tts`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  if (!res.ok) {
+    const raw = await res.text().catch(() => '')
+    let msg = raw.slice(0, 200)
+    try { msg = JSON.parse(raw).error || msg } catch (_) {}
+    throw new Error(`Piper TTS API: ${res.status} ${msg}`.trim())
+  }
+  return asAudio(res, 'audio/wav')
+}
+
 // Piper's HTTP server ("python -m piper.http_server"): POST the text, get WAV.
 async function speakPiper ({ text, endpoint, voice }) {
   const base = trimBase(endpoint, 'http://localhost:5000')
@@ -597,6 +775,12 @@ async function speak (opts = {}) {
     case 'moonbase': return speakMoonbase(opts)
     case 'selfhosted': return speakSelfHosted(opts)
     case 'googletranslate': return speakGoogleTranslate({ ...opts, text: input })
+    case 'gtts': return speakGtts({ ...opts, text: input })
+    case 'voicerss': return speakVoiceRss({ ...opts, text: input })
+    case 'xtts': return speakXtts({ ...opts, text: input })
+    case 'voicestudio': return speakVoiceStudio({ ...opts, text: input })
+    case 'edgetts': return speakEdgeTts({ ...opts, text: input })
+    case 'pipertts_api': return speakPiperTtsApi({ ...opts, text: input })
     case 'openaicompat': return speakOpenAiCompatible({ ...opts, text: input })
     case 'geminitts': return speakGeminiTts({ ...opts, text: input })
     case 'unrealspeech': return speakUnrealSpeech({ ...opts, text: input })
@@ -614,4 +798,4 @@ async function speak (opts = {}) {
   }
 }
 
-module.exports = { speak, listSapiVoices, listStreamElementsVoices, speakStreamElements, TTS_PROVIDERS, splitForTts, pcmToWav }
+module.exports = { speak, listSapiVoices, listStreamElementsVoices, speakStreamElements, speakGtts, speakVoiceRss, speakXtts, listXttsSpeakers, speakVoiceStudio, listVoiceStudio, speakEdgeTts, listEdgeTtsVoices, speakPiperTtsApi, TTS_PROVIDERS, GTTS_ACCENTS, XTTS_LANGUAGES, splitForTts, pcmToWav }

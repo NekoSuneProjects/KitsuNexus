@@ -90,9 +90,13 @@ html[data-theme="xmas"] .topbar::after {
   content:''; position:absolute; left:0; right:0; bottom:-14px; height:30px;
   background:url('xmas-lights.svg') 0 0 / 140px 34px repeat-x;
   pointer-events:none;
+  /* Static glow, animated opacity only: an animated filter re-rasterised the whole
+     strip every frame and was a big part of the December GPU/cursor lag. */
+  filter:drop-shadow(0 0 4px rgba(255,220,120,.45));
+  will-change:opacity;
   animation:xmas-twinkle 2.4s ease-in-out infinite alternate;
 }
-@keyframes xmas-twinkle { from { filter:brightness(.8) saturate(.9); } to { filter:brightness(1.25) saturate(1.2) drop-shadow(0 0 4px rgba(255,220,120,.55)); } }
+@keyframes xmas-twinkle { from { opacity:.7; } to { opacity:1; } }
 html[data-theme="xmas"] .topbar h2 { color:#fff4d6; text-shadow:0 0 18px rgba(255,210,63,.25); letter-spacing:.05em; }
 html[data-theme="xmas"] #seasonBadge {
   color:#fff4d6; border:1px solid #e8b93c;
@@ -123,6 +127,7 @@ html[data-theme="xmas"] .home-quickbtn:hover { border-color:#ffd23f; box-shadow:
 html[data-theme="xmas"] .bell,
 html[data-theme="xmas"] select,
 html[data-theme="xmas"] input[type="text"],
+html[data-theme="xmas"] input:not([type]),
 html[data-theme="xmas"] input[type="number"],
 html[data-theme="xmas"] input[type="password"],
 html[data-theme="xmas"] textarea { border-color:#2f6450; background-color:#0e2622; }
@@ -176,18 +181,22 @@ html[data-theme="xmas"] .xmas-event::after {
 .xmas-event-mark small { font:800 .57rem/1.5 'Segoe UI',sans-serif; letter-spacing:2px; color:#ffe9b0; white-space:nowrap; }
 
 /* Santa's sleigh crosses the open sky on the right now and then, clear of the text. */
+/* The element is a 40%-wide track starting at 48%, with the 120px sleigh drawn at its
+   left edge, so translateX(100%) carries it to 88%. Moving it with transform instead of
+   `left` keeps it on the compositor: animating `left` forced layout + repaint each frame. */
 html[data-theme="xmas"] .xmas-sleigh {
-  display:block; position:absolute; z-index:1; top:10px; left:52%; width:120px; height:26px;
-  background:url('xmas-sleigh.svg') center/contain no-repeat;
+  display:block; position:absolute; z-index:1; top:10px; left:48%; width:40%; height:26px;
+  background:url('xmas-sleigh.svg') left center / 120px 26px no-repeat;
   filter:drop-shadow(0 0 6px rgba(255,230,150,.6));
+  will-change:transform,opacity; transform-origin:60px 50%;
   animation:xmas-sleigh 22s linear infinite; opacity:0; pointer-events:none;
 }
 html[data-theme="xmas"] .xmas-sleigh-home { top:18px; animation-duration:26s; animation-delay:-9s; }
 @keyframes xmas-sleigh {
-  0% { left:48%; transform:translateY(18px) rotate(-6deg); opacity:0; }
+  0% { transform:translate(0,18px) rotate(-6deg); opacity:0; }
   5% { opacity:.95; }
-  40% { left:82%; transform:translateY(0) rotate(-3deg); opacity:.95; }
-  46%,100% { left:88%; transform:translateY(-6px) rotate(-3deg); opacity:0; }
+  40% { transform:translate(85%,0) rotate(-3deg); opacity:.95; }
+  46%,100% { transform:translate(100%,-6px) rotate(-3deg); opacity:0; }
 }
 
 /* ---- Home hero: winter night ---- */
@@ -202,7 +211,7 @@ html[data-theme="xmas"] .home-hero {
 html[data-theme="xmas"] .home-hero::before { background:linear-gradient(0deg,rgba(5,14,28,.8),transparent 65%); opacity:1; }
 html[data-theme="xmas"] .home-hero > div { text-shadow:0 2px 9px #03101b; position:relative; z-index:1; }
 html[data-theme="xmas"] .home-hero::after {
-  content:'❄  WINTER WONDERLAND  ·  DEC 01 — 31';
+  content:'❄  WINTER WONDERLAND  ·  DEC 01 - 31';
   position:absolute; top:14px; left:22px; z-index:1;
   font-size:.64rem; font-weight:800; letter-spacing:1.7px;
   color:#fff1cf; text-shadow:0 2px 8px #000; pointer-events:none;

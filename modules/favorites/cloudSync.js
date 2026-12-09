@@ -45,7 +45,7 @@ async function refreshMe () {
   try {
     const r = await fetch(`${c.baseUrl}/api/me`, { headers: { Authorization: `Bearer ${c.token}` } })
     const data = await r.json()
-    if (r.status === 401) { disconnect(); return { ok: false, error: 'Device was disconnected on the server — pair again.' } }
+    if (r.status === 401) { disconnect(); return { ok: false, error: 'Device was disconnected on the server - pair again.' } }
     if (!r.ok || !data.ok) return { ok: false, error: data.error || `Server returned ${r.status}` }
     settings.set('cloudSync.role', data.role || '')
     return { ok: true, role: data.role, displayName: data.displayName }
@@ -152,11 +152,11 @@ async function syncNow () {
     const changed = localFavoritesDb.listChangedSince(c.lastSyncAt).map(toRemote)
     if (changed.length) {
       const pushRes = await fetch(`${c.baseUrl}/api/favorites/sync`, { method: 'POST', headers, body: JSON.stringify({ favorites: changed }) })
-      if (pushRes.status === 401) { disconnect(); return { ok: false, error: 'Device was disconnected on the server — pair again.' } }
+      if (pushRes.status === 401) { disconnect(); return { ok: false, error: 'Device was disconnected on the server - pair again.' } }
       if (!pushRes.ok) return { ok: false, error: `Push failed (${pushRes.status})` }
     }
     const pullRes = await fetch(`${c.baseUrl}/api/favorites/sync?since=${c.lastSyncAt}`, { headers })
-    if (pullRes.status === 401) { disconnect(); return { ok: false, error: 'Device was disconnected on the server — pair again.' } }
+    if (pullRes.status === 401) { disconnect(); return { ok: false, error: 'Device was disconnected on the server - pair again.' } }
     if (!pullRes.ok) return { ok: false, error: `Pull failed (${pullRes.status})` }
     const pulled = await pullRes.json()
     for (const item of pulled.favorites || []) localFavoritesDb.mergeRemote(toLocal(item))
@@ -180,11 +180,11 @@ async function syncWorldHistory () {
     const changed = gamelog.listWorldVisitsSince(c.historyLastSyncAt).map(e => ({ worldId: e.world_id, worldName: e.name, visitedAt: e.ts }))
     if (changed.length) {
       const pushRes = await fetch(`${c.baseUrl}/api/history/worlds/sync`, { method: 'POST', headers, body: JSON.stringify({ visits: changed }) })
-      if (pushRes.status === 401) { disconnect(); return { ok: false, error: 'Device was disconnected on the server — pair again.' } }
+      if (pushRes.status === 401) { disconnect(); return { ok: false, error: 'Device was disconnected on the server - pair again.' } }
       if (!pushRes.ok) return { ok: false, error: `Push failed (${pushRes.status})` }
     }
     const pullRes = await fetch(`${c.baseUrl}/api/history/worlds/sync?since=${c.historyLastSyncAt}`, { headers })
-    if (pullRes.status === 401) { disconnect(); return { ok: false, error: 'Device was disconnected on the server — pair again.' } }
+    if (pullRes.status === 401) { disconnect(); return { ok: false, error: 'Device was disconnected on the server - pair again.' } }
     if (!pullRes.ok) return { ok: false, error: `Pull failed (${pullRes.status})` }
     const pulled = await pullRes.json()
     for (const v of pulled.visits || []) gamelog.mergeWorldVisit(v.worldId, v.worldName, v.visitedAt)
@@ -209,7 +209,7 @@ async function pushOverlay (getContext) {
       headers: { Authorization: `Bearer ${c.token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(media || {}),
     })
-    if (res.status === 401) { disconnect(); return { ok: false, error: 'Device was disconnected on the server — pair again.' } }
+    if (res.status === 401) { disconnect(); return { ok: false, error: 'Device was disconnected on the server - pair again.' } }
     if (!res.ok) return { ok: false, error: `Push failed (${res.status})` }
     return { ok: true }
   } catch (err) {
@@ -225,7 +225,7 @@ async function getOverlayUrl () {
   try {
     const res = await fetch(`${c.baseUrl}/api/overlay/mine`, { headers: { Authorization: `Bearer ${c.token}` } })
     const data = await res.json()
-    if (res.status === 401) { disconnect(); return { ok: false, error: 'Device was disconnected on the server — pair again.' } }
+    if (res.status === 401) { disconnect(); return { ok: false, error: 'Device was disconnected on the server - pair again.' } }
     if (!res.ok || !data.ok) return { ok: false, error: data.error || `Server returned ${res.status}` }
     settings.set('cloudSync.overlayUrl', data.url)
     return { ok: true, url: data.url }
@@ -245,7 +245,7 @@ async function pushRank (rankKey, finalScore, tier) {
       headers: { Authorization: `Bearer ${c.token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ rankKey, finalScore, tier }),
     })
-    if (res.status === 401) { disconnect(); return { ok: false, error: 'Device was disconnected on the server — pair again.' } }
+    if (res.status === 401) { disconnect(); return { ok: false, error: 'Device was disconnected on the server - pair again.' } }
     if (!res.ok) return { ok: false, error: `Push failed (${res.status})` }
     return await res.json()
   } catch (err) {
@@ -262,7 +262,7 @@ async function getLeaderboard (limit) {
   try {
     const res = await fetch(`${c.baseUrl}/api/ranks/leaderboard${limit ? `?limit=${encodeURIComponent(limit)}` : ''}`, { headers: { Authorization: `Bearer ${c.token}` } })
     const data = await res.json()
-    if (res.status === 401) { disconnect(); return { ok: false, error: 'Device was disconnected on the server — pair again.' } }
+    if (res.status === 401) { disconnect(); return { ok: false, error: 'Device was disconnected on the server - pair again.' } }
     if (!res.ok || !data.ok) return { ok: false, error: data.error || `Server returned ${res.status}` }
     return data
   } catch (err) { return { ok: false, error: 'Could not reach server: ' + err.message } }

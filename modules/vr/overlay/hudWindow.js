@@ -427,6 +427,7 @@ function broadcast (data) {
       win.webContents.send('kitsunexus:hud-data', lastData)
     }
   }
+  for (const listener of broadcastListeners) { try { listener(lastData) } catch (error) { console.warn('[HUD] Broadcast listener:', error.message) } }
 }
 
 function setBoundsCallback (callback) { onBounds = typeof callback === 'function' ? callback : () => {} }
@@ -454,11 +455,22 @@ function openWidgets (names) {
   if (!desktop || desktop.isDestroyed() || !Array.isArray(names)) return
   for (const name of new Set(names.slice(0, 6))) if (detachable.has(name) && !detached.has(name)) toggleDetached({ sender: desktop.webContents }, name)
 }
+// The SteamVR overlay's panels (vrPanelManager) also need music/lyrics collected,
+// even when the desktop HUD is closed. Set via setExternalDemand().
+let externalDemand = { music: false, lyrics: false }
+function setExternalDemand (demand = {}) {
+  const next = { music: !!demand.music, lyrics: !!demand.lyrics }
+  if (next.music !== externalDemand.music || next.lyrics !== externalDemand.lyrics) { externalDemand = next; feedRevision++ }
+}
+// Other receivers of HUD data (the SteamVR overlay), called with the merged data.
+const broadcastListeners = new Set()
+function onBroadcast (callback) { broadcastListeners.add(callback); return () => broadcastListeners.delete(callback) }
+
 function collectionState () {
   return {
-    music: !!desktop && feedOptions.live && feedOptions.music,
-    // Lyrics are only looked up while the lyrics widget is shown (in the HUD or popped out).
-    lyrics: !!desktop && feedOptions.live && (feedOptions.lyrics || detachedOpen.has('lyrics')),
+    music: (!!desktop || externalDemand.music) && feedOptions.live && feedOptions.music,
+    // Lyrics are only looked up while the lyrics widget is shown (in the HUD, popped out, or in VR).
+    lyrics: (!!desktop || externalDemand.lyrics) && feedOptions.live && (feedOptions.lyrics || detachedOpen.has('lyrics') || externalDemand.lyrics),
     revision: feedRevision
   }
 }
@@ -479,4 +491,4 @@ function moveToDisplay (index) {
   return { ok: true, display: index }
 }
 
-module.exports = { moveToDisplay, openWidgets, collectionState, openEditor: () => inputMode(true), ownsSender, showDesktop, configureDesktop, hideDesktop, getVrSurface, closeVrSurface, broadcast, state, setBoundsCallback, setOptionsCallback }
+module.exports = { setExternalDemand, onBroadcast, moveToDisplay, openWidgets, collectionState, openEditor: () => inputMode(true), ownsSender, showDesktop, configureDesktop, hideDesktop, getVrSurface, closeVrSurface, broadcast, state, setBoundsCallback, setOptionsCallback }

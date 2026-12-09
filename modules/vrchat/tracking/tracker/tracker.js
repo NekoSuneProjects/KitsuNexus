@@ -70,7 +70,7 @@ async function fallBackToCpu () {
   if (fallingBack) return
   fallingBack = true
   closeTasks()
-  try { await createTasks(false); status({ state: 'running', gpu: false, note: 'GPU unavailable — running on CPU' }) } catch (e) { status({ state: 'error', error: 'Model: ' + (e && e.message ? e.message : e) }) }
+  try { await createTasks(false); status({ state: 'running', gpu: false, note: 'GPU unavailable - running on CPU' }) } catch (e) { status({ state: 'error', error: 'Model: ' + (e && e.message ? e.message : e) }) }
   fallingBack = false
 }
 

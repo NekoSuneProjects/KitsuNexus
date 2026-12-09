@@ -33,7 +33,7 @@ on:
         required: true
         default: false
       release_tag:
-        description: 'Version (e.g. v1.0.79); auto-creates tag; required when publishing'
+        description: 'Version (e.g. v1.0.79, or v1.0.80-nightly.1 for a nightly pre-release); auto-creates tag; required when publishing'
         type: string
         required: false
         default: ''
@@ -289,6 +289,19 @@ jobs:
             grab && /^## \[/ { exit }
             grab { print }
           ' CHANGELOG.md > NOTES.md
+          # Nightly pre-releases (1.0.87-nightly.1) have no section of their own: use Unreleased,
+          # or else the section of the version they lead up to (1.0.87).
+          if [ ! -s NOTES.md ] && [[ "$VERSION" == *-* ]]; then
+            awk '/^## Unreleased/ { grab=1; next } grab && /^## \[/ { exit } grab { print }' CHANGELOG.md > NOTES.md
+            if ! grep -q '[^[:space:]]' NOTES.md; then
+              awk -v ver="${VERSION%%-*}" '
+                $0 ~ ("^## \\[" ver "\\]") { grab=1; next }
+                grab && /^## \[/ { exit }
+                grab { print }
+              ' CHANGELOG.md > NOTES.md
+            fi
+            if grep -q '[^[:space:]]' NOTES.md; then { printf "**Nightly pre-release %s** - newest changes, may have bugs. Pick the Nightly update channel in KitsuNexus (About > Updates) to get these automatically.\n\n" "$VERSION"; cat NOTES.md; } > NOTES.tmp && mv NOTES.tmp NOTES.md; fi
+          fi
           if [ ! -s NOTES.md ]; then printf "Release %s of KitsuNexus.\n" "$VERSION" > NOTES.md; fi
           {
             printf "\n---\n## 📦 Downloads\n"
@@ -317,6 +330,10 @@ jobs:
           files: artifacts/**/*
           body_path: NOTES.md
           generate_release_notes: true
+          # A version with a suffix (v1.0.87-nightly.1) is a nightly pre-release: it must not
+          # become "latest", so stable users and /releases/latest never see it.
+          prerelease: ${{ contains(needs.prepare.outputs.version, '-') }}
+          make_latest: ${{ contains(needs.prepare.outputs.version, '-') && 'false' || 'true' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -370,9 +387,10 @@ jobs:
           if [ -z "$DOWNLOADS" ]; then DOWNLOADS="_No build assets were attached to this release._"; fi
 
           PAYLOAD=$(jq -n \
-            --arg username "KitsuNexus Release" \
+            --arg username "$([[ "$VERSION" == *-* ]] && echo 'KitsuNexus Nightly' || echo 'KitsuNexus Release')" \
             --arg avatar "$ICON_URL" \
-            --arg title "KitsuNexus v${VERSION}" \
+            --arg title "$([[ "$VERSION" == *-* ]] && echo "🧪 KitsuNexus v${VERSION} (Nightly - beta testing, expect bugs)" || echo "KitsuNexus v${VERSION}")" \
+            --argjson color "$([[ "$VERSION" == *-* ]] && echo 16498468 || echo 9055202)" \
             --arg url "$RELEASE_URL" \
             --arg desc "$DESC" \
             --arg downloads "$DOWNLOADS" \
@@ -384,7 +402,7 @@ jobs:
                 title: $title,
                 url: $url,
                 description: $desc,
-                color: 9055202,
+                color: $color,
                 fields: [{ name: "📦 Downloads", value: $downloads, inline: false }],
                 footer: { text: "KitsuNexus", icon_url: $avatar },
                 timestamp: $ts

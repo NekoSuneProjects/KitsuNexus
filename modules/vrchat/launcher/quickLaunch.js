@@ -91,7 +91,7 @@ function buildArgs (profile, instanceUri) {
 
 function launch (exePath, profile, instanceUri) {
   if (!exePath || !fs.existsSync(exePath)) {
-    throw new Error('VRChat executable not found — set the path in Quick Launch first.')
+    throw new Error('VRChat executable not found - set the path in Quick Launch first.')
   }
   const args = buildArgs(profile, instanceUri)
   const child = spawn(exePath, args, { detached: true, stdio: 'ignore', cwd: path.dirname(exePath) })

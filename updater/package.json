@@ -41,6 +41,13 @@
     }
   },
   "overrides": {
-    "minimatch": "^11.0.1"
+    "@electron/asar": {
+      "glob": "^14.0.6"
+    },
+    "electron-winstaller": {
+      "glob": "^14.0.6"
+    },
+    "minimatch": "^11.0.1",
+    "tar": "^8.0.5"
   }
 }

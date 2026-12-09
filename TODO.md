@@ -1,5 +1,7 @@
 ## Independent KitsuNexus HUD work
 
+- [x] Fix Nightly packaging's tar/node-gyp API mismatch by removing only Discord RPC's unused optional native protocol helper before rebuilding; retain tar 8 security fixes, the 1.0.86 base version, and advance the nightly attempt suffix after failed runs.
+
 - [x] Make the ToN lifetime-stat regression test independent of the ignored local research folder by tracking a synthetic fixture.
 
 - [x] Add a priority 20-second possible-lobby-crash overlay for more than five distinct players leaving in one second, with disconnect audio, cooldown, replay/own-exit suppression and Overlay controls.
@@ -20,7 +22,34 @@
 - [~] Translate the new `nav.home/quicklaunch/favorites/feed/ai/facetracking` and `navGroup.*` keys into the other 101 locales (they show English until then). — Done for 20 major languages (de ja es fr ru pl nl ko zh pt it tr uk sv ar hi id vi th cs); the other 81 still show English.
 - [ ] Repair the kitsunexus-server Community Booster role-fixture tests in that checkout's own branch (see Server section).
 - [x] Christmas theme decorated like Halloween: falling snow, fairy lights, snow drifts, winter-night art, tree, sleigh, Christmas countdown (assets/xmas.css + xmas-*.svg).
-- [ ] Check the snow's CPU cost on a low-end PC with hardware acceleration off (it animates two full-window layers with transforms; Settings → Theme can switch it off).
+- [~] Check the snow's CPU cost on a low-end PC with hardware acceleration off (it animates two full-window layers with transforms; Settings → Theme can switch it off). Measured ~1–2% on a mid-range PC; Low-end PC mode now removes it entirely. Still untested on a real low-end PC.
+- [x] Settings → ⚡ Performance & readability: Full / Reduce motion / Low-end PC effects, dyslexia-friendly Easy-read mode, 100–140% interface size.
+- [x] Pause all decorations while the main window is in the tray (backgroundThrottling:false hid it from document.hidden); twinkle/sleigh made compositor-only.
+- [x] ShazamOSC / Desktop STT: request the unused screen video at 1 fps / 320×180 (full-rate Desktop Duplication lagged the cursor and held full frames in memory).
+- [x] Verify ShazamOSC and Desktop STT still receive system audio with the 1 fps video constraint (isolated Electron 42 test: a 440 Hz tone played by another process was captured; video delivered at 320×180 @ 1). Still worth a check in the installed build with a real song.
+- [x] Jarvis instant-replay buffer capped to 720p @ 15 fps, 1.5 Mbps (was full desktop at native rate).
+- [x] VR overlay phase 1: panel manifests, placement/layout maths + saved layouts, panel manager with fake-backend tests; off-screen render check of every panel and a VR join alert.
+- [x] Join alerts (staff / blocked player / lobby crash / KitsuNexus safety) mirrored into VR as a head-locked pop-up.
+- [x] VR overlay phase 2: wrist bar page (vrWrist.html + vrWristPreload.js, buttons to open panels, layout mode, layout switching) and panels resizing to fit their content (vrPanelPreload.js). main.js must register `vr:wrist-action` (handle) and `vr:panel-size` (on) in phase 3.
+- [x] VR overlay phase 3: openvrApi (FnTable bindings), backend (room/head/controller anchors, SetOverlayRaw RGBA frames), controller wired to Start VR overlay, HUD data + alerts + music demand, IPC for wrist/panel size. Old openvrOverlay.js removed (was broken: no FnTable: prefix, fields called directly).
+- [ ] Zero-copy GPU frames (Electron offscreen useSharedTexture → SetOverlayTexture with a DXGI shared handle). Frames now go through our own D3D11 texture (CPU upload); zero-copy still open. Not done: Electron hands out NT handles, OpenVR's DXGISharedHandle type expects legacy shared handles; needs a headset to try.
+- [ ] Headset: first real start of the new overlay. Check every panel appears, wrist attaches, alerts pop up, colours look right (Electron bitmaps are premultiplied alpha; SetOverlayRaw may expect straight alpha, so watch for dark edges).
+- [x] Hand frame: gesture maths + state machine, outline overlay, controller buzz, VRChat-window capture, six modes (photo, VRChat photos, translate (+chatbox), QR, Ask AI, Discord), result cards in VR, calibration, desktop test button.
+- [ ] Hand frame on a headset: check the projection convention (OpenVR raw top/bottom), trigger thresholds, outline position/size, and calibrate VRChat's mirror crop; consider defaulting calibration per headset.
+- [ ] Hand frame: optional SteamVR action bindings instead of legacy GetControllerState (phase 5), and a "frame colour" setting.
+- [~] VR overlay phase 4: laser pointer done (vrPointer.js, tested in SteamVR null driver with simulated controllers). Still to do: grab-to-move with the controller, saved layouts UI.
+- [x] Simulated controllers window (vrSimulator) for testing VR overlay, pointer and hand frame without a headset (SteamVR null driver, VRChat in desktop mode).
+- [x] SetOverlayRaw stops working after ~200 calls per process (RequestFailed) — frames now use D3D11 shared textures + SetOverlayTexture (d3dTextures.js).
+- [ ] Hand frame: one test run captured the screen (KitsuNexus window) instead of the VRChat window, so the window capture silently fell back; could not reproduce. Log when the fallback is used and why.
+- [ ] Hand frame OCR picks up a few stray characters at the frame edge ("Pp", "pr"); consider trimming a small border before OCR.
+- [ ] VR overlay phase 5: SteamVR action manifest + bindings, haptics on click.
+- [ ] Headset checks: wrist offset/angle, alert distance/size, text readability, panel sizes.
+- [x] VR lag pass (no headset available): SteamVR HUD overlay only re-sent on repaint; desktop HUD foreground check cached; effects pause while another app is focused.
+- [ ] Verify on a real headset: SteamVR frame timing (Advanced Frame Timing) with the HUD overlay on, before/after; and that the overlay still updates when the HUD changes.
+- [ ] Longer-term VR: replace SetOverlayFromFile (PNG encode → disk → SteamVR decode) with SetOverlayRaw from the off-screen `paint` bitmap, or a shared texture. Needs a headset to test.
+- [ ] Desktop HUD is a transparent always-on-top window over VRChat; on some GPUs that can stop the game using independent flip and add latency. Measure in desktop mode with PresentMon.
+- [ ] Main-process memory (~196 MB private) and GPU process (~182 MB): profile with the app closed to see what can be lazy-loaded (target ~400 MB total).
+- [ ] Jarvis SOS clip upload: a 5-minute clip (~25–60 MB) is larger than a Discord webhook accepts without boosts (10 MB). Check what happens and consider trimming or compressing before upload.
 - [x] OCR translate reads only inside the VRChat window (crop to the game area; nothing read while VRChat isn't visible).
 - [ ] Live-test OCR "Only read inside the VRChat window" with VRChat on a second monitor and at non-100% Windows scaling.
 - [x] Favourite groups in the friends bar list only online friends; offline favourites go to Offline.
@@ -64,6 +93,31 @@
 - [x] Limit remote artwork response and cache memory usage; reject unrelated search results and unsafe artwork URLs.
 
 ## Security
+- [x] glob GHSA-c6wh-w8c3-cv3g (1.0.86): build-only glob 7.2.3 removed by overriding glob to ≥ 14.0.6 under `@electron/asar` and electron-winstaller (app + updater). Don't override `@electron/asar` to 4.x: it corrupts app.asar with electron-builder 26.18.1. Drop these overrides once electron-builder ships a newer asar itself.
+- [ ] Packaging: `build.files` pattern `node_modules/**/*` also matches `updater/node_modules/**` (the updater's own build tooling), so it ends up inside app.asar. Exclude it (`!updater/node_modules/**`) and check the installer size and that the updater still launches.
+- [x] KitsuNexus safety alerts (1.0.86): IP-grabber detection in video players and world string/image downloads (local check, built-in + server domain list), child-safety and crasher list alerts for players, avatars and groups, centre-screen popup + VR HUD feed. Lists and Just B Club tags only from kitsunexus.nekosunevr.co.uk.
+- [x] Photo auto-upload to Discord (1.0.86): port of VRCHAT_AUTO_UPLOAD_DISCORD (Nekumi community / own server / webhook / custom destinations, rules acceptance, VRCX rename handling, retries, persistent history, encrypted keys, gallery upload button). Replaces Photo Relay.
+- [ ] Photo auto-upload: use Nekumi's `/integration/vrchat/v1/check` to mark gallery photos already posted, and allow multi-select uploads from the gallery.
+- [ ] Photo auto-upload: import destinations from the standalone uploader's settings.json (names/URLs only — its keys are DPAPI-encrypted for that app and must be re-entered).
+- [x] OCR: Tesseract's harmless warnings ("failed to load ./ita.special-words", "Image too small to scale!!") silenced via debug_file=/dev/null (1.0.86).
+- [x] CPU temperature: LibreHardwareMonitor download (SHA-256 verified) / start (UAC) / start-up task (no prompt), read via its local web server — LHM 0.9.x dropped WMI (1.0.86).
+- [x] Translation: 429 cooldown per provider with fallback; no stack-trace spam (1.0.86).
+- [x] More STT (Mistral Voxtral, Deepgram, ElevenLabs Scribe, Together, DeepInfra, self-hosted OpenAI-compatible, Whisper ASR Webservice), translators (Apertium, Yandex Cloud) and TTS (VoiceRSS) (1.0.86).
+- [ ] Researched but not added yet (1.0.86), and why:
+  - AssemblyAI / Rev.ai / Speechmatics STT: upload-then-poll APIs, slower for live captions — add with a polling client.
+  - Azure Speech / Google Cloud STT: need WAV/OGG or service-account auth; the live clip is WebM/Opus — add with a WAV path (the local engine already decodes to PCM).
+  - whisper.cpp server STT: wants WAV (or --convert with ffmpeg) — same WAV path.
+  - Amazon Translate: SigV4 signing → @aws-sdk/client-translate (new dependency).
+  - Papago, Baidu, Tencent translation: request signing / regional sign-up.
+  - ModernMT: being replaced by Lara Translate — add Lara instead.
+  - DeepLX, free Bing/Edge translator and Edge TTS endpoints: unofficial access to services that block third-party use — not built in (Edge voices are supported through a self-hosted openai-edge-tts).
+  - Fish Speech / F5-TTS / StyleTTS2 / Chatterbox / Kokoro / Orpheus / AllTalk TTS servers: most already work through the "OpenAI-compatible TTS" engine; give the popular ones presets.
+  - Paid TTS still missing: Rime, Inworld, MiniMax, Sarvam (Indian languages), PlayHT (check it still exists).
+- [x] Optional avatar ID uploader (1.0.86): VRC-LOG's providers (NSVR, avtrDB, VRCDB, VRCWB, PAW, avtr.zip, KitsuneDB, CuteDB), credit to the anonymous KitsuNexus bot ID / Discord RPC account / manual ID. Off by default.
+- [ ] Avatar uploader: confirm avtr.zip accepts HTTPS (the uploader tries https first, then VRC-LOG's http URL) — could not be checked while Windows was out of sockets.
+- [x] Just B Club rank tag ("JBC VIP", "JBC Group Supporter", …) on user profiles (1.0.86).
+- [ ] Safety alerts: the GUI (popup colours, Overlay settings card, profile chips) still needs a manual check in a running app — it could not be launched while the installed KitsuNexus held the single-instance lock.
+- [~] Safety lists: avatar ids other players wear. VRChat's log does not include them; amplitude.cache (VRChat's analytics queue) now supplies avatarId + targetUserId for the events that carry them (e.g. Moderation_ShowUserAvatar / ResetShowUserAvatarToDefault). Confirm against a real populated cache which other event types include avatar ids — the cache is emptied on each upload, so it was empty when this was written.
 - [ ] Replace the legacy Node-enabled Electron renderer with an isolated preload API and finish auditing untrusted HTML/attribute interpolation. This needs a coordinated migration because the renderer currently imports many Node modules directly.
 
 ## Security hardening
@@ -113,7 +167,13 @@ are tracked in the category sections below, not listed separately.
   - [x] Audit all `setInterval` pollers — staggered on launch (friendDiff 8s/notif 14s/groups 22s) + 429 backoff guard on every poller
   - [~] Lazy-load tab content only when visible; pause canvas (spectrum/OSC graph) off-tab — canvas has `offsetParent` guards; full tab lazy-load still todo
   - [x] Reuse the API cache everywhere; add request backoff on 429 (interceptor + isRateLimited + stale-cache fallback)
-  - [ ] Profile with DevTools; check GPU/CPU (hardware accel already off)
+  - [~] Profile with DevTools; check GPU/CPU (hardware accel already off) — main-process startup
+    profiled (1.0.86): optional-feature libraries made lazy (~5–6 s → ~1.5 s of module loading)
+    and settings moved to an in-memory store (was a 4 ms disk read per get). Still to do: axios
+    (~0.3–0.5 s, used widely at startup), and a DevTools profile of the renderer's first paint.
+  - [ ] electron-store is no longer used (settings.js replaced it); remove it from package.json
+    once the lockfile can be refreshed (its `conf` engine is only used by test/settingsStore.test.js
+    to prove file compatibility, which skips when absent).
 - [~] **Full friends scan** — paginated online+active+offline; verify none missing
 - [x] **Name-change tracking** — logged in History (friend-diff)
 - [x] **VRCX import** — best-effort import button (verify vs real VRCX.sqlite3)

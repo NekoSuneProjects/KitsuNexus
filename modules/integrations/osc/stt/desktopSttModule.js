@@ -1,4 +1,5 @@
 'use strict'
+const { AUDIO_ONLY_VIDEO } = require('../audioOnlyCapture')
 
 // Desktop-audio speech-to-text: captures short clips of shared desktop/
 // system audio (same getDisplayMedia({audio:true}) technique already used
@@ -43,6 +44,7 @@ class DesktopSttController {
   configure (config = {}) {
     this.config = {
       engine: config.engine === 'local' ? 'local' : 'cloud',
+      cloudProvider: String(config.cloudProvider || ''),
       cloudBaseUrl: String(config.cloudBaseUrl || ''),
       cloudApiKey: String(config.cloudApiKey || ''),
       cloudModel: String(config.cloudModel || ''),
@@ -59,7 +61,10 @@ class DesktopSttController {
     if (this.stream?.active && this.stream.getAudioTracks().length) return
     this.status = 'Choose a screen and enable system audio…'
     this.emit('sharing')
-    this.stream = await this.getDisplayMedia({ video: true, audio: true })
+    // Only the system audio is used. Screen capture cannot be audio-only, so keep the
+    // unused video at 1 fps / thumbnail size: full-rate desktop duplication made the
+    // whole PC (mouse cursor included) lag while this feature was on.
+    this.stream = await this.getDisplayMedia({ video: AUDIO_ONLY_VIDEO, audio: true })
     if (!this.stream.getAudioTracks().length) {
       this.stream.getTracks().forEach(track => track.stop())
       this.stream = null
@@ -128,7 +133,7 @@ class DesktopSttController {
         const audioBase64 = await blobToBase64(blob)
         const result = await this.transcribeCloud({
           audioBase64, mimeType: blob.type,
-          baseUrl: this.config.cloudBaseUrl, apiKey: this.config.cloudApiKey, model: this.config.cloudModel,
+          provider: this.config.cloudProvider, baseUrl: this.config.cloudBaseUrl, apiKey: this.config.cloudApiKey, model: this.config.cloudModel,
           language: this.config.sourceLang
         })
         text = result?.text || ''

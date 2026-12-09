@@ -24,7 +24,7 @@ const LOOPBACK_REDIRECT = `http://localhost:${PORT}${CALLBACK_PATH}`
 
 const okPage = '<!doctype html><meta charset="utf-8"><title>KitsuNexus</title>' +
   '<body style="font-family:sans-serif;background:#12121d;color:#fff;text-align:center;padding-top:48px">' +
-  '<h2>✅ Logged in — you can close this window</h2><script>setTimeout(function(){window.close()},400)</script></body>'
+  '<h2>✅ Logged in - you can close this window</h2><script>setTimeout(function(){window.close()},400)</script></body>'
 
 function loginDiscordIdentity (backendBaseUrl) {
   return new Promise((resolve, reject) => {
@@ -56,7 +56,7 @@ function loginDiscordIdentity (backendBaseUrl) {
     })
 
     server.on('error', e => finish(new Error(
-      e.code === 'EADDRINUSE' ? `Port ${PORT} in use — close the other login and retry` : 'OAuth server failed: ' + e.message
+      e.code === 'EADDRINUSE' ? `Port ${PORT} in use - close the other login and retry` : 'OAuth server failed: ' + e.message
     )))
 
     // The desktop session token is delivered only to this machine.

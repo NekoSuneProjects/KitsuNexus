@@ -13,16 +13,18 @@ const { detectLanguageLocal } = require('./langDetect')
 const TRANSLATE_PROVIDERS = {
   google_free: { label: 'Google Translate (free, no key)', tier: 'free', needsEndpoint: false, needsKey: false },
   mymemory: { label: 'MyMemory (free, no key)', tier: 'free', needsEndpoint: false, needsKey: false },
+  apertium: { label: 'Apertium (free, no key - Spanish, Catalan, Galician & other European pairs)', tier: 'free', needsEndpoint: false, needsKey: false, endpoint: 'https://apertium.org/apy' },
   deepl: { label: 'DeepL (free tier key, or Pro)', tier: 'free-key', needsEndpoint: false, needsKey: true },
   microsoft: { label: 'Microsoft Translator (Azure, free tier)', tier: 'free-key', needsEndpoint: false, needsKey: true, needsRegion: true },
   google: { label: 'Google Cloud Translation (free tier key)', tier: 'free-key', needsEndpoint: false, needsKey: true },
   ai: { label: 'AI translation (uses your AI provider: free OpenRouter, Gemini, Groq…)', tier: 'free-key', needsEndpoint: false, needsKey: false },
+  yandex: { label: 'Yandex Cloud Translate (paid key)', tier: 'paid', needsEndpoint: false, needsKey: true },
   libretranslate_com: { label: 'LibreTranslate.com (paid key)', tier: 'paid', needsEndpoint: false, needsKey: true, endpoint: 'https://libretranslate.com/translate' },
   libretranslate_custom: { label: 'LibreTranslate (self-hosted)', tier: 'selfhost', needsEndpoint: true, needsKey: false, endpoint: 'http://localhost:5000/translate' },
   lingva: { label: 'Lingva Translate (self-hosted)', tier: 'selfhost', needsEndpoint: true, needsKey: false, endpoint: 'http://localhost:3000' }
 }
 
-const TRANSLATE_TIER_LABELS = { free: 'Free — no key', 'free-key': 'Free tier — free account / key', paid: 'Paid', selfhost: 'Self-hosted — free, on your PC / server' }
+const TRANSLATE_TIER_LABELS = { free: 'Free - no key', 'free-key': 'Free tier - free account / key', paid: 'Paid', selfhost: 'Self-hosted - free, on your PC / server' }
 
 // "zh-CN" / "pt_BR" / "EN-GB" -> "zh" / "pt" / "en", for comparing languages.
 const baseLang = l => String(l || '').toLowerCase().replace('_', '-').split('-')[0]
@@ -150,6 +152,52 @@ async function translateAi ({ aiSettings, target, text }) {
   }
 }
 
+// ---- Apertium (free public APy at apertium.org, or your own APy server) ----
+// Rule-based, open source. Uses ISO 639-3 codes and needs the source language; covers 44
+// languages but mostly European pairs (English <-> Spanish, Catalan, Galician, Esperanto,
+// Basque, Welsh, Serbo-Croatian, Icelandic, Macedonian…).
+const APERTIUM_CODES = {
+  af: 'afr', ar: 'ara', an: 'arg', ast: 'ast', be: 'bel', br: 'bre', bg: 'bul', ca: 'cat', cy: 'cym', da: 'dan',
+  en: 'eng', eo: 'epo', eu: 'eus', fr: 'fra', gl: 'glg', hi: 'hin', id: 'ind', is: 'isl', it: 'ita', kk: 'kaz',
+  mk: 'mkd', mt: 'mlt', nl: 'nld', nn: 'nno', nb: 'nob', no: 'nob', oc: 'oci', pl: 'pol', pt: 'por', ro: 'ron',
+  ru: 'rus', sl: 'slv', es: 'spa', sv: 'swe', tt: 'tat', tr: 'tur', uk: 'ukr', ur: 'urd', ms: 'zlm',
+  hr: 'hbs', bs: 'hbs', sr: 'hbs', sh: 'hbs', se: 'sme', sc: 'srd'
+}
+async function translateApertium ({ endpoint, source, target, text }) {
+  let src = source && source !== 'auto' ? source : ''
+  if (!src) {
+    const d = detectLanguageLocal(text)
+    if (!d.lang) throw new Error('Apertium needs to know the source language - choose it instead of Auto')
+    src = d.lang
+  }
+  const s = APERTIUM_CODES[baseLang(src)]
+  const t = APERTIUM_CODES[baseLang(target)]
+  if (!s || !t) throw new Error(`Apertium doesn't cover ${!s ? src : target} (it mainly does Spanish, Catalan, Galician and other European languages)`)
+  const base = String(endpoint || 'https://apertium.org/apy').trim().replace(/\/+$/, '').replace(/\/translate$/, '')
+  let r
+  try {
+    r = await axios.get(`${base}/translate`, { params: { langpair: `${s}|${t}`, q: text, markUnknown: 'no' }, timeout: 15000 })
+  } catch (err) {
+    if (err.response && err.response.status === 400) throw new Error(`Apertium has no ${s}→${t} pair (English pairs: Spanish, Catalan, Galician, Esperanto, Basque, Welsh, Serbo-Croatian, Icelandic, Macedonian)`)
+    throw err
+  }
+  const out = r.data && r.data.responseData && r.data.responseData.translatedText
+  if (typeof out !== 'string') throw new Error(`Apertium: ${(r.data && r.data.responseDetails) || 'no translation returned'}`)
+  return { translatedText: out, detectedSourceLang: src }
+}
+
+// ---- Yandex Cloud Translate (paid; a service-account API key) ----
+async function translateYandex ({ apiKey, source, target, text }) {
+  const body = { targetLanguageCode: baseLang(target), texts: [text] }
+  if (source && source !== 'auto') body.sourceLanguageCode = baseLang(source)
+  const r = await axios.post('https://translate.api.cloud.yandex.net/translate/v2/translate', body, {
+    headers: { Authorization: `Api-Key ${String(apiKey || '').trim()}` }, timeout: 15000
+  })
+  const t = r.data && Array.isArray(r.data.translations) ? r.data.translations[0] : null
+  if (!t) throw new Error('Yandex returned no translation')
+  return { translatedText: t.text, detectedSourceLang: t.detectedLanguageCode || (source !== 'auto' ? source : '') }
+}
+
 async function runProvider (provider, args) {
   switch (provider) {
     case 'google_free': return translateGoogleFree(args)
@@ -161,6 +209,8 @@ async function runProvider (provider, args) {
     case 'libretranslate_custom':
     case 'libretranslate_com': return translateLibreTranslate(args)
     case 'lingva': return translateLingva(args)
+    case 'apertium': return translateApertium(args)
+    case 'yandex': return translateYandex(args)
     case 'ai': return translateAi(args)
     default: throw new Error(`Unknown translation provider: ${provider}`)
   }
@@ -174,6 +224,23 @@ const isTransient = err => { const st = err?.response?.status; return !st || st 
 // Same text is translated once: OCR and speech-to-text see repeats constantly.
 const cache = new Map()
 const CACHE_MAX = 500
+
+// A provider that answers 429 (rate limited / free quota used up) is left alone for a while
+// instead of being asked again on every OCR frame: 30 s, doubling up to 10 min, or whatever
+// its Retry-After says. The next free provider is used meanwhile; when every provider in the
+// chain is paused, nothing is sent at all.
+const COOLDOWN_MIN_MS = 30 * 1000
+const COOLDOWN_MAX_MS = 10 * 60 * 1000
+const cooldowns = new Map() // provider -> { until, delay }
+let clock = () => Date.now()
+function noteRateLimit (prov, err) {
+  const prev = cooldowns.get(prov)
+  const delay = Math.min(COOLDOWN_MAX_MS, prev ? prev.delay * 2 : COOLDOWN_MIN_MS)
+  const retryAfter = Number(err?.response?.headers?.['retry-after'])
+  const wait = Math.max(delay, Number.isFinite(retryAfter) ? Math.min(retryAfter * 1000, COOLDOWN_MAX_MS) : 0)
+  cooldowns.set(prov, { until: clock() + wait, delay })
+}
+const coolingFor = prov => { const c = cooldowns.get(prov); return c && c.until > clock() ? c.until - clock() : 0 }
 
 // The NekoSuneVR LibreTranslate server was taken down. Settings that still
 // point at it (provider "libretranslate" with its URL or no URL) use Google's
@@ -206,7 +273,10 @@ async function translateText (rawOpts = {}) {
 
   const chain = [provider, ...(FREE_CHAIN.includes(provider) && opts.fallback !== false ? FREE_CHAIN.filter(p => p !== provider) : [])]
   let lastErr
+  let paused = 0
   for (const prov of chain) {
+    const wait = coolingFor(prov)
+    if (wait) { paused = paused ? Math.min(paused, wait) : wait; continue }
     const p = TRANSLATE_PROVIDERS[prov]
     const args = { ...opts, provider: prov, text: input, target, endpoint: prov === provider ? (opts.endpoint || (p && p.endpoint) || '') : ((p && p.endpoint) || '') }
     try {
@@ -214,17 +284,27 @@ async function translateText (rawOpts = {}) {
       const detected = result.detectedSourceLang || ''
       result.sameLanguage = !!detected && baseLang(detected) === baseLang(target)
       result.provider = prov
+      cooldowns.delete(prov)
       if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value)
       cache.set(key, result)
       return result
     } catch (err) {
       lastErr = err
+      if (err?.response?.status === 429) noteRateLimit(prov, err)
       if (!isTransient(err)) break
     }
+  }
+  if (!lastErr && paused) {
+    const e = new Error(`Translation paused: free translation is rate-limited (too many requests). Trying again in ${Math.ceil(paused / 1000)} s.`)
+    e.code = 'RATE_LIMITED'
+    throw e
   }
   const err = lastErr
   const detail = err?.response?.data?.error?.message || (typeof err?.response?.data?.error === 'string' ? err.response.data.error : '') || (err?.response?.status ? explainError(err) : err?.message)
   throw new Error(`Translation failed: ${detail}`)
 }
 
-module.exports = { migrateTranslatorConfig, translateText, detectLanguage, detectLanguageLocal, TRANSLATE_PROVIDERS, TRANSLATE_TIER_LABELS, baseLang }
+module.exports = {
+  migrateTranslatorConfig, translateText, detectLanguage, detectLanguageLocal, TRANSLATE_PROVIDERS, TRANSLATE_TIER_LABELS, baseLang,
+  _setClock: fn => { clock = fn }, _resetCooldowns: () => { cooldowns.clear(); cache.clear() }, _runProvider: fn => { runProvider = fn }
+}

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'">
+<title>KitsuNexus wrist</title>
+<style>
+  /* Wrist bar: 480x160, read at arm's length in a headset. Big targets, high contrast. */
+  html, body { margin:0; width:100%; height:100%; background:transparent; overflow:hidden; }
+  body { font-family:'Segoe UI', system-ui, sans-serif; color:#eafff4; user-select:none; }
+  .bar { box-sizing:border-box; height:100%; padding:10px 12px; border-radius:22px;
+    background:linear-gradient(160deg,#10241f,#0a1416); border:2px solid #2d5a4c;
+    display:grid; grid-template-rows:auto 1fr; gap:8px; }
+  .top { display:flex; align-items:baseline; gap:12px; }
+  #clock { font-size:30px; font-weight:800; letter-spacing:.5px; }
+  #heart { font-size:16px; color:#ff8fa3; font-weight:700; }
+  #layout { margin-left:auto; display:flex; align-items:center; gap:4px; font-size:13px; color:#9fd9c0; max-width:190px; }
+  #layoutName { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .row { display:grid; grid-template-columns:repeat(7, 1fr); gap:6px; }
+  button { font:inherit; color:inherit; cursor:pointer; border-radius:12px; border:2px solid #2d5a4c;
+    background:#132d26; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; padding:4px 0; }
+  button .ico { font-size:22px; line-height:1; }
+  button .lbl { font-size:10.5px; font-weight:700; letter-spacing:.2px; color:#bfe9d6; }
+  button[aria-pressed="true"] { background:#1f6b4f; border-color:#7cf0bf; }
+  button[aria-pressed="true"] .lbl { color:#fff; }
+  button:hover { border-color:#7cf0bf; }
+  #layoutMode[aria-pressed="true"] { background:#6b4a12; border-color:#ffd36b; }
+  button[hidden] { display:none; }
+  .mini { padding:1px 7px; border-radius:8px; font-size:13px; flex-direction:row; }
+</style>
+</head>
+<body>
+  <div class="bar">
+    <div class="top">
+      <span id="clock">--:--</span>
+      <span id="heart"></span>
+      <span id="layout">
+        <button class="mini" id="prevLayout" type="button" aria-label="Previous layout">‹</button>
+        <span id="layoutName">Default</span>
+        <button class="mini" id="nextLayout" type="button" aria-label="Next layout">›</button>
+      </span>
+    </div>
+    <div class="row" id="panelButtons"></div>
+  </div>
+  <script src="vrWrist.js"></script>
+</body>
+</html>

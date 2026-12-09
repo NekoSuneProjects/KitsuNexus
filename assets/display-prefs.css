@@ -1,0 +1,88 @@
+/* Settings -> Performance & readability. Loaded after the theme sheets so these win.
+   Classes on <html> are set by renderer.js (applyDisplayPrefs). */
+
+/* ---- window hidden / in tray: stop drawing every decoration ---- */
+/* Also while another app (a game, VR) has focus, if that option is on. */
+html.app-hidden *,
+html.app-hidden *::before,
+html.app-hidden *::after,
+html.app-unfocused *,
+html.app-unfocused *::before,
+html.app-unfocused *::after { animation-play-state:paused !important; }
+html.app-hidden .xmas-snow { display:none !important; }
+
+/* ---- Reduce motion: nothing moves, nothing falls ---- */
+html.ui-still *,
+html.ui-still *::before,
+html.ui-still *::after {
+  animation:none !important;
+  transition:none !important;
+  scroll-behavior:auto !important;
+}
+html.ui-still .xmas-snow,
+html.ui-still .xmas-sleigh,
+html.ui-still .halloween-specter { display:none !important; }
+
+/* ---- Low-end PC: reduce motion, plus drop the GPU-heavy blur, filters and glows ---- */
+html.ui-lite *,
+html.ui-lite *::before,
+html.ui-lite *::after {
+  backdrop-filter:none !important;
+  text-shadow:none !important;
+}
+html.ui-lite .xmas-snow,
+html.ui-lite .xmas-sleigh,
+html.ui-lite .xmas-event::after,
+html.ui-lite .halloween-specter,
+html.ui-lite .halloween-event::after { display:none !important; }
+html.ui-lite #bgLayer { filter:none !important; }
+html.ui-lite .topbar::after { filter:none !important; }
+html.ui-lite .modal-overlay { background:rgba(0,0,0,.78) !important; }
+html.ui-lite .card,
+html.ui-lite .rb-card,
+html.ui-lite .metric-tile,
+html.ui-lite .subcard,
+html.ui-lite .navbtn,
+html.ui-lite .btn,
+html.ui-lite .launchbtn { box-shadow:none !important; }
+
+/* ---- Readable (dyslexia-friendly): nothing drawn over or behind text ---- */
+html.ui-readable body {
+  font-family:Verdana,'Segoe UI',Tahoma,sans-serif;
+  line-height:1.55;
+  letter-spacing:.03em;
+  word-spacing:.12em;
+}
+html.ui-readable *,
+html.ui-readable *::before,
+html.ui-readable *::after { text-shadow:none !important; }
+html.ui-readable em,
+html.ui-readable i { font-style:normal; font-weight:600; }
+/* Falling/moving decorations that pass over words */
+html.ui-readable .xmas-snow,
+html.ui-readable .xmas-sleigh,
+html.ui-readable .xmas-event::after,
+html.ui-readable .topbar::after,
+html.ui-readable .halloween-specter,
+html.ui-readable .halloween-event::after,
+html.ui-readable .halloween-ghostface-bubble { display:none !important; }
+/* Pictures behind text become plain panels */
+html.ui-readable[data-theme] .rightbar,
+html.ui-readable[data-theme] .sidebar { background:var(--panel) !important; }
+html.ui-readable[data-theme] .xmas-event,
+html.ui-readable[data-theme] .halloween-event,
+html.ui-readable[data-theme] .home-hero { background:var(--panel2) !important; }
+html.ui-readable[data-theme] .home-hero::after,
+html.ui-readable[data-theme] .home-hero::before,
+html.ui-readable[data-theme] #homeWidgets > .card::before,
+html.ui-readable[data-theme] .xmas-event::before { display:none !important; }
+html.ui-readable .xmas-event-copy strong,
+html.ui-readable .halloween-event-copy strong,
+html.ui-readable .xmas-event-mark,
+html.ui-readable .halloween-event-mark { font-family:inherit; letter-spacing:.03em; }
+html.ui-readable .xmas-eyebrow,
+html.ui-readable .halloween-eyebrow,
+html.ui-readable .navlabel { letter-spacing:.08em; }
+/* Faint helper text is hard to read: lift it */
+html.ui-readable .muted { color:color-mix(in srgb,var(--text) 85%,var(--muted)) !important; }
+html.ui-readable #bgLayer { opacity:.1 !important; }

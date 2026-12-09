@@ -13,9 +13,19 @@
 
 const path = require('path')
 
+// kind: 'openai' = OpenAI-compatible POST {base}/audio/transcriptions (the default);
+// 'deepgram' / 'elevenlabs' / 'asrws' have their own request shapes (below).
+// selfHosted: the server URL is the user's; keyOptional: works without a key.
 const STT_CLOUD_PROVIDERS = {
-  openai: { label: 'OpenAI Whisper', baseUrl: 'https://api.openai.com/v1', model: 'whisper-1' },
-  groq: { label: 'Groq Whisper', baseUrl: 'https://api.groq.com/openai/v1', model: 'whisper-large-v3' }
+  openai: { label: 'OpenAI Whisper (paid)', baseUrl: 'https://api.openai.com/v1', model: 'whisper-1' },
+  groq: { label: 'Groq Whisper (free tier key)', baseUrl: 'https://api.groq.com/openai/v1', model: 'whisper-large-v3' },
+  mistral: { label: 'Mistral Voxtral (free tier key)', baseUrl: 'https://api.mistral.ai/v1', model: 'voxtral-mini-latest' },
+  deepgram: { label: 'Deepgram Nova-3 (free credit)', kind: 'deepgram', baseUrl: 'https://api.deepgram.com/v1', model: 'nova-3' },
+  elevenlabs: { label: 'ElevenLabs Scribe (free tier key)', kind: 'elevenlabs', baseUrl: 'https://api.elevenlabs.io/v1', model: 'scribe_v2' },
+  together: { label: 'Together AI Whisper (paid)', baseUrl: 'https://api.together.xyz/v1', model: 'openai/whisper-large-v3' },
+  deepinfra: { label: 'DeepInfra Whisper (paid)', baseUrl: 'https://api.deepinfra.com/v1/openai', model: 'openai/whisper-large-v3-turbo' },
+  selfhosted: { label: 'Self-hosted OpenAI-compatible (Speaches / faster-whisper-server / LocalAI / VoiceStudio)', baseUrl: 'http://localhost:8000/v1', model: 'Systran/faster-whisper-small', selfHosted: true, keyOptional: true },
+  whisper_asr: { label: 'Whisper ASR Webservice (self-hosted)', kind: 'asrws', baseUrl: 'http://localhost:9000', model: '', selfHosted: true, keyOptional: true }
 }
 
 const STT_LOCAL_MODELS = {
@@ -31,12 +41,55 @@ const STT_LOCAL_MODELS = {
   turbo: 'onnx-community/whisper-large-v3-turbo'
 }
 
-async function transcribeCloud ({ baseUrl, apiKey, model, audioBase64, mimeType, language }) {
+// Deepgram pre-recorded: raw audio body, "Token" auth, transcript in results.
+async function transcribeDeepgram ({ base, apiKey, model, bytes, mimeType, language }, fetchImpl) {
+  const q = new URLSearchParams({ model: model || 'nova-3', smart_format: 'true' })
+  if (language && language !== 'auto') q.set('language', language); else q.set('detect_language', 'true')
+  const res = await fetchImpl(`${base}/listen?${q}`, { method: 'POST', headers: { Authorization: `Token ${String(apiKey || '').trim()}`, 'Content-Type': mimeType || 'audio/webm' }, body: bytes })
+  if (!res.ok) throw new Error(`Deepgram transcription failed: ${res.status} ${(await res.text().catch(() => '')).slice(0, 200)}`.trim())
+  const data = await res.json()
+  return { text: String(data?.results?.channels?.[0]?.alternatives?.[0]?.transcript || '').trim() }
+}
+// ElevenLabs Scribe: multipart file + model_id, xi-api-key header.
+async function transcribeElevenLabs ({ base, apiKey, model, bytes, mimeType, language }, fetchImpl) {
+  const form = new FormData()
+  form.append('file', new Blob([bytes], { type: mimeType || 'audio/webm' }), 'clip.webm')
+  form.append('model_id', model || 'scribe_v2')
+  if (language && language !== 'auto') form.append('language_code', language)
+  const res = await fetchImpl(`${base}/speech-to-text`, { method: 'POST', headers: { 'xi-api-key': String(apiKey || '').trim() }, body: form })
+  if (!res.ok) throw new Error(`ElevenLabs transcription failed: ${res.status} ${(await res.text().catch(() => '')).slice(0, 200)}`.trim())
+  const data = await res.json()
+  return { text: String(data?.text || '').trim() }
+}
+// Whisper ASR Webservice (github.com/ahmetoner/whisper-asr-webservice, port 9000): POST
+// /asr with the audio as "audio_file"; it decodes any format with ffmpeg.
+async function transcribeAsrWebservice ({ base, apiKey, bytes, mimeType, language }, fetchImpl) {
+  const q = new URLSearchParams({ task: 'transcribe', output: 'json', encode: 'true' })
+  if (language && language !== 'auto') q.set('language', language)
+  const form = new FormData()
+  form.append('audio_file', new Blob([bytes], { type: mimeType || 'audio/webm' }), 'clip.webm')
+  const headers = {}
+  if (String(apiKey || '').trim()) headers.Authorization = `Bearer ${String(apiKey).trim()}`
+  const res = await fetchImpl(`${base}/asr?${q}`, { method: 'POST', headers, body: form })
+  if (!res.ok) throw new Error(`Whisper ASR Webservice failed: ${res.status} ${(await res.text().catch(() => '')).slice(0, 200)}`.trim())
+  const raw = await res.text()
+  try { return { text: String(JSON.parse(raw).text || '').trim() } } catch (_) { return { text: raw.trim() } }
+}
+
+async function transcribeCloud ({ provider, baseUrl, apiKey, model, audioBase64, mimeType, language }, fetchImpl = fetch) {
   if (!audioBase64) throw new Error('No audio to transcribe')
-  const base = String(baseUrl || STT_CLOUD_PROVIDERS.openai.baseUrl).trim().replace(/\/+$/, '')
-  const useModel = String(model || STT_CLOUD_PROVIDERS.openai.model).trim()
+  const preset = STT_CLOUD_PROVIDERS[provider] || null
+  const base = String(baseUrl || (preset && preset.baseUrl) || STT_CLOUD_PROVIDERS.openai.baseUrl).trim().replace(/\/+$/, '')
+  if (!/^https?:\/\//i.test(base)) throw new Error('Server URL must start with http:// or https://')
+  const useModel = String(model || (preset ? preset.model : STT_CLOUD_PROVIDERS.openai.model) || '').trim()
+  if (preset && !preset.keyOptional && !String(apiKey || '').trim()) throw new Error(`${preset.label.replace(/ \(.*\)$/, '')} needs an API key`)
 
   const bytes = Buffer.from(audioBase64, 'base64')
+  const kind = (preset && preset.kind) || 'openai'
+  if (kind === 'deepgram') return transcribeDeepgram({ base, apiKey, model: useModel, bytes, mimeType, language }, fetchImpl)
+  if (kind === 'elevenlabs') return transcribeElevenLabs({ base, apiKey, model: useModel, bytes, mimeType, language }, fetchImpl)
+  if (kind === 'asrws') return transcribeAsrWebservice({ base, apiKey, bytes, mimeType, language }, fetchImpl)
+
   const form = new FormData()
   form.append('file', new Blob([bytes], { type: mimeType || 'audio/webm' }), 'clip.webm')
   form.append('model', useModel)
@@ -45,7 +98,7 @@ async function transcribeCloud ({ baseUrl, apiKey, model, audioBase64, mimeType,
   const headers = {}
   if (apiKey) headers.Authorization = `Bearer ${apiKey}`
 
-  const res = await fetch(`${base}/audio/transcriptions`, { method: 'POST', headers, body: form })
+  const res = await fetchImpl(`${base}/audio/transcriptions`, { method: 'POST', headers, body: form })
   if (!res.ok) throw new Error(`Transcription failed: ${res.status} ${await res.text().catch(() => '')}`.trim())
 
   const data = await res.json()

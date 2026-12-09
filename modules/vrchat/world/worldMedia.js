@@ -70,7 +70,7 @@ function fetchYoutubeTitle (id) {
   if (titleCache.has(id)) return titleCache.get(id)
   const p = new Promise(resolve => {
     const url = `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent('https://www.youtube.com/watch?v=' + id)}`
-    const req = https.get(url, { timeout: 4000, headers: { 'User-Agent': 'KitsuNexus' } }, res => {
+    const req = https.get(url, { timeout: 4000, headers: { 'User-Agent': require('../../diagnostics/userAgent').USER_AGENT } }, res => {
       if (res.statusCode !== 200) { res.resume(); return resolve('') }
       let body = ''
       res.setEncoding('utf8')

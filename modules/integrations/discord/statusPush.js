@@ -21,7 +21,7 @@ async function pushOnce (backendBaseUrl, sessionToken, getContext, onUnauthorize
       // own, so stop hammering the backend every 20s (previously this just logged "rejected:
       // 401" forever until the app was restarted or the user manually logged out). Let the
       // caller know so it can clear the stored token and prompt the user to log in again.
-      console.warn('[statusPush] session rejected (401) — stopping status push until re-login')
+      console.warn('[statusPush] session rejected (401) - stopping status push until re-login')
       stopStatusPush()
       if (onUnauthorized) onUnauthorized()
       return
