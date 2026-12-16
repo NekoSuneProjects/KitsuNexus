@@ -99,7 +99,7 @@ test('group moderation: Stop ends a running batch, and only one runs at a time',
 test('group moderation: questions and results name the people', () => {
   const people = [{ id: 'a', name: 'Ann' }, { id: 'b', name: 'Bo' }]
   assert.equal(question('ban', [people[0]], 'Foxes', ''), 'Ban Ann from Foxes?')
-  assert.equal(question('addRole', people, 'Foxes', 'Mod'), 'Give the role "Mod" to these 2 people in Foxes? Ann, Bo')
+  assert.equal(question('addRole', people, 'Foxes', 'Mod'), 'Give the role "Mod" to 2 people in Foxes? Ann, Bo')
   assert.equal(summary({ done: ['a'], failed: [{ id: 'b', error: 'nope' }], skipped: 0, note: '' }, people), '1 done · 1 failed (Bo: nope)')
 })
 

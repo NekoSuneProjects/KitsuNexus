@@ -11,6 +11,8 @@ let activeAlert = null
 // The VR overlay mirrors whichever alert this window is showing (vrPanelManager.showAlert),
 // so desktop and headset always agree on the queue, priority and 20 s timing.
 const listeners = new Set()
+let translate = text => text // main.js: modules/i18n/alertText.js
+function setTranslator (fn) { translate = fn }
 function emit (payload) { for (const cb of listeners) { try { cb(payload) } catch (error) { console.warn('[Join alert] Listener:', error.message) } } }
 function onAlert (cb) { listeners.add(cb); return () => listeners.delete(cb) }
 
@@ -50,7 +52,7 @@ function next () {
     if (win.isDestroyed()) return
     if (alert.isCurrent && !alert.isCurrent()) { win.close(); return }
     win.showInactive()
-    const payload = { kind: alert.kind || '', title: alert.title, name: alert.name, detail: alert.detail, severity: alert.severity || '' }
+    const payload = { kind: alert.kind || '', title: translate(alert.title), name: translate(alert.name), detail: translate(alert.detail), severity: alert.severity || '', footer: translate('Closes automatically after 20 seconds') }
     win.webContents.send('join-alert:show', payload)
     emit(payload)
     timer = setTimeout(() => { if (!win.isDestroyed()) win.close() }, DURATION_MS)
@@ -81,4 +83,4 @@ function dismiss (kind) {
   if (activeAlert?.kind === kind && window && !window.isDestroyed()) window.close()
 }
 function clear () { queue = []; clearTimeout(timer); timer = null; if (window && !window.isDestroyed()) window.close() }
-module.exports = { show, clear, dismiss, onAlert, DURATION_MS }
+module.exports = { show, clear, dismiss, onAlert, setTranslator, DURATION_MS }

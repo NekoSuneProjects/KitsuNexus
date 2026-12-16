@@ -425,8 +425,8 @@ function drawBoosterStatus (snapshot) {
     offline: 'Booster verification is offline. Only unexpired verified rewards remain active.',
     unavailable: 'This KitsuNexus server does not expose the Community Booster API yet. Update the server.'
   }
-  $('boosterStatus').textContent = descriptions[snapshot.state] || 'Booster status unavailable. Verify Discord is configured and its bot is online.'
-  $('boosterConnect').textContent = snapshot.linked ? 'Manage Discord link' : 'Pair KitsuNexus server'
+  $('boosterStatus').textContent = descriptions[snapshot.state] || tl('Booster status unavailable. Verify Discord is configured and its bot is online.')
+  $('boosterConnect').textContent = snapshot.linked ? tl('Manage Discord link') : tl('Pair KitsuNexus server')
   if (snapshot.catalogue?.tiers) {
     if (!boosterHasSavedChoices && snapshot.catalogue.defaults) {
       boosterChoices = { ...boosterChoicesDefault, ...snapshot.catalogue.defaults }
@@ -443,7 +443,7 @@ function drawBoosterStatus (snapshot) {
 
 async function updateBoosterStatus (action = 'status') {
   try { drawBoosterStatus(await api.boosterStatus(action === 'force')) } catch (_) {
-    setText('boosterStatus', 'Could not retrieve KitsuNexus booster status.')
+    setText('boosterStatus', tl('Could not retrieve KitsuNexus booster status.'))
   }
 }
 
@@ -484,7 +484,7 @@ $('boosterDefaults').addEventListener('click', () => {
 })
 $('boosterConnect').addEventListener('click', async () => {
   if (boosterSnapshot.linked) {
-    try { await api.boosterOpenAccount() } catch (_) { setText('boosterStatus', 'Could not open server account settings.') }
+    try { await api.boosterOpenAccount() } catch (_) { setText('boosterStatus', tl('Could not open server account settings.')) }
   } else $('cloudSyncPanel').scrollIntoView({ behavior: 'smooth', block: 'center' })
 })
 $('boosterRefresh').addEventListener('click', () => updateBoosterStatus('force'))
@@ -511,6 +511,7 @@ async function applyLanguage (lang) {
     const key = el.getAttribute('data-i18n-ph')
     if (i18nStrings[key] != null) el.placeholder = i18nStrings[key]
   })
+  showPttConsent()
   document.querySelectorAll('.navbtn[data-tab]').forEach(btn => {
     const key = 'nav.' + btn.dataset.tab
     const lbl = btn.querySelector('.lbl')
@@ -730,10 +731,10 @@ function renderNowPlaying (m) {
         ? 'Spotify timeline detected from its player controls; playback state could not be verified.'
         : '')
   setText('nowPlayingTitle', m.title || tl('Unknown'))
-  setText('nowPlayingMeta', [m.artist, m.album, m.status === 'Unknown' ? 'Playback unverified' : m.status].filter(Boolean).join(' · ') || tl('Active'))
+  setText('nowPlayingMeta', [m.artist, m.album, m.status === 'Unknown' ? tl('Playback unverified') : m.status].filter(Boolean).join(' · ') || tl('Active'))
   setText('nowPlayingSource', m.source || 'Windows')
   const progress = mediaProgressInfo(m)
-  setText('nowPlayingTime', progress.time ? `${progress.progress} / ${progress.duration}` : 'No timeline available')
+  setText('nowPlayingTime', progress.time ? `${progress.progress} / ${progress.duration}` : tl('No timeline available'))
   if ($('nowPlayingProgress')) $('nowPlayingProgress').style.width = `${Math.round(progress.pct * 100)}%`
 }
 async function initNowPlayingSources () {
@@ -1024,7 +1025,7 @@ function tickNowPlayingProgress () {
   const m = lastNowPlayingMedia
   if (!nowPlayingNeeded() || !m || !m.found) return
   const progress = mediaProgressInfo(m)
-  setText('nowPlayingTime', progress.time ? `${progress.progress} / ${progress.duration}` : 'No timeline available')
+  setText('nowPlayingTime', progress.time ? `${progress.progress} / ${progress.duration}` : tl('No timeline available'))
   if ($('nowPlayingProgress')) $('nowPlayingProgress').style.width = `${Math.round(progress.pct * 100)}%`
   composer.update({ songTime: progress.time, songProgress: progress.progress, songDuration: progress.duration, songBar: progress.bar })
 }
@@ -1082,14 +1083,14 @@ $('extraOscTargets').addEventListener('change', async e => {
   e.target.value = oscTargetsToText(targets)
   await applyExtraOscTargets(targets)
   await api.saveSetting('extraOscTargets', targets)
-  setText('extraOscTargetsOut', targets.length ? `Mirroring OSC to ${targets.length} extra target(s).` : tl('Only the primary OSC send port is used.'))
+  setText('extraOscTargetsOut', targets.length ? tl('Mirroring OSC to {n} extra target(s).', { n: targets.length }) : tl('Only the primary OSC send port is used.'))
 })
 $('extraOscReceivers').addEventListener('change', async e => {
   const ports = parseOscPortsText(e.target.value).filter(port => port !== getRecvPort())
   e.target.value = oscPortsToText(ports)
   setExtraOscReceiverPorts(ports)
   await api.saveSetting('extraOscReceivers', ports)
-  setText('extraOscReceiversOut', ports.length ? `Listening on ${ports.length} extra receive port(s).` : tl('Only the primary receive port is used.'))
+  setText('extraOscReceiversOut', ports.length ? tl('Listening on {n} extra receive port(s).', { n: ports.length }) : tl('Only the primary receive port is used.'))
 })
 $('oscReceiveNetwork').addEventListener('change', async e => {
   setOscReceiveNetwork(e.target.value)
@@ -1145,7 +1146,7 @@ $('enableReceive').addEventListener('change', async e => {
   $('paramList').addEventListener('click', async e => {
     const b = e.target.closest('.param-v'); if (!b) return
     const r = rows.find(x => x.address === b.dataset.address); if (!r) return
-    const value = await promptDialog(`New value for ${r.name} (${r.type === 'Bool' ? 'true or false' : r.type === 'Int' ? '0 to 255' : '-1 to 1'})`, r.value === null ? '' : String(r.value))
+    const value = await promptDialog(tl('New value for {name} ({range})', { name: r.name, range: r.type === 'Bool' ? tl('true or false') : tl('{a} to {b}', r.type === 'Int' ? { a: 0, b: 255 } : { a: -1, b: 1 }) }), r.value === null ? '' : String(r.value))
     if (value === null || value === undefined || value === '') return
     const done = await api.oscParamsSet(r.address, value)
     setText('paramOut', done.ok ? `Sent ${r.name} = ${value}` : done.error)
@@ -1215,7 +1216,7 @@ function renderChatHistory () {
   })
   if (pager) {
     pager.style.display = pages > 1 ? 'flex' : 'none'
-    setText('chatHistPageInfo', `Page ${chatHistPage + 1} / ${pages} · ${chatHistory.length} messages`)
+    setText('chatHistPageInfo', tl('Page {a} / {b} · {n} messages', { a: chatHistPage + 1, b: pages, n: chatHistory.length }))
     $('chatHistPrev').disabled = chatHistPage === 0
     $('chatHistNext').disabled = chatHistPage >= pages - 1
   }
@@ -1245,7 +1246,7 @@ setInterval(updateHoldStatus, 1000)
 $('aiRun').addEventListener('click', async () => {
   const text = $('chatInput').value.trim()
   if (!text) return
-  setText('aiStatus', 'Thinking...')
+  setText('aiStatus', tl('Thinking...'))
   try {
     const out = await api.aiRewrite({
       baseUrl: $('aiBaseUrl').value,
@@ -1422,8 +1423,8 @@ async function refreshTwitchCloudUi () {
   if (revision !== twitchUiRevision) return { ok: false, error: 'Twitch UI changed' }
   const paired = !!sync.paired
   for (const id of ['twitchLogin', 'twitchClientId', 'twitchClientSecret', 'twitchOAuthSave']) $(id).disabled = paired
-  $('twitchLogin2').textContent = paired ? 'Link Twitch on server' : tl('Login with Twitch')
-  $('twitchOAuthForget').textContent = paired ? 'Unlink Twitch' : tl('Forget token')
+  $('twitchLogin2').textContent = paired ? tl('Link Twitch on server') : tl('Login with Twitch')
+  $('twitchOAuthForget').textContent = paired ? tl('Unlink Twitch') : tl('Forget token')
   if (!paired) {
     const wasServerManaged = twitchServerManaged
     twitchServerManaged = false
@@ -1536,7 +1537,7 @@ $('twitchOAuthSave').addEventListener('click', async () => {
 })
 $('twitchOAuthForget').addEventListener('click', async () => {
   if ((await api.cloudSyncStatus()).paired) {
-    if (!await confirmDialog('Unlink Twitch from your KitsuNexus account and all paired devices?')) return
+    if (!await confirmDialog(tl('Unlink Twitch from your KitsuNexus account and all paired devices?'))) return
     const result = await api.cloudSyncTwitchUnlink()
     if (!result.ok) { notifyIssue('Could not unlink Twitch: ' + result.error); return }
     await refreshTwitchCloudUi()
@@ -1630,7 +1631,7 @@ $('hrPulsoidAuthorize').addEventListener('click', async () => {
   try {
     const result = await api.hrPulsoidAuthorize()
     $('pulsoidToken').value = result.accessToken
-    setText('hrPulsoidAuthHint', 'Pulsoid read token authorized and saved.')
+    setText('hrPulsoidAuthHint', tl('Pulsoid read token authorized and saved.'))
   } catch (err) {
     $('hrPulsoidAuthHint').textContent = `Pulsoid authorization failed: ${err.message}`
   } finally {
@@ -1689,7 +1690,7 @@ function addBleDeviceOption (device, source) {
     select.appendChild(option)
   }
   const sourceLabel = source === 'remembered' ? 'remembered' : source === 'cached' ? 'AppData cache' : 'nearby'
-  option.textContent = `${device.name || 'Unnamed BLE device'} (${sourceLabel})`
+  option.textContent = `${device.name || tl('Unnamed BLE device')} (${sourceLabel})`
   option.dataset.source = source
 }
 
@@ -1703,11 +1704,11 @@ api.on('hr:blePairing', async details => {
   const name = details.deviceName || bleConnectedDevice?.name || details.deviceId || 'this device'
   let response = { confirmed: false }
   if (details.pairingKind === 'confirm') {
-    response.confirmed = window.confirm(`Pair with ${name}?`)
+    response.confirmed = window.confirm(tl('Pair with {name}?', { name }))
   } else if (details.pairingKind === 'confirmPin') {
-    response.confirmed = window.confirm(`Does PIN ${details.pin} match the PIN shown by ${name}?`)
+    response.confirmed = window.confirm(tl('Does PIN {pin} match the PIN shown by {name}?', { pin: details.pin, name }))
   } else if (details.pairingKind === 'providePin') {
-    const pin = await promptDialog(`Enter the pairing PIN for ${name}:`)
+    const pin = await promptDialog(tl('Enter the pairing PIN for {name}:', { name }))
     response = { confirmed: pin !== null && pin !== '', pin: pin || null }
   }
   await api.hrBlePairingResponse(response)
@@ -2287,7 +2288,7 @@ function renderLocker () {
   if (!avatars.length) {
     const empty = document.createElement('div')
     empty.className = 'section-note'
-    empty.textContent = 'No ownership packages imported.'
+    empty.textContent = tl('No ownership packages imported.')
     list.appendChild(empty)
   }
   for (const record of avatars) {
@@ -2322,7 +2323,7 @@ function renderLocker () {
   if (!license.lockGroups.length) {
     const empty = document.createElement('div')
     empty.className = 'section-note'
-    empty.textContent = 'This ownership package has no individual feature groups.'
+    empty.textContent = tl('This ownership package has no individual feature groups.')
     groups.appendChild(empty)
   }
   for (const group of license.lockGroups) {
@@ -2398,7 +2399,7 @@ $('lockerSendPartial').addEventListener('click', () => {
 })
 $('lockerSaveOsc').addEventListener('click', () => runLocker('Saving OSC target...', () => api.lockerUpdateOscSettings({ host: $('lockerOscHost').value, port: Number($('lockerOscPort').value) })))
 $('lockerReset').addEventListener('click', () => {
-  if (window.confirm('Remove every imported ownership package from the local Avatar Locker vault?')) runLocker('Clearing Avatar Locker vault...', () => api.lockerResetVault())
+  if (window.confirm(tl('Remove every imported ownership package from the local Avatar Locker vault?'))) runLocker('Clearing Avatar Locker vault...', () => api.lockerResetVault())
 })
 
 api.on('window:update', s => {
@@ -2678,7 +2679,7 @@ if ($('tonRefresh')) $('tonRefresh').addEventListener('click', async () => {
   try { await api.tonDataRefresh(); await loadTonCache() } catch (_) { setText('tonCacheInfo', tl('Update failed (offline?)')) }
 })
 if ($('tonResetAll')) $('tonResetAll').addEventListener('click', async () => {
-  const ok = await confirmDialog('Reset all ToN data? This clears every board unlock, all terrors/maps seen, and your round history. Save-code backups are kept (use the Save backups “Clear” button for those). This cannot be undone.')
+  const ok = await confirmDialog(tl('Reset all ToN data? This clears every board unlock, all terrors/maps seen, and your round history. Save-code backups are kept (use the Save backups “Clear” button for those). This cannot be undone.'))
   if (!ok) return
   const r = await api.tonResetAll()
   if (r && r.ok) {
@@ -2901,7 +2902,7 @@ refreshDesktopHud()
     $('hudHotkeyList').replaceChildren(...list.map(h => {
       const box = make('input', { type: 'text', readOnly: true, value: h.label, placeholder: 'None' })
       box.setAttribute('aria-label', h.name)
-      box.addEventListener('focus', () => { box.value = ''; box.placeholder = 'Press keys…' })
+      box.addEventListener('focus', () => { box.value = ''; box.placeholder = tl('Press keys…') })
       box.addEventListener('blur', () => { box.value = h.label; box.placeholder = 'None' })
       box.addEventListener('keydown', async e => {
         if (e.key === 'Tab' && !e.ctrlKey && !e.altKey) return
@@ -3007,7 +3008,7 @@ $('avUpEnabled').addEventListener('change', () => { avUpCfg.enabled = $('avUpEna
 $('avUpAttribution').addEventListener('change', () => { avUpCfg.attribution = $('avUpAttribution').value; saveAvUp() })
 $('avUpDiscordId').addEventListener('change', () => {
   const id = $('avUpDiscordId').value.trim()
-  if (id && !/^\d{17,20}$/.test(id)) { setText('avUpOut', 'A Discord user ID is 17–20 digits (Discord: Settings › Advanced › Developer Mode, then right-click your name › Copy User ID).'); return }
+  if (id && !/^\d{17,20}$/.test(id)) { setText('avUpOut', tl('A Discord user ID is 17–20 digits (Discord: Settings › Advanced › Developer Mode, then right-click your name › Copy User ID).')); return }
   avUpCfg.discordId = id; saveAvUp()
 })
 $('avUpSave').addEventListener('click', () => {
@@ -3165,7 +3166,7 @@ if ($('vrSimulateControllers')) {
   const box = $('vrLayoutBox')
   let state = null
   function render (s) {
-    if (!s?.ok) { setText('vrLayoutOut', '⚠ ' + (s?.error || 'Could not change the layout.')); return }
+    if (!s?.ok) { setText('vrLayoutOut', '⚠ ' + (s?.error || tl('Could not change the layout.'))); return }
     state = s
     const sel = $('vrLayoutSelect'); sel.textContent = ''
     s.layouts.forEach(name => sel.append(new Option(name === s.favorite ? `★ ${name}` : name, name)))
@@ -3193,10 +3194,10 @@ if ($('vrSimulateControllers')) {
   api.on('vrOverlay:status', () => { if (box.open) run({ op: 'get' }) })
   $('vrLayoutSelect').addEventListener('change', e => run({ op: 'load', name: e.target.value }))
   $('vrLayoutSave').addEventListener('click', async () => {
-    const name = await promptDialog('Name for this layout:', state?.current || '')
+    const name = await promptDialog(tl('Name for this layout:'), state?.current || '')
     if (name && name.trim()) run({ op: 'saveAs', name }, 'Saved.')
   })
-  $('vrLayoutDelete').addEventListener('click', async () => { if (state && await confirmDialog(`Delete the layout "${state.current}"?`)) run({ op: 'delete', name: state.current }, 'Deleted.') })
+  $('vrLayoutDelete').addEventListener('click', async () => { if (state && await confirmDialog(tl('Delete the layout "{name}"?', { name: state.current }))) run({ op: 'delete', name: state.current }, 'Deleted.') })
   $('vrLayoutReset').addEventListener('click', () => run({ op: 'reset' }, 'Layout reset.'))
   $('vrLayoutRecenter').addEventListener('click', () => run({ op: 'recenter' }))
   $('vrLayoutFavorite').addEventListener('change', e => run({ op: 'favorite', name: e.target.checked ? state?.current : null }))
@@ -3254,7 +3255,7 @@ $('discordStart').addEventListener('click', async () => {
   $('discordAppId').value = DEFAULT_DISCORD_APP_ID
   const cfg = currentDiscordCfg()
   await api.saveSetting('discord', cfg)
-  setText('discordOut', 'Connecting...')
+  setText('discordOut', tl('Connecting...'))
   const r = await api.discordStart(cfg)
   setPill('discordState', r.ok, r.voice ? 'voice' : 'on')
   if (!r.ok) setText('discordOut', tl('Error: ') + (r.error || 'failed'))
@@ -3277,7 +3278,7 @@ $('discordStop').addEventListener('click', async () => { await api.discordStop()
 let _lastLoc = ''
 let _lastRadarSig = ''
 function applyWorld (w) {
-  if (w && w.inWorld && w.worldName) setText('discordWorldOut', `World: ${w.worldName}`)
+  if (w && w.inWorld && w.worldName) setText('discordWorldOut', tl('World: {name}', { name: w.worldName }))
   else if (w && w.inWorld) setText('discordWorldOut', tl('World: (joining…)'))
   else setText('discordWorldOut', tl('World: not in a world'))
   renderRadar(w)
@@ -3297,7 +3298,7 @@ function applyWorld (w) {
     window.__myLocation = loc
     if ($('rbWorld')) {
       setText('rbWorld', w.inWorld ? (w.worldName || tl('In a world')) : tl('Not in a world'))
-      setText('rbInstCount', w.inWorld ? `${(w.players || []).length} player(s) in instance` : ' - ')
+      setText('rbInstCount', w.inWorld ? tl('{n} player(s) in instance', { n: (w.players || []).length }) : ' - ')
     }
     // Re-render the friends panel only when our instance actually changes.
     if (loc !== _lastLoc) { _lastLoc = loc; if (typeof renderRightbar === 'function' && rbFriendsCache.online && rbFriendsCache.online.length) renderRightbar() }
@@ -3593,7 +3594,7 @@ function renderRuskState (state) {
   if (state.logDirectory && !$('ruskLogDirectory').value) $('ruskLogDirectory').value = state.logDirectory
   const values = state.values || {}
   const held = [values.pistol && 'Pistol', values.fire && 'Fire', values.weld && 'Welder', values.duoRight && 'Duo R', values.duoLeft && 'Duo L', values.aviWeapon && 'Avi weapon', values.uasrfWeapon && 'UASRF weapon'].filter(Boolean)
-  setText('ruskValues', `Dead: ${!!values.dead} · Team: ${values.team || 0} · ${held.length ? held.join(', ') : 'no pickups held'}`)
+  setText('ruskValues', `Dead: ${!!values.dead} · Team: ${values.team || 0} · ${held.length ? held.join(', ') : tl('no pickups held')}`)
   const logName = state.currentLog ? state.currentLog.split(/[\\/]/).pop() : 'waiting for a VRChat output log'
   setText('ruskOut', state.lastError ? tl('Error: ') + state.lastError : `${state.running ? tl('Watching') : tl('Stopped')} · ${logName}`)
 }
@@ -3718,7 +3719,7 @@ async function loadOscCaptureSources () {
 
 /* ---------------- tools: Emerald Sound System (rf_ESS) ---------------- */
 function essSend (name, value, type) { try { sendParam('/avatar/parameters/rf_ESS/' + name, value, type) } catch (_) {} }
-$('essAudio').addEventListener('change', e => { essAudioReactive = e.target.checked; api.saveSetting('essAudioReactive', essAudioReactive); setText('essOut', essAudioReactive ? 'rf_ESS/Float follows audio.' : 'Audio-reactive off.') })
+$('essAudio').addEventListener('change', e => { essAudioReactive = e.target.checked; api.saveSetting('essAudioReactive', essAudioReactive); setText('essOut', essAudioReactive ? 'rf_ESS/Float follows audio.' : tl('Audio-reactive off.')) })
 $('essFloat').addEventListener('input', e => {
   const v = Number(e.target.value)
   setText('essFloatVal', v.toFixed(2))
@@ -3804,7 +3805,7 @@ document.querySelectorAll('.ess-bool').forEach(cb => cb.addEventListener('change
     const status = d.needsRules ? '⚠ review the rules first' : (!d.hasKey ? '⚠ no key' : (d.ready ? '✓ ready' : 'paused'))
     top.append(toggle, el('b', { textContent: d.name }), el('span', { className: 'pill', textContent: d.kindLabel }), el('span', { className: 'muted', textContent: status }))
     const info = el('div', { className: 'muted' }); info.style.cssText = 'font-size:.76rem;margin-top:3px'
-    info.textContent = [d.where, d.visibility === 'public' ? tl('Public') : d.visibility === 'private' ? 'Private' : '', `${d.keyType}: ${d.keyHint}`, d.rules.length && !d.needsRules ? `${d.rules.length} rule(s) accepted` : '', d.infoError ? `⚠ ${d.infoError}` : ''].filter(Boolean).join('  ·  ')
+    info.textContent = [d.where, d.visibility === 'public' ? tl('Public') : d.visibility === 'private' ? tl('Private') : '', `${d.keyType}: ${d.keyHint}`, d.rules.length && !d.needsRules ? `${d.rules.length} rule(s) accepted` : '', d.infoError ? `⚠ ${d.infoError}` : ''].filter(Boolean).join('  ·  ')
     const actions = el('div', { className: 'row' }); actions.style.cssText = 'gap:6px;margin-top:6px;flex-wrap:wrap'
     const out = el('span', { className: 'muted' }); out.style.fontSize = '.76rem'
     const btn = (label, fn, cls = 'btn ghost') => { const b = el('button', { className: cls, textContent: label }); b.style.cssText = 'padding:3px 10px;font-size:.75rem'; b.addEventListener('click', fn); return b }
@@ -3818,7 +3819,7 @@ document.querySelectorAll('.ess-bool').forEach(cb => cb.addEventListener('change
     actions.append(
       btn('Test', async () => { out.textContent = tl('Checking…'); const r = await api.photoUploadTest(d.id); out.textContent = (r.ok ? '✓ ' : '✗ ') + r.message; refresh(false) }),
       btn('Change key', async () => {
-        const key = await promptDialog(`New ${d.kind === 'webhook' ? 'webhook URL' : 'key'} for ${d.name}:`)
+        const key = await promptDialog(d.kind === 'webhook' ? tl('New webhook URL for {name}:', { name: d.name }) : tl('New key for {name}:', { name: d.name }))
         if (key && key.trim()) { const r = await api.photoUploadUpdateDestination(d.id, { key: key.trim() }); out.textContent = r.ok ? tl('Key updated') : r.error; refresh() }
       }),
       btn('Remove', async () => { if (confirm(`Remove ${d.name}?`)) { await api.photoUploadRemoveDestination(d.id); refresh() } }),
@@ -3899,7 +3900,7 @@ document.querySelectorAll('.ess-bool').forEach(cb => cb.addEventListener('change
     }
   }, { rootMargin: '200px' })
   const card = (it, i) => {
-    const m = it.meta || {}; const w = (m.world && m.world.name) || (m.world && m.world.id ? 'Unknown world' : 'No world info')
+    const m = it.meta || {}; const w = (m.world && m.world.name) || (m.world && m.world.id ? tl('Unknown world') : 'No world info')
     const when = clockSync.format(new Date(m.takenAt || it.takenAt || it.mtimeMs), { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
     const players = (m.players || []).length
     return `<div class="shot" data-i="${i}" tabindex="0" style="position:relative;cursor:pointer;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:rgba(0,0,0,.2)">
@@ -3918,7 +3919,7 @@ document.querySelectorAll('.ess-bool').forEach(cb => cb.addEventListener('change
       c.style.outline = on ? '2px solid var(--accent)' : ''
       if (selecting) c.setAttribute('aria-pressed', String(on)); else c.removeAttribute('aria-pressed')
     }
-    setText('shotSelectCount', `${selected.size} selected`)
+    setText('shotSelectCount', tl('{n} selected', { n: selected.size }))
     $('shotSelectUpload').disabled = !uploading && !selected.size
     $('shotSelectUpload').textContent = uploading ? tl('Stop') : tl('📤 Upload to Discord')
     $('shotSelectUnposted').disabled = $('shotSelectClear').disabled = uploading
@@ -3936,7 +3937,7 @@ document.querySelectorAll('.ess-bool').forEach(cb => cb.addEventListener('change
     uploading = true; stopUpload = false; paintCards()
     for (const file of list) {
       if (stopUpload) break
-      setText('shotSelectOut', `Uploading ${done + 1} of ${list.length}…`)
+      setText('shotSelectOut', tl('Uploading {a} of {b}…', { a: done + 1, b: list.length }))
       const r = await api.photoUploadFile(file).catch(err => ({ ok: false, error: err.message }))
       done++
       if (r.ok) { ok++; selected.delete(file) } else { failed++; lastError = r.error || 'failed' }
@@ -3951,7 +3952,7 @@ document.querySelectorAll('.ess-bool').forEach(cb => cb.addEventListener('change
   const showDetail = it => {
     const m = it.meta || {}; const el = $('shotGalleryDetail'); el.style.display = ''
     const world = m.world || {}
-    el.innerHTML = `<div style="font-weight:600">${esc(world.name || 'Unknown world')}</div>
+    el.innerHTML = `<div style="font-weight:600">${esc(world.name || tl('Unknown world'))}</div>
       <div>${esc(clockSync.formatDateTime(new Date(m.takenAt || it.takenAt || it.mtimeMs)))}${m.author && m.author.displayName ? ` · by ${esc(m.author.displayName)}` : ''}${m.source ? ` · metadata: ${esc(m.source)}` : ''}</div>
       ${(m.players || []).length ? `<div style="margin-top:4px">👥 ${m.players.map(p => esc(p.displayName)).join(', ')}</div>` : '<div style="margin-top:4px">No player list stored in this photo.</div>'}
       <div class="row" style="margin-top:6px">
@@ -3996,7 +3997,7 @@ document.querySelectorAll('.ess-bool').forEach(cb => cb.addEventListener('change
     if (r.items.length) checkPosted(r.items, my)
     setText('shotGalleryCount', `${r.total} photo${r.total === 1 ? '' : 's'}${query ? ` matching "${query}"` : ''}`)
     $('shotGalleryMore').style.display = offset < r.total ? '' : 'none'
-    if (!r.total) grid.innerHTML = `<div class="muted">${query ? 'No photos match.' : 'No VRChat screenshots found in ' + esc(r.dir || 'the photos folder') + '.'}</div>`
+    if (!r.total) grid.innerHTML = `<div class="muted">${query ? tl('No photos match.') : 'No VRChat screenshots found in ' + esc(r.dir || 'the photos folder') + '.'}</div>`
   }
   const pick = c => {
     const it = items[Number(c.dataset.i)]
@@ -4072,7 +4073,7 @@ let vrc2faMethod = 'totp'
 let vrc2faNormal = 'totp' // what to go back to from "recovery code"
 function show2faMethod () {
   const recovery = vrc2faMethod === 'recovery'
-  setText('vrc2faHint', recovery ? '(one of the recovery codes you saved; each works once)' : vrc2faMethod === 'emailotp' ? tl('(emailed code)') : tl('(authenticator app)'))
+  setText('vrc2faHint', recovery ? tl('(one of the recovery codes you saved; each works once)') : vrc2faMethod === 'emailotp' ? tl('(emailed code)') : tl('(authenticator app)'))
   $('vrc2faCode').placeholder = recovery ? 'xxxx-xxxx' : '123456'
   $('vrc2faRecovery').textContent = recovery ? tl('Back to the normal code') : tl('Use a recovery code instead')
 }
@@ -4124,17 +4125,17 @@ async function renderVrchatAccounts (data) {
   const box = $('vrcAccountList'); box.replaceChildren()
   for (const a of d.accounts) {
     const row = document.createElement('div'); row.className = 'row'; row.style.cssText = 'justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid var(--border)'
-    const name = document.createElement('span'); name.textContent = a.name + (a.id === d.currentId ? ' · in use' : a.expired ? ' · expired, log in again' : '')
+    const name = document.createElement('span'); name.textContent = a.name + (a.id === d.currentId ? ' · in use' : a.expired ? ' · ' + tl('expired, log in again') : '')
     const buttons = document.createElement('span')
     const button = (text, fn) => { const b = document.createElement('button'); b.className = 'btn ghost'; b.style.cssText = 'padding:3px 10px;font-size:.74rem;margin-left:6px'; b.textContent = text; b.addEventListener('click', fn); buttons.append(b) }
     if (a.id !== d.currentId && !a.expired) button('Switch', () => switchVrchatAccount(a))
-    button('Remove', async () => { if (await confirmDialog(`Remove the saved login for ${a.name}?`)) renderVrchatAccounts(await api.vrchatAccountForget(a.id)) })
+    button('Remove', async () => { if (await confirmDialog(tl('Remove the saved login for {name}?', { name: a.name }))) renderVrchatAccounts(await api.vrchatAccountForget(a.id)) })
     row.append(name, buttons); box.append(row)
   }
   if (!d.accounts.length) { const none = document.createElement('div'); none.className = 'muted'; none.style.fontSize = '.78rem'; none.textContent = d.canSave ? tl('No saved logins yet.') : tl('Windows encryption is not available, so logins can\'t be saved.'); box.append(none) }
 }
 async function switchVrchatAccount (account) {
-  setText('vrcAcctOut', `Switching to ${account.name}…`)
+  setText('vrcAcctOut', tl('Switching to {name}…', { name: account.name }))
   const r = await api.vrchatAccountSwitch(account.id)
   if (!r.ok) { setText('vrcAcctOut', tl('Error: ') + r.error); renderVrchatAccounts(); return }
   resetFriendsCache()
@@ -4235,7 +4236,7 @@ $('discordIdentityLogout').addEventListener('click', async () => {
 // back — surface it instead of leaving the settings page silently claiming "Logged in".
 api.on('discord:sessionExpired', () => {
   setText('discordIdentityOut', tl('Discord session expired - log in again'))
-  toast('<b>Discord session expired</b><br>Log in with Discord again in Settings to resume the Activity status push.')
+  toast(`<b>${tl('Discord session expired')}</b><br>${tl('Log in with Discord again in Settings to resume the Activity status push.')}`)
 })
 
 $('botStart').addEventListener('click', async () => {
@@ -4267,7 +4268,7 @@ $('botInvite').addEventListener('click', async () => {
     return
   }
   const url = await api.botInvite($('botAppId').value.trim())
-  setText('botOut', url ? ('Invite (copy): ' + url) : 'Connect first, or enter the Application ID for the invite link.')
+  setText('botOut', url ? ('Invite (copy): ' + url) : tl('Connect first, or enter the Application ID for the invite link.'))
 })
 api.on('bot:update', s => {
   setPill('botState', s.connected, 'on')
@@ -4288,8 +4289,8 @@ api.on('bot:update', s => {
   if (s.selfDeaf) bits.push('🔈 deafened')
   setText('botOut', bits.join(' · '))
   composer.update({ discordChannel: s.inVoice ? s.channelName : '', discordUsers: s.userCount || 0, discordMute: !!s.selfMute, discordDeaf: !!s.selfDeaf })
-  if (s.callEvent === 'started') { logLine('Discord call started'); setText('discordOscOut', tl('📞 Call started')) }
-  if (s.callEvent === 'ended') { logLine('Discord call ended'); setText('discordOscOut', tl('📞 Call ended')) }
+  if (s.callEvent === 'started') { logLine(tl('Discord call started')); setText('discordOscOut', tl('📞 Call started')) }
+  if (s.callEvent === 'ended') { logLine(tl('Discord call ended')); setText('discordOscOut', tl('📞 Call ended')) }
 })
 
 /* ---------------- soundpad ---------------- */
@@ -4454,7 +4455,7 @@ function publishSpotiState (media) {
     setTimeout(() => sendParam('/avatar/parameters/SpotiOSC/TrackChangedEvent', false, 'bool'), 250)
   }
   setPill('spotiOscState', true, found ? (playing ? 'playing' : 'paused') : 'waiting', 'off')
-  setText('spotiOscOut', found ? `${media.artist || tl('Unknown artist')} - ${media.title || tl('Unknown title')} · ${media.status || tl('Active')}` : 'Waiting for a Windows media session')
+  setText('spotiOscOut', found ? `${media.artist || tl('Unknown artist')} - ${media.title || tl('Unknown title')} · ${media.status || tl('Active')}` : tl('Waiting for a Windows media session'))
 }
 
 addOscListener((address, args) => {
@@ -4485,10 +4486,10 @@ addOscListener((address, args) => {
 
 $('spotiJamJoin').addEventListener('click', () => {
   const url = $('spotiJamUrl').value.trim()
-  if (!/^https:\/\/(?:spotify\.link|open\.spotify\.com)\//i.test(url)) { setText('spotiOscOut', 'Enter a Spotify Jam invite link first.'); return }
+  if (!/^https:\/\/(?:spotify\.link|open\.spotify\.com)\//i.test(url)) { setText('spotiOscOut', tl('Enter a Spotify Jam invite link first.')); return }
   api.saveSetting('oscApps.spotiJamUrl', url)
   api.openExternal(url)
-  setText('spotiOscOut', 'Opened the Jam invite in Spotify.')
+  setText('spotiOscOut', tl('Opened the Jam invite in Spotify.'))
 })
 $('spotiJamCreate').addEventListener('click', () => {
   api.openExternal('https://open.spotify.com/')
@@ -4506,16 +4507,16 @@ $('ytFix').addEventListener('click', async () => {
   setText('ytFixOut', tl('Downloading latest yt-dlp…')); $('ytFix').disabled = true
   const r = await api.vrcToolsYtDlp()
   $('ytFix').disabled = false
-  setText('ytFixOut', r.ok ? `✅ Updated yt-dlp (${fmtBytes(r.bytes)}). Restart any open VRChat video player.` : (tl('Error: ') + (r.error || 'failed')))
+  setText('ytFixOut', r.ok ? tl('✅ Updated yt-dlp ({size}). Restart any open VRChat video player.', { size: fmtBytes(r.bytes) }) : (tl('Error: ') + (r.error || 'failed')))
 })
 $('cacheCheck').addEventListener('click', async () => {
   const r = await api.vrcToolsCacheSize()
-  setText('cacheOut', r.exists ? `Cache size: ${fmtBytes(r.bytes)}` : tl('No cache folder found'))
+  setText('cacheOut', r.exists ? tl('Cache size: {size}', { size: fmtBytes(r.bytes) }) : tl('No cache folder found'))
 })
 $('cacheClear').addEventListener('click', async () => {
   setText('cacheOut', tl('Clearing…'))
   const r = await api.vrcToolsClearCache()
-  setText('cacheOut', r.ok ? `✅ Cleared ${fmtBytes(r.freedBytes)}` : (tl('Error: ') + (r.error || 'failed')))
+  setText('cacheOut', r.ok ? tl('✅ Cleared {size}', { size: fmtBytes(r.freedBytes) }) : (tl('Error: ') + (r.error || 'failed')))
 })
 document.querySelectorAll('[data-folder]').forEach(b => b.addEventListener('click', () => api.vrcToolsOpenFolder(b.dataset.folder)))
 
@@ -4535,20 +4536,20 @@ if ($('vrcRegBackup')) $('vrcRegBackup').addEventListener('click', async () => {
   $('vrcRegBackup').disabled = true; setText('vrcRegOut', tl('Backing up…'))
   const r = await api.vrcRegistryBackup()
   $('vrcRegBackup').disabled = false
-  setText('vrcRegOut', r.ok ? `✅ Backed up (${fmtBytes(r.size)}).` : `✗ ${r.error}`)
+  setText('vrcRegOut', r.ok ? tl('✅ Backed up ({size}).', { size: fmtBytes(r.size) }) : `✗ ${r.error}`)
   loadVrcRegistry()
 })
 if ($('vrcRegFolder')) $('vrcRegFolder').addEventListener('click', () => api.vrcRegistryOpenFolder())
 if ($('vrcRegList')) $('vrcRegList').addEventListener('click', async e => {
   const restore = e.target.closest('.vrcRegRestore'); const del = e.target.closest('.vrcRegDelete')
   if (restore) {
-    if (!await confirmDialog('Restore these VRChat settings? Your current settings are backed up first, so you can undo this. VRChat must be closed.')) return
+    if (!await confirmDialog(tl('Restore these VRChat settings? Your current settings are backed up first, so you can undo this. VRChat must be closed.'))) return
     setText('vrcRegOut', tl('Restoring…'))
     const r = await api.vrcRegistryRestore(restore.dataset.name)
     setText('vrcRegOut', r.ok ? tl('✅ Restored. Start VRChat to use them (your previous settings were backed up first).') : `✗ ${r.error}`)
     loadVrcRegistry()
   } else if (del) {
-    if (!await confirmDialog('Delete this backup? This cannot be undone.')) return
+    if (!await confirmDialog(tl('Delete this backup? This cannot be undone.'))) return
     const r = await api.vrcRegistryDelete(del.dataset.name)
     if (!r.ok) setText('vrcRegOut', `✗ ${r.error}`)
     loadVrcRegistry()
@@ -4686,7 +4687,7 @@ async function loadFriends () {
   const el = $('friendList'); el.textContent = tl('Loading…')
   // The COMPLETE list (online + offline + reconciled stragglers) so nobody is missing.
   const r = await api.vrchatAllFriends()
-  if (!r.ok) { el.textContent = tl('Error: ') + (r.error || 'failed') + ' - log in on the VRChat tab.'; setText('friendCount', '0'); return }
+  if (!r.ok) { el.textContent = tl('Error: ') + (r.error || 'failed') + ' - ' + tl('log in on the VRChat tab.'); setText('friendCount', '0'); return }
   const isOnline = f => f.online === true
   // Online first, then alphabetical — keeps the people you can actually join up top.
   const fr = r.friends.slice().sort((a, b) =>
@@ -4726,7 +4727,7 @@ const RANK_BAR = [ // factor key -> label, for the breakdown bars
 function renderRankCard (r) {
   const el = $('ranksCard')
   if (!r || r.enabled === false) { el.textContent = tl('Enable the feature to compute your rank.'); return }
-  if (!r.rank) { el.textContent = 'Could not compute a rank yet - log in on the VRChat tab, then Refresh.'; return }
+  if (!r.rank) { el.textContent = tl('Could not compute a rank yet - log in on the VRChat tab, then Refresh.'); return }
   const score = Number(r.score) || 0; const color = cssColor(r.rank.color)
   const pct = Math.round((score / 1000) * 100)
   const bars = RANK_BAR.map(([k, lbl]) => {
@@ -4791,7 +4792,7 @@ let trackedGroups = []
 async function loadGroups () {
   const el = $('eventGroups'); el.textContent = tl('Loading…')
   const r = await api.vrchatGroups()
-  if (!r.ok) { el.textContent = tl('Error: ') + (r.error || 'failed') + ' - log in on the VRChat tab.'; return }
+  if (!r.ok) { el.textContent = tl('Error: ') + (r.error || 'failed') + ' - ' + tl('log in on the VRChat tab.'); return }
   el.innerHTML = r.groups.map(g => `<label class="switch" style="margin:4px 0"><input type="checkbox" class="evgrp" data-id="${esc(g.id)}" ${trackedGroups.includes(g.id) ? 'checked' : ''}> ${esc(g.name || g.id)}</label>`).join('') || 'You are in no groups.'
   el.querySelectorAll('.evgrp').forEach(c => c.addEventListener('change', () => {
     trackedGroups = Array.from(el.querySelectorAll('.evgrp')).filter(x => x.checked).map(x => x.dataset.id)
@@ -4833,7 +4834,7 @@ document.querySelector('[data-tab="pawprints"]').addEventListener('click', loadP
 async function loadMyGroups () {
   const el = $('myGroupsList'); el.textContent = tl('Loading…')
   const r = await api.vrchatGroups()
-  if (!r.ok) { el.textContent = (r.error || tl('Could not load')) + ' - log in on the VRChat tab.'; return }
+  if (!r.ok) { el.textContent = (r.error || tl('Could not load')) + ' - ' + tl('log in on the VRChat tab.'); return }
   if (!r.groups.length) { el.textContent = tl('You are in no groups.'); return }
   _pageState.mygroups = 0
   renderPaged(el, r.groups, 24, groupCard, 'mygroups', 'card-grid')
@@ -4849,13 +4850,13 @@ async function loadMyContent (kind) {
   if (kind === 'avatars') {
     const r = await api.vrchatMyAvatars()
     if (request !== myContentLoad) return
-    if (!r.ok) { el.textContent = (r.error || tl('Could not load')) + ' - log in on the VRChat tab.'; return }
-    el.innerHTML = r.avatars.length ? `${r.partial ? '<div class="muted" style="font-size:.75rem;margin-bottom:8px">Only part of the list loaded (VRChat stopped answering partway) - refresh to try again.</div>' : ''}<div class="card-grid">${r.avatars.map(a => `<div class="mini-card" data-kind="avatar" data-id="${esc(a.id)}" style="cursor:pointer;flex-direction:column;align-items:stretch"><div style="display:flex;gap:9px;align-items:center"><img src="${imgAttr(a.image || 'assets/logo.png')}" referrerpolicy="no-referrer" loading="lazy" decoding="async" /><div style="min-width:0"><div class="nm">${esc(a.name)}</div><div class="muted" style="font-size:.72rem">${esc(a.releaseStatus || '')}</div></div></div><div class="row" style="margin-top:6px;gap:6px"><button class="btn av-switch" data-id="${esc(a.id)}" style="padding:3px 10px;font-size:.72rem">Wear</button><button class="btn ghost content-image" data-image-kind="avatar" data-id="${esc(a.id)}" style="padding:3px 10px;font-size:.72rem">Change image</button><button class="btn danger av-del" data-id="${esc(a.id)}" data-name="${esc(a.name)}" style="padding:3px 10px;font-size:.72rem">Delete</button></div></div>`).join('')}</div>` : 'No avatars.'
+    if (!r.ok) { el.textContent = (r.error || tl('Could not load')) + ' - ' + tl('log in on the VRChat tab.'); return }
+    el.innerHTML = r.avatars.length ? `${r.partial ? '<div class="muted" style="font-size:.75rem;margin-bottom:8px">Only part of the list loaded (VRChat stopped answering partway) - refresh to try again.</div>' : ''}<div class="card-grid">${r.avatars.map(a => `<div class="mini-card" data-kind="avatar" data-id="${esc(a.id)}" style="cursor:pointer;flex-direction:column;align-items:stretch"><div style="display:flex;gap:9px;align-items:center"><img src="${imgAttr(a.image || 'assets/logo.png')}" referrerpolicy="no-referrer" loading="lazy" decoding="async" /><div style="min-width:0"><div class="nm">${esc(a.name)}</div><div class="muted" style="font-size:.72rem">${esc(a.releaseStatus || '')}</div></div></div><div class="row" style="margin-top:6px;gap:6px"><button class="btn av-switch" data-id="${esc(a.id)}" style="padding:3px 10px;font-size:.72rem">Wear</button><button class="btn ghost content-image" data-image-kind="avatar" data-id="${esc(a.id)}" style="padding:3px 10px;font-size:.72rem">Change image</button><button class="btn danger av-del" data-id="${esc(a.id)}" data-name="${esc(a.name)}" style="padding:3px 10px;font-size:.72rem">Delete</button></div></div>`).join('')}</div>` : tl('No avatars.')
   } else {
     const r = await api.vrchatMyWorlds()
     if (request !== myContentLoad) return
-    if (!r.ok) { el.textContent = (r.error || tl('Could not load')) + ' - log in on the VRChat tab.'; return }
-    el.innerHTML = r.worlds.length ? `${r.partial ? '<div class="muted" style="font-size:.75rem;margin-bottom:8px">Only part of the list loaded (VRChat stopped answering partway) - refresh to try again.</div>' : ''}<div class="card-grid">${r.worlds.map(w => `<div>${worldCard(w)}<button class="btn ghost content-image" data-image-kind="world" data-id="${esc(w.id)}" style="margin-top:6px">Change image</button></div>`).join('')}</div>` : 'No worlds uploaded.'
+    if (!r.ok) { el.textContent = (r.error || tl('Could not load')) + ' - ' + tl('log in on the VRChat tab.'); return }
+    el.innerHTML = r.worlds.length ? `${r.partial ? '<div class="muted" style="font-size:.75rem;margin-bottom:8px">Only part of the list loaded (VRChat stopped answering partway) - refresh to try again.</div>' : ''}<div class="card-grid">${r.worlds.map(w => `<div>${worldCard(w)}<button class="btn ghost content-image" data-image-kind="world" data-id="${esc(w.id)}" style="margin-top:6px">Change image</button></div>`).join('')}</div>` : tl('No worlds uploaded.')
   }
 }
 document.querySelectorAll('[data-ctab]').forEach(b => b.addEventListener('click', () => {
@@ -4870,7 +4871,7 @@ $('myContentBody').addEventListener('click', async e => {
   const sw = e.target.closest('.av-switch'); const del = e.target.closest('.av-del')
   if (sw) { sw.textContent = '…'; const r = await api.vrchatSelectAvatar(sw.dataset.id); sw.textContent = r.ok ? '✓ Worn' : '✗'; if (!r.ok) console.warn(r.error) }
   if (del) {
-    const ok = await confirmDialog(`Delete avatar “${del.dataset.name}”? This cannot be undone.`)
+    const ok = await confirmDialog(tl('Delete avatar “{name}”? This cannot be undone.', { name: del.dataset.name }))
     if (!ok) return
     del.textContent = '…'; const r = await api.vrchatDeleteAvatar(del.dataset.id)
     if (r.ok) loadMyContent('avatars'); else { del.textContent = tl('Delete'); notifyIssue('Delete failed: ' + (r.error || '')) }
@@ -4881,7 +4882,7 @@ $('myContentBody').addEventListener('click', async e => {
 async function loadInventory (kind) {
   const el = $('invGrid'); el.textContent = tl('Loading…')
   const r = kind === 'prints' ? await api.vrchatPrints() : await api.vrchatInventory(kind)
-  if (!r.ok) { el.textContent = (r.error || 'failed') + ' - log in on the VRChat tab.'; return }
+  if (!r.ok) { el.textContent = (r.error || 'failed') + ' - ' + tl('log in on the VRChat tab.'); return }
   if (!r.items.length) { el.textContent = tl('Nothing here.'); return }
   el.innerHTML = r.items.map(i => `<div class="mini-card" title="${esc(i.name)}" style="flex-direction:column;align-items:stretch;padding:0;overflow:hidden"><img data-src="${esc(i.url)}" src="assets/logo.png" referrerpolicy="no-referrer" loading="lazy" decoding="async" style="width:100%;height:100px;object-fit:cover" /></div>`).join('')
   // Proxy the auth-gated VRChat images → data URLs (sequential to avoid hammering).
@@ -4924,7 +4925,7 @@ function renderAvatarResults () {
   const platform = $('avPlatform').value; const words = $('avFilter').value.trim().toLowerCase()
   const list = avState.avatars.filter(a => (!platform || a.platforms.includes(platform)) && (!words || `${a.name} ${a.author} ${a.description}`.toLowerCase().includes(words)))
   // Some sources answer with a thousand avatars: draw them in steps.
-  $('avResults').innerHTML = list.slice(0, avState.shown).map(avatarResultCard).join('') || `<div class="muted">${avState.avatars.length ? 'Nothing matches the filters. Some sources don\'t say which platforms an avatar works on.' : 'No results.'}</div>`
+  $('avResults').innerHTML = list.slice(0, avState.shown).map(avatarResultCard).join('') || `<div class="muted">${avState.avatars.length ? tl('Nothing matches the filters. Some sources don\'t say which platforms an avatar works on.') : tl('No results.')}</div>`
   $('avMore').style.display = list.length > avState.shown || avState.more ? '' : 'none'
   return list.length
 }
@@ -4968,8 +4969,8 @@ async function loadMessages () {
   const el = $('msgList'); el.textContent = tl('Loading…')
   const type = $('msgType').value
   const r = await api.vrchatMessages(type)
-  if (!r.ok) { el.textContent = (r.error || 'failed') + ' - log in on the VRChat tab.'; return }
-  el.innerHTML = r.messages.map(m => `<div class="row" style="margin:6px 0"><input type="text" class="msg-in" data-slot="${esc(m.slot)}" value="${esc(m.message || '')}" style="flex:1" /><button class="btn ghost msg-save" data-slot="${esc(m.slot)}" style="padding:4px 10px;font-size:.74rem">Save</button></div>`).join('') || 'No message slots.'
+  if (!r.ok) { el.textContent = (r.error || 'failed') + ' - ' + tl('log in on the VRChat tab.'); return }
+  el.innerHTML = r.messages.map(m => `<div class="row" style="margin:6px 0"><input type="text" class="msg-in" data-slot="${esc(m.slot)}" value="${esc(m.message || '')}" style="flex:1" /><button class="btn ghost msg-save" data-slot="${esc(m.slot)}" style="padding:4px 10px;font-size:.74rem">Save</button></div>`).join('') || tl('No message slots.')
   el.querySelectorAll('.msg-save').forEach(b => b.addEventListener('click', async () => {
     const inp = [...el.querySelectorAll('.msg-in')].find(x => x.dataset.slot === b.dataset.slot)
     if (!inp) return
@@ -4989,21 +4990,21 @@ async function doSearch () {
   if (type === 'friends') {
     const ql = q.toLowerCase()
     const all = [...(rbFriendsCache.online || []), ...(rbFriendsCache.offline || [])].filter(f => String(f.displayName || '').toLowerCase().includes(ql))
-    el.innerHTML = all.length ? `<div class="card-grid">${all.map(f => `<div class="mini-card" data-kind="user" data-id="${esc(f.id)}" style="cursor:pointer"><img src="${imgAttr(f.image || 'assets/logo.png')}" referrerpolicy="no-referrer" loading="lazy" decoding="async" /><div style="min-width:0"><div class="nm">${esc(f.displayName)}</div><div class="muted" style="font-size:.72rem">${esc(fmtLocation(f.location))}</div></div></div>`).join('')}</div>` : 'No matching friends (open the friends panel once to load them).'
+    el.innerHTML = all.length ? `<div class="card-grid">${all.map(f => `<div class="mini-card" data-kind="user" data-id="${esc(f.id)}" style="cursor:pointer"><img src="${imgAttr(f.image || 'assets/logo.png')}" referrerpolicy="no-referrer" loading="lazy" decoding="async" /><div style="min-width:0"><div class="nm">${esc(f.displayName)}</div><div class="muted" style="font-size:.72rem">${esc(fmtLocation(f.location))}</div></div></div>`).join('')}</div>` : tl('No matching friends (open the friends panel once to load them).')
     return
   }
   if (type === 'users') {
     const r = await api.vrchatSearchUsers(q)
     if (!r.ok) { el.textContent = r.error || tl('Search failed'); return }
-    el.innerHTML = r.users.length ? `<div class="card-grid">${r.users.map(u => `<div class="mini-card" data-kind="user" data-id="${esc(u.id)}" style="cursor:pointer"><img src="${imgAttr(u.image || 'assets/logo.png')}" referrerpolicy="no-referrer" loading="lazy" decoding="async" /><div style="min-width:0"><div class="nm">${esc(u.displayName)}</div><div class="muted" style="font-size:.72rem">${esc(u.statusDescription || u.status || '')}</div></div></div>`).join('')}</div>` : 'No users found.'
+    el.innerHTML = r.users.length ? `<div class="card-grid">${r.users.map(u => `<div class="mini-card" data-kind="user" data-id="${esc(u.id)}" style="cursor:pointer"><img src="${imgAttr(u.image || 'assets/logo.png')}" referrerpolicy="no-referrer" loading="lazy" decoding="async" /><div style="min-width:0"><div class="nm">${esc(u.displayName)}</div><div class="muted" style="font-size:.72rem">${esc(u.statusDescription || u.status || '')}</div></div></div>`).join('')}</div>` : tl('No users found.')
   } else if (type === 'worlds') {
     const r = await api.vrchatSearchWorlds(q)
     if (!r.ok) { el.textContent = r.error || tl('Search failed'); return }
-    el.innerHTML = r.worlds.length ? `<div class="card-grid">${r.worlds.map(worldCard).join('')}</div>` : 'No worlds found.'
+    el.innerHTML = r.worlds.length ? `<div class="card-grid">${r.worlds.map(worldCard).join('')}</div>` : tl('No worlds found.')
   } else {
     const r = await api.vrchatSearchGroups(q)
     if (!r.ok) { el.textContent = r.error || tl('Search failed'); return }
-    el.innerHTML = r.groups.length ? `<div class="card-grid">${r.groups.map(groupCard).join('')}</div>` : 'No groups found.'
+    el.innerHTML = r.groups.length ? `<div class="card-grid">${r.groups.map(groupCard).join('')}</div>` : tl('No groups found.')
   }
 }
 $('searchBtn').addEventListener('click', doSearch)
@@ -5056,7 +5057,7 @@ async function openUserByName (name, anchorEl) {
     const users = (r && r.ok && r.users) || []
     const exact = users.find(u => String(u.displayName || '').toLowerCase() === String(name).toLowerCase())
     if (exact && exact.id) openUserModal(exact.id)
-    else if (anchorEl) { anchorEl.textContent = old; anchorEl.title = 'No VRChat user found by that name' }
+    else if (anchorEl) { anchorEl.textContent = old; anchorEl.title = tl('No VRChat user found by that name') }
   } catch (_) { /* ignore */ }
   finally { if (anchorEl && anchorEl.textContent === '…') anchorEl.textContent = old }
 }
@@ -5087,9 +5088,9 @@ let histKeepDays = '0'
 api.getSetting('historyKeepDays', 0).then(v => { histKeepDays = $('histKeep').value = String(v || 0) })
 $('histKeep').addEventListener('change', async e => {
   const days = e.target.value; const label = e.target.selectedOptions[0].textContent
-  if (days !== '0' && !await confirmDialog(`Keep only the last ${label} of history? Older entries are deleted now and every time the app starts. This can't be undone. Terrors of Nowhere rounds are kept.`)) { e.target.value = histKeepDays; return }
+  if (days !== '0' && !await confirmDialog(tl('Keep only the last {time} of history? Older entries are deleted now and every time the app starts. This can\'t be undone. Terrors of Nowhere rounds are kept.', { time: label }))) { e.target.value = histKeepDays; return }
   const gone = await api.historyKeepDays(Number(days)); histKeepDays = days
-  toast(gone ? `<b>${Number(gone)} old entries deleted</b>` : '<b>Saved</b>')
+  toast(gone ? `<b>${tl('{n} old entries deleted', { n: Number(gone) })}</b>` : `<b>${tl('Saved')}</b>`)
   loadHistory()
 })
 $('histClear').addEventListener('click', async () => { await api.historyClear(); loadHistory() })
@@ -5177,7 +5178,7 @@ async function loadFeed () {
   const el = $('feedList'); el.textContent = tl('Loading…')
   api.feedPipelineStatus().then(s => setText('feedPipeline', 'live feed: ' + (PIPELINE_LABEL[s] || s))).catch(() => {})
   const rows = await api.feedList({ type: $('feedType').value || undefined, search: $('feedSearch').value.trim() || undefined, limit: 400 })
-  el.innerHTML = rows && rows.length ? rows.map(feedRowHtml).join('') : 'No friend activity yet - log into VRChat and keep the app open.'
+  el.innerHTML = rows && rows.length ? rows.map(feedRowHtml).join('') : tl('No friend activity yet - log into VRChat and keep the app open.')
 }
 $('feedRefresh').addEventListener('click', loadFeed)
 $('feedType').addEventListener('change', loadFeed)
@@ -5242,12 +5243,12 @@ function parseVrcId (s) {
 }
 $('idLoadBtn').addEventListener('click', () => {
   const p = parseVrcId($('idLoadInput').value)
-  if (!p) { setText('idLoadOut', 'No usr_/wrld_/grp_ id found in that text.'); return }
+  if (!p) { setText('idLoadOut', tl('No usr_/wrld_/grp_ id found in that text.')); return }
   setText('idLoadOut', `Opening ${p.type}…`)
   if (p.type === 'user') openUserModal(p.id)
   else if (p.type === 'world') openWorldModal(p.id)
   else if (p.type === 'group') openGroupModal(p.id)
-  else setText('idLoadOut', 'Avatars of other users can’t be opened (VRChat API restricts them).')
+  else setText('idLoadOut', tl('Avatars of other users can’t be opened (VRChat API restricts them).'))
 })
 $('idLoadInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('idLoadBtn').click() })
 
@@ -5290,10 +5291,10 @@ async function bindDmLocalFav (type, id, name, image) {
     if (already) {
       const list = await api.localFavList({ type })
       const row = (list || []).find(f => f.vrchat_id === id)
-      if (row && await confirmDialog(`Remove "${name || id}" from Local Favorites?`)) await api.localFavRemove(row.id)
+      if (row && await confirmDialog(tl('Remove "{name}" from Local Favorites?', { name: name || id }))) await api.localFavRemove(row.id)
     } else {
-      if (type === 'avatar' && !(await canLocalFavAvatars())) { toast('<b>VRC+ required</b><br>Local Favorites for avatars needs an active VRChat Plus subscription.'); return }
-      const note = await promptDialog(`Note for "${name || id}" (optional)`, '')
+      if (type === 'avatar' && !(await canLocalFavAvatars())) { toast(`<b>${tl('VRC+ required')}</b><br>${tl('Local Favorites for avatars needs an active VRChat Plus subscription.')}`); return }
+      const note = await promptDialog(tl('Note for "{name}" (optional)', { name: name || id }), '')
       if (note === null) return
       await api.localFavAdd({ type, vrchatId: id, displayName: name || '', imageUrl: image || '', note })
     }
@@ -5358,10 +5359,10 @@ function bindWorldInstance (worldId) {
     if (!loc) { const r = await api.vrchatCreateInstance(worldId, $('instAccess').value); if (!r.ok) { setText('instOut', tl('Error: ') + (r.error || 'failed')); return } lastInstance = r; loc = r.location }
     const ids = await pickFriends('Invite to instance')
     if (!ids.length) return
-    setText('instOut', `Inviting ${ids.length}…`)
+    setText('instOut', tl('Inviting {n}…', { n: ids.length }))
     let ok = 0
     for (const id of ids) { const res = await api.vrchatInvite(id, loc); if (res.ok) ok++ }
-    setText('instOut', `✅ Invited ${ok}/${ids.length}`)
+    setText('instOut', tl('✅ Invited {a}/{b}', { a: ok, b: ids.length }))
   })
 }
 async function openGroupModal (id) {
@@ -5383,7 +5384,7 @@ async function openGroupModal (id) {
     if (!ids.length) return
     let ok = 0
     for (const id of ids) { const r = await api.vrchatGroupInvite(g.id, id); if (r.ok) ok++ }
-    setText('dmSub', `Invited ${ok}/${ids.length} to the group`)
+    setText('dmSub', tl('Invited {a}/{b} to the group', { a: ok, b: ids.length }))
   })
   $('grpMakeInst').addEventListener('click', () => makeGroupInstance(g))
   $('dmBody').innerHTML = (g.description ? `<div class="um-bio">${esc(g.description)}</div>` : '') + dmInfo([
@@ -5398,7 +5399,7 @@ async function openGroupModal (id) {
   groupModerationUi.render(g).catch(err => console.warn('group moderation:', err.message))
   loadGroupExtras(g.id)
 }
-const groupModerationUi = createGroupModerationUi({ api, confirmDialog, formatTime: at => clockSync.format(new Date(at), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) })
+const groupModerationUi = createGroupModerationUi({ api, confirmDialog, tl, formatTime: at => clockSync.format(new Date(at), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) })
 // Build a quick world picker + access/region selectors and POST a group instance.
 async function makeGroupInstance (g) {
   let ov = $('giOverlay')
@@ -5469,13 +5470,13 @@ async function loadGroupExtras (gid) {
     $('grpMembers').querySelectorAll('.rb-friend').forEach(row => row.addEventListener('click', () => openUserModal(row.dataset.id)))
   }
   const rr = await api.vrchatGroupRoles(gid)
-  if ($('grpRoles')) $('grpRoles').innerHTML = (rr.ok && rr.roles.length) ? rr.roles.map(r => `<span class="tagchip">${esc(r.name)}</span>`).join(' ') : (rr.ok ? 'No roles.' : esc(rr.error))
+  if ($('grpRoles')) $('grpRoles').innerHTML = (rr.ok && rr.roles.length) ? rr.roles.map(r => `<span class="tagchip">${esc(r.name)}</span>`).join(' ') : (rr.ok ? tl('No roles.') : esc(rr.error))
   const pr = await api.vrchatGroupPosts(gid)
-  if ($('grpPosts')) $('grpPosts').innerHTML = (pr.ok && pr.posts.length) ? pr.posts.map(p => `<div style="padding:5px 0;border-top:1px solid var(--border)"><b>${esc(p.title || 'Post')}</b><div class="muted" style="font-size:.78rem">${esc(p.text || '')}</div></div>`).join('') : 'No posts.'
+  if ($('grpPosts')) $('grpPosts').innerHTML = (pr.ok && pr.posts.length) ? pr.posts.map(p => `<div style="padding:5px 0;border-top:1px solid var(--border)"><b>${esc(p.title || 'Post')}</b><div class="muted" style="font-size:.78rem">${esc(p.text || '')}</div></div>`).join('') : tl('No posts.')
   const gal = await api.vrchatGroupGalleries(gid)
   if (gal.ok && gal.galleries.length) {
     const imgs = await api.vrchatGroupGalleryImages(gid, gal.galleries[0].id)
-    if ($('grpGallery')) $('grpGallery').innerHTML = (imgs.ok && imgs.images.length) ? `<div class="card-grid">${imgs.images.map(u => `<img src="${imgAttr(u)}" referrerpolicy="no-referrer" loading="lazy" decoding="async" style="width:100%;height:110px;object-fit:cover;border-radius:8px" />`).join('')}</div>` : 'No images.'
+    if ($('grpGallery')) $('grpGallery').innerHTML = (imgs.ok && imgs.images.length) ? `<div class="card-grid">${imgs.images.map(u => `<img src="${imgAttr(u)}" referrerpolicy="no-referrer" loading="lazy" decoding="async" style="width:100%;height:110px;object-fit:cover;border-radius:8px" />`).join('')}</div>` : tl('No images.')
   } else if ($('grpGallery')) setText('grpGallery', tl('No galleries.'))
 }
 
@@ -5585,8 +5586,8 @@ function renderHomeFriendsOnline () {
     ? rbFriendsCache.online.length
     : null
   setText('homeFriendsOnline', count == null ? ' - ' : String(count))
-  setText('rbOnlineBadge', count == null ? ' - online' : `${count} online`)
-  if ($('rbOnlineBadge')) $('rbOnlineBadge').title = count == null ? 'Sign into VRChat to load friends' : `${count} online / ${count + rbFriendsCache.offline.length} friends (including website users)`
+  setText('rbOnlineBadge', count == null ? ' - online' : tl('{n} online', { n: count }))
+  if ($('rbOnlineBadge')) $('rbOnlineBadge').title = count == null ? tl('Sign into VRChat to load friends') : `${count} online / ${count + rbFriendsCache.offline.length} friends (including website users)`
 }
 function resetFriendsCache () {
   rbFriendsCache = { online: [], offline: [] }
@@ -5598,8 +5599,8 @@ function resetFriendsCache () {
 }
 // Pages fill themselves again when opened. Until then they must not show the previous account.
 function clearAccountPages () {
-  for (const id of ['myGroupsList', 'myContentBody', 'invGrid', 'msgList', 'eventGroups', 'eventList']) $(id).textContent = 'Open this tab again to load it for this account.'
-  if (favState.source === 'official') { favLoadSeq++; favState.selected.clear(); setText('favPageBody', 'Open this tab again to load it for this account.') }
+  for (const id of ['myGroupsList', 'myContentBody', 'invGrid', 'msgList', 'eventGroups', 'eventList']) $(id).textContent = tl('Open this tab again to load it for this account.')
+  if (favState.source === 'official') { favLoadSeq++; favState.selected.clear(); setText('favPageBody', tl('Open this tab again to load it for this account.')) }
   myContentLoad++
   notifCache = []
   for (const id of ['peStatusDesc', 'peBio', 'pePronouns', 'peBioLinks']) $(id).value = ''
@@ -5848,7 +5849,7 @@ async function renderMTab (tab) {
     const ns = $('umNoteSave')
     if (ns) ns.addEventListener('click', async () => { setText('umNoteOut', tl('Saving…')); const r = await api.vrchatSetNote(u.id, $('umNote').value); setText('umNoteOut', r.ok ? '✅ Saved' : tl('Error: ') + (r.error || 'failed')) })
     const si = $('umSelfInvite')
-    if (si) si.addEventListener('click', async () => { setText('umActionOut', tl('Inviting…')); const r = await api.vrchatInviteSelf(si.dataset.loc); setText('umActionOut', r && r.ok ? '✅ Invited yourself - accept it in VRChat' : tl('Error: ') + ((r && r.error) || 'failed')) })
+    if (si) si.addEventListener('click', async () => { setText('umActionOut', tl('Inviting…')); const r = await api.vrchatInviteSelf(si.dataset.loc); setText('umActionOut', r && r.ok ? tl('✅ Invited yourself - accept it in VRChat') : tl('Error: ') + ((r && r.error) || 'failed')) })
     const cu = $('umCopyUrl')
     if (cu) cu.addEventListener('click', async () => { await api.clipboardWrite(cu.dataset.url); cu.textContent = tl('Copied ✓'); setTimeout(() => { cu.textContent = tl('📋 Copy world URL') }, 1500) })
     // Time-together / last-seen from local History (matched by display name).
@@ -5983,7 +5984,7 @@ async function refreshUmFavBtn () {
   const r = await api.vrchatFavFriendIds()
   const fav = r.ok && r.ids.includes(umCurrentId)
   $('umFav').classList.toggle('active', !!fav)
-  $('umFav').title = fav ? 'Official VRChat Favorite (click to remove)' : 'Official VRChat Favorite'
+  $('umFav').title = fav ? tl('Official VRChat Favorite (click to remove)') : tl('Official VRChat Favorite')
 }
 $('umFav').addEventListener('click', async () => {
   if (!umCurrentId) return
@@ -6005,12 +6006,12 @@ $('umLocalFav').addEventListener('click', async () => {
   if (already) {
     const list = await api.localFavList({ type: 'friend' })
     const row = (list || []).find(f => f.vrchat_id === umCurrentId)
-    if (row && await confirmDialog(`Remove ${umUser.displayName || 'this person'} from Local Favorites?`)) {
+    if (row && await confirmDialog(tl('Remove "{name}" from Local Favorites?', { name: umUser.displayName || tl('this person') }))) {
       await api.localFavRemove(row.id)
       setText('umActionOut', tl('☆ Removed from Local Favorites'))
     }
   } else {
-    const note = await promptDialog(`Note for ${umUser.displayName || 'this person'} (optional)`, '')
+    const note = await promptDialog(tl('Note for "{name}" (optional)', { name: umUser.displayName || tl('this person') }), '')
     if (note === null) return
     await api.localFavAdd({ type: 'friend', vrchatId: umCurrentId, displayName: umUser.displayName || '', imageUrl: avatarUrls(umUser)[0] || '', note })
     setText('umActionOut', tl('★ Added to Local Favorites'))
@@ -6067,7 +6068,7 @@ let _updateInfo = null
 function showUpdate (info) {
   _updateInfo = info
   if (!$('updateModal')) return
-  setText('updateText', `You're on v${info.current}. Version v${info.latest} is available on GitHub.`)
+  setText('updateText', tl('You\'re on v{a}. Version v{b} is available on GitHub.', { a: info.current, b: info.latest }))
   if ($('updateNotes')) {
     if (info.notes) { $('updateNotes').innerHTML = mdToHtml(info.notes); $('updateNotes').style.display = 'block' } else { $('updateNotes').style.display = 'none' }
   }
@@ -6087,14 +6088,14 @@ if ($('updateInstall')) $('updateInstall').addEventListener('click', async () =>
   btn.disabled = true
   if (laterBtn) laterBtn.disabled = true
   if ($('updateProgressWrap')) $('updateProgressWrap').style.display = 'block'
-  setText('updateProgressText', 'Opening the updater - KitsuNexus will close, and a separate updater window will show download and install progress…')
+  setText('updateProgressText', tl('Opening the updater - KitsuNexus will close, and a separate updater window will show download and install progress…'))
   try {
     // The standalone updater window takes it from here (download progress,
     // installing, relaunching) - this app quits itself right after this
     // call succeeds.
     await api.updateStart({ url: _updateInfo.updateAssetUrl, name: _updateInfo.updateAssetName, version: _updateInfo.latest })
   } catch (err) {
-    setText('updateProgressText', `Update failed: ${err.message}`)
+    setText('updateProgressText', tl('Update failed: {error}', { error: err.message }))
     btn.disabled = false
     if (laterBtn) laterBtn.disabled = false
   }
@@ -6112,7 +6113,7 @@ document.addEventListener('click', e => {
 })
 let _aboutLoaded = false
 async function loadAbout () {
-  try { const v = await api.appVersion(); setText('aboutVersion', `version ${v}`) } catch (_) {}
+  try { const v = await api.appVersion(); setText('aboutVersion', tl('version {n}', { n: v })) } catch (_) {}
   if (_aboutLoaded) return
   _aboutLoaded = true
   // Contributors (auto-detected from GitHub)
@@ -6158,7 +6159,7 @@ async function loadAbout () {
       } else if (r && !r.ok) {
         el.innerHTML = ''
         console.warn('appSupporters failed:', r.error)
-        setText('aboutSupporters', 'Could not load supporters (offline?).')
+        setText('aboutSupporters', tl('Could not load supporters (offline?).'))
       } else {
         el.innerHTML = ''
         setText('aboutSupporters', tl('No supporters linked yet - be the first!'))
@@ -6180,7 +6181,7 @@ async function checkForUpdatesNow () {
     ].join('  ·  '))
   }
   if (!r || !r.ok) { if (el) el.textContent = `Could not check${r && r.error ? ': ' + r.error : ' (offline?)'}.`; return }
-  if (r.available) { if (el) el.textContent = `🎉 v${r.latest}${r.latestIsNightly ? ' (nightly)' : ''} is available!`; showUpdate(r); return }
+  if (r.available) { if (el) el.textContent = tl('🎉 v{n} is available!', { n: r.latest + (r.latestIsNightly ? ' (nightly)' : '') }); showUpdate(r); return }
   if (el) {
     el.textContent = r.channel === 'stable' && r.currentIsNightly
       ? `✓ You're on a nightly build (v${r.current}), newer than the latest stable. You'll get the next stable release when it's newer.`
@@ -6246,19 +6247,19 @@ async function loadProfileEditor () {
 $('peLoad').addEventListener('click', loadProfileEditor)
 // Fills the editor only. Nothing reaches VRChat until you press its save button.
 async function copyProfileToDraft (u) {
-  if (!await confirmDialog(`Put the bio, links and pronouns of ${u.displayName} into your profile editor? Nothing is sent to VRChat until you save there.`)) return
+  if (!await confirmDialog(tl('Put the bio, links and pronouns of {name} into your profile editor? Nothing is sent to VRChat until you save there.', { name: u.displayName }))) return
   if (!_bioLoaded) await loadProfileEditor()
   if (!_bioLoaded) { setText('umActionOut', tl('Log in on the VRChat tab first.')); return }
   $('peBio').value = u.bio || ''
   $('peBioLinks').value = (u.bioLinks || []).filter(Boolean).slice(0, 3).join('\n')
   $('pePronouns').value = u.pronouns || ''
-  setText('peOut', `Draft copied from ${u.displayName}. Check it, then save - or Load to get yours back.`)
+  setText('peOut', tl('Draft copied from {name}. Check it, then save - or Load to get yours back.', { name: u.displayName }))
   setText('umActionOut', tl('✅ Copied into your profile editor (not saved yet)'))
 }
 $('peSave').addEventListener('click', async () => {
   // Never send bio unless it was loaded first — sending an empty string wipes the bio.
   if (!_bioLoaded) {
-    setText('peOut', 'Please click "Load" first so your bio is fetched before saving.')
+    setText('peOut', tl('Please click "Load" first so your bio is fetched before saving.'))
     return
   }
   setText('peOut', tl('Saving…'))
@@ -6284,7 +6285,7 @@ async function chooseManagedImage (target, button, output) {
     await closeManagedImagePreview()
     setText(output, tl('Choose an image to preview…'))
     const result = await api.vrchatImageChoose(target)
-    if (!result.ok) { setText(output, result.canceled ? '' : result.error || 'Could not prepare image.'); return }
+    if (!result.ok) { setText(output, result.canceled ? '' : result.error || tl('Could not prepare image.')); return }
     managedImagePreview = { ...result, output }
     const label = { icon: 'Profile picture', banner: 'Profile banner', avatar: 'Avatar thumbnail', world: 'World thumbnail' }[result.kind]
     setText('imageUploadTitle', `Preview ${label.toLowerCase()}`)
@@ -6335,13 +6336,13 @@ async function loadBioPresets () {
   $('peBioPreset').innerHTML = '<option value=""> - bio prefabs - </option>' + ps.map((p, i) => `<option value="${i}">${esc(p.name)}</option>`).join('')
 }
 $('peBioSave').addEventListener('click', async () => {
-  const name = await promptDialog('Bio prefab name:')
+  const name = await promptDialog(tl('Bio prefab name:'))
   if (!name) return
   const ps = await api.getSetting('bioPresets', [])
   ps.push({ name, bio: $('peBio').value })
   await api.saveSetting('bioPresets', ps)
   loadBioPresets()
-  setText('peOut', `💾 Saved bio prefab "${name}"`)
+  setText('peOut', tl('💾 Saved bio prefab "{name}"', { name }))
 })
 $('peBioLoad').addEventListener('click', async () => {
   const i = $('peBioPreset').value; if (i === '') return
@@ -6361,7 +6362,7 @@ async function loadStatusPresets () {
   $('pePreset').innerHTML = '<option value=""> - saved presets - </option>' + presets.map((p, i) => `<option value="${i}">${esc(p.name)}</option>`).join('')
 }
 $('pePresetSave').addEventListener('click', async () => {
-  const name = await promptDialog('Preset name:')
+  const name = await promptDialog(tl('Preset name:'))
   if (!name) return
   const presets = await api.getSetting('statusPresets', [])
   presets.push({ name, status: $('peStatus').value, desc: $('peStatusDesc').value })
@@ -6373,7 +6374,7 @@ $('pePresetApply').addEventListener('click', async () => {
   const p = (await api.getSetting('statusPresets', []))[i]; if (!p) return
   $('peStatus').value = p.status; $('peStatusDesc').value = p.desc || ''
   const r = await api.vrchatUpdateProfile({ status: p.status, statusDescription: p.desc || '' })
-  setText('peOut', r.ok ? `✅ Applied "${p.name}"` : tl('Error: ') + (r.error || 'failed'))
+  setText('peOut', r.ok ? tl('✅ Applied "{name}"', { name: p.name }) : tl('Error: ') + (r.error || 'failed'))
 })
 $('pePresetDel').addEventListener('click', async () => {
   const i = $('pePreset').value; if (i === '') return
@@ -6412,7 +6413,7 @@ $('startLaunch').addEventListener('click', async () => {
   api.saveSetting('startWithVrc', $('startWithVrc').checked)
   setText('startOut', tl('Launching…'))
   const r = await api.appsLaunch(paths, $('startWithVrc').checked)
-  setText('startOut', r.ok ? `✅ Launched ${r.launched} app(s)` : tl('Error'))
+  setText('startOut', r.ok ? tl('✅ Launched {n} app(s)', { n: r.launched }) : tl('Error'))
 })
 
 /* ---------------- crash recovery + moderation list ---------------- */
@@ -6420,7 +6421,7 @@ $('autoRejoin').addEventListener('change', e => { api.saveSetting('autoRejoin', 
 async function loadModerations () {
   const el = $('modList'); el.textContent = tl('Loading…')
   const r = await api.vrchatModerations()
-  if (!r.ok) { el.textContent = (r.error || 'failed') + ' - log in on the VRChat tab.'; return }
+  if (!r.ok) { el.textContent = (r.error || 'failed') + ' - ' + tl('log in on the VRChat tab.'); return }
   if (!r.moderations.length) { el.textContent = tl('No blocked or muted users.'); return }
   _pageState.mod = 0
   renderPaged(el, r.moderations, 50, m => `<div class="row" style="justify-content:space-between;padding:3px 0"><span>${m.type === 'block' ? '🚫' : '🔇'} ${esc(m.targetName || m.targetUserId)}</span><button class="btn ghost mod-un" data-id="${esc(m.targetUserId)}" data-type="${esc(m.type)}" style="padding:3px 9px;font-size:.72rem">Remove</button></div>`, 'mod', '', c => c.querySelectorAll('.mod-un').forEach(b => { b.onclick = async () => { b.textContent = '…'; await api.vrchatUnmoderate(b.dataset.id, b.dataset.type); loadModerations() } }))
@@ -6433,19 +6434,21 @@ async function refreshDataUndo () { $('dataUndo').style.display = await api.data
 refreshDataUndo()
 $('dataExport').addEventListener('click', async () => {
   const includeSecrets = $('dataSecrets').checked
-  if (includeSecrets && !await confirmDialog('This file will contain your API keys and passwords as readable text. Anyone who gets the file can use them. Export anyway?')) return
+  if (includeSecrets && !await confirmDialog(tl('This file will contain your API keys and passwords as readable text. Anyone who gets the file can use them. Export anyway?'))) return
   const r = await api.dataExport({ includeSecrets })
-  setText('dataOut', !r.ok ? dataError(r) : `✅ Saved to ${r.path}${r.leftOut ? ` - ${r.leftOut} keys/passwords were left out` : ''}`)
+  setText('dataOut', !r.ok ? dataError(r) : tl('✅ Saved to {path}', { path: r.path }) + (r.leftOut ? ' - ' + tl('{n} keys/passwords were left out', { n: r.leftOut }) : ''))
 })
 $('dataImport').addEventListener('click', async () => {
   const plan = await api.dataImport()
   if (!plan.ok) { setText('dataOut', dataError(plan)); return }
   if (!plan.changed.length && !plan.favorites && !plan.history) { setText('dataOut', tl('Nothing to import: your settings already match this backup.')); return }
-  const from = plan.createdAt ? ' from ' + clockSync.formatDate(new Date(plan.createdAt)) : ''
-  const names = plan.changed.slice(0, 12).join(', ') + (plan.changed.length > 12 ? ` and ${plan.changed.length - 12} more` : '')
-  const extra = [plan.favorites && `${plan.favorites} Local Favorites`, plan.history && `${plan.history} history entries`].filter(Boolean).join(' and ')
-  const favs = extra ? ` The ${extra} in it are merged with yours (undo does not take these out).` : ''
-  if (!await confirmDialog(`Restore the backup${from}? It changes ${plan.changed.length} settings${names ? ': ' + names : ''}. Keys missing from the backup keep their current value, and you can undo this.${favs}`)) { setText('dataOut', tl('Cancelled')); return }
+  const names = plan.changed.slice(0, 12).join(', ') + (plan.changed.length > 12 ? `… (+${plan.changed.length - 12})` : '')
+  const question = [
+    tl('Restore this backup? It changes {n} settings: {names}. Keys missing from the backup keep their current value, and you can undo this.', { n: plan.changed.length, names: names || '-' }),
+    (plan.favorites || plan.history) && tl('Its {a} Local Favorites and {b} history entries are added to yours; undo does not take these out.', { a: plan.favorites || 0, b: plan.history || 0 }),
+    plan.createdAt && tl('Backup from {date}.', { date: clockSync.formatDate(new Date(plan.createdAt)) })
+  ].filter(Boolean).join(' ')
+  if (!await confirmDialog(question)) { setText('dataOut', tl('Cancelled')); return }
   const r = await api.dataImportApply()
   setText('dataOut', r.ok ? tl('✅ Imported - restart to apply.') : tl('Error: ') + r.error)
   refreshDataUndo()
@@ -6468,12 +6471,12 @@ async function drawWidgets () {
     const name = document.createElement('strong'); name.textContent = w.name
     const more = document.createElement('div'); more.className = 'muted'; more.style.fontSize = '.72rem'
     const sees = w.error ? '' : w.permissions.length ? 'Sees: ' + w.permissions.join(' · ') : 'Sees no data'
-    more.textContent = w.error ? '⚠ ' + w.error : [w.version && 'v' + w.version, w.author && 'by ' + w.author, sees, w.changed && 'Files changed, needs your OK again'].filter(Boolean).join(' · ')
+    more.textContent = w.error ? '⚠ ' + w.error : [w.version && 'v' + w.version, w.author && 'by ' + w.author, sees, w.changed && tl('Files changed, needs your OK again')].filter(Boolean).join(' · ')
     info.append(name, more); row.append(info)
     if (!w.error) {
       const button = document.createElement('button'); button.className = 'btn ghost'; button.textContent = w.open ? tl('Close') : w.allowed ? tl('Open') : tl('Allow and open')
       button.addEventListener('click', async () => {
-        if (!w.open && !w.allowed && !await confirmDialog(`Open "${w.name}"${w.author ? ` by ${w.author}` : ''}? ${w.permissions.length ? 'It will see: ' + w.permissions.join('; ') + '.' : 'It will see none of your data.'} It can't use the internet or your files.`)) return
+        if (!w.open && !w.allowed && !await confirmDialog([tl('Open "{name}"?', { name: w.author ? `${w.name} (${w.author})` : w.name }), w.permissions.length ? tl('It will see: {list}.', { list: w.permissions.map(p => tl(p)).join('; ') }) : tl('It will see none of your data.'), tl('It can\'t use the internet or your files.')].join(' '))) return
         const r = await api.widgetsSet({ id: w.id, on: !w.open, hash: w.hash })
         setText('widgetsOut', r.ok ? '' : 'Error: ' + r.error); drawWidgets()
       })
@@ -6503,7 +6506,7 @@ $('packExport').addEventListener('click', async () => {
   const kinds = packTicked($('packKinds'))
   if (!kinds.length) { setText('packOut', tl('Tick what you want to share')); return }
   const r = await api.packExport({ title: $('packTitle').value, author: $('packAuthor').value, kinds })
-  setText('packOut', r.ok ? `✅ Saved to ${r.path}` : r.error === 'cancelled' ? tl('Cancelled') : tl('Error: ') + r.error)
+  setText('packOut', r.ok ? tl('✅ Saved to {path}', { path: r.path }) : r.error === 'cancelled' ? tl('Cancelled') : tl('Error: ') + r.error)
 })
 $('packOpen').addEventListener('click', async () => {
   const r = await api.packOpen()
@@ -6610,7 +6613,7 @@ function favOfficialCard (f, type, inCloud, groupLabel) {
 }
 function updateFavSelectionUi () {
   document.querySelectorAll('#favPageBody .fav-card').forEach(c => c.classList.toggle('selected', favState.selected.has(c.dataset.favId)))
-  setText('favSelectedCount', `${favState.selected.size} selected`)
+  setText('favSelectedCount', tl('{n} selected', { n: favState.selected.size }))
   $('favSelectAll').checked = favState.selected.size > 0 && favState.selected.size === document.querySelectorAll('#favPageBody .fav-select').length
 }
 let favLoadSeq = 0
@@ -6747,7 +6750,7 @@ $('favSelectAll').addEventListener('change', () => {
 })
 $('favBulkRemove').addEventListener('click', async () => {
   if (!favState.selected.size) return
-  if (!await confirmDialog(`Remove ${favState.selected.size} selected Local Favorite(s)?`)) return
+  if (!await confirmDialog(tl('Remove {n} selected Local Favorite(s)?', { n: favState.selected.size }))) return
   for (const id of favState.selected) await api.localFavRemove(id)
   loadFavoritesPage()
 })
@@ -6756,7 +6759,7 @@ $('favBulkMoveCloud').addEventListener('click', async () => {
   if (!favState.selected.size) return
   const cards = [...favState.selected].map(id => document.querySelector(`#favPageBody .fav-card[data-fav-id="${CSS.escape(id)}"] .fav-move-cloud`)).filter(Boolean)
   if (!cards.length) return
-  if (!await confirmDialog(`Move ${cards.length} selected favorite(s) to Local/Cloud Favorites and remove them from VRChat (frees up those slots)?`)) return
+  if (!await confirmDialog(tl('Move {n} selected favorite(s) to Local/Cloud Favorites and remove them from VRChat (frees up those slots)?', { n: cards.length }))) return
   $('favBulkMoveCloud').disabled = true
   let blocked = 0
   for (const c of cards) {
@@ -6765,7 +6768,7 @@ $('favBulkMoveCloud').addEventListener('click', async () => {
     await new Promise(res => setTimeout(res, 350))
   }
   $('favBulkMoveCloud').disabled = false
-  if (blocked) toast(`<b>VRC+ required</b><br>${blocked} avatar favorite(s) skipped - Local Favorites for avatars needs an active VRChat Plus subscription.`)
+  if (blocked) toast(`<b>${tl('VRC+ required')}</b><br>${tl('{n} avatar favorite(s) skipped.', { n: blocked })} ${tl('Local Favorites for avatars needs an active VRChat Plus subscription.')}`)
   loadFavoritesPage()
 })
 // Local/Cloud → back onto VRChat's official favorites ("restoring" a slot), for whatever's
@@ -6781,11 +6784,11 @@ $('favBulkRestore').addEventListener('click', async () => {
     const r = await api.vrchatFavGroups(type)
     const names = r.ok ? r.groups.map(g => g.displayName || g.name).join(', ') : ''
     const defaultGroup = selectedRows.find(f => f.type === type)?.collection || ''
-    const chosen = await promptDialog(`Which VRChat favorite group for ${type}s?${names ? ' (' + names + ')' : ''}`, defaultGroup)
+    const chosen = await promptDialog(tl('Which VRChat favorite group should these go into ({type})? {names}', { type, names }), defaultGroup)
     if (chosen === null) return
     groupByType[type] = chosen.trim() || undefined
   }
-  if (!await confirmDialog(`Add ${selectedRows.length} selected favorite(s) back to VRChat's official favorites?`)) return
+  if (!await confirmDialog(tl('Add {n} selected favorite(s) back to VRChat\'s official favorites?', { n: selectedRows.length }))) return
   $('favBulkRestore').disabled = true
   let added = 0, skipped = 0
   for (const f of selectedRows) {
@@ -6794,7 +6797,7 @@ $('favBulkRestore').addEventListener('click', async () => {
     await new Promise(res => setTimeout(res, 350))
   }
   $('favBulkRestore').disabled = false
-  toast(`<b>Restored to VRChat</b><br>${added} added${skipped ? `, ${skipped} skipped (already favorited, or that group is full)` : ''}`)
+  toast(`<b>${tl('Restored to VRChat')}</b><br>${tl('{n} added', { n: added })}${skipped ? ', ' + tl('{n} skipped (already favorited, or that group is full)', { n: skipped }) : ''}`)
   loadFavoritesPage()
 })
 $('favCopyAll').addEventListener('click', async () => {
@@ -6808,7 +6811,7 @@ $('favCopyAll').addEventListener('click', async () => {
     const r = await api.localFavAdd({ type: d.type, vrchatId: d.id, displayName: d.name, imageUrl: d.image, collection: d.group || 'default' })
     if (r.ok) added++
   }
-  toast(`<b>${added} copied to Local Favorites</b><br>${cards.length - added - left} were already there.${left ? ` ${left} avatars need VRC+.` : ''}`)
+  toast(`<b>${tl('{n} copied to Local Favorites', { n: added })}</b><br>${tl('{n} were already there.', { n: cards.length - added - left })}${left ? ' ' + tl('{n} avatars need VRC+.', { n: left }) : ''}`)
 })
 $('favPageBody').addEventListener('click', async e => {
   const sel = e.target.closest('.fav-select')
@@ -6816,12 +6819,12 @@ $('favPageBody').addEventListener('click', async e => {
   const openBtn = e.target.closest('.fav-open')
   if (openBtn) { const { type, id } = openBtn.dataset; if (type === 'world') openWorldModal(id); else if (type === 'avatar') openAvatarModal(id); else if (type === 'group') openGroupModal(id); else openUserModal(id); return }
   const rmLocal = e.target.closest('.fav-remove-local')
-  if (rmLocal) { if (await confirmDialog('Remove this Local Favorite?')) { await api.localFavRemove(rmLocal.dataset.id); loadFavoritesPage() } return }
+  if (rmLocal) { if (await confirmDialog(tl('Remove this Local Favorite?'))) { await api.localFavRemove(rmLocal.dataset.id); loadFavoritesPage() } return }
   const editNote = e.target.closest('.fav-edit-note')
   if (editNote) {
     const rows = await api.localFavList({})
     const row = (rows || []).find(f => f.id === editNote.dataset.id)
-    const note = await promptDialog('Edit note', row ? row.note || '' : '')
+    const note = await promptDialog(tl('Edit note'), row ? row.note || '' : '')
     if (note === null) return
     await api.localFavUpdate(editNote.dataset.id, { note })
     loadFavoritesPage()
@@ -6829,18 +6832,18 @@ $('favPageBody').addEventListener('click', async e => {
   }
   const rmOfficial = e.target.closest('.fav-remove-official')
   if (rmOfficial) {
-    if (await confirmDialog('Remove this official VRChat favorite?')) {
+    if (await confirmDialog(tl('Remove this official VRChat favorite?'))) {
       const r = await api.vrchatRemoveFav(rmOfficial.dataset.id)
-      if (!r.ok) toast(`<b>Unfavorite failed</b><br>${esc(r.error || '')}`)
+      if (!r.ok) toast(`<b>${tl('Unfavorite failed')}</b><br>${esc(r.error || '')}`)
       loadFavoritesPage()
     }
   }
   const moveCloud = e.target.closest('.fav-move-cloud')
   if (moveCloud) {
     const { type, id, name, image, group } = moveCloud.dataset
-    if (await confirmDialog(`Save "${name}" to Local/Cloud Favorites and remove it from VRChat's official favorites (frees up a favorite slot)?`)) {
+    if (await confirmDialog(tl('Save "{name}" to Local/Cloud Favorites and remove it from VRChat\'s official favorites (frees up a favorite slot)?', { name }))) {
       const r = await moveOfficialToCloud(type, id, name, image, group)
-      if (!r.ok) toast('<b>VRC+ required</b><br>Local Favorites for avatars needs an active VRChat Plus subscription.')
+      if (!r.ok) toast(`<b>${tl('VRC+ required')}</b><br>${tl('Local Favorites for avatars needs an active VRChat Plus subscription.')}`)
       loadFavoritesPage()
     }
     return
@@ -6850,7 +6853,7 @@ $('favPageBody').addEventListener('click', async e => {
     const { type, group } = moveGroupCloud.dataset
     const cards = [...moveGroupCloud.closest('.fav-group-label').nextElementSibling.querySelectorAll('.fav-move-cloud')]
     if (!cards.length) return
-    if (!await confirmDialog(`Move all ${cards.length} favorite(s) in "${group}" to Local/Cloud Favorites and remove them from VRChat (frees up those slots)?`)) return
+    if (!await confirmDialog(tl('Move all {n} favorite(s) in "{name}" to Local/Cloud Favorites and remove them from VRChat (frees up those slots)?', { n: cards.length, name: group }))) return
     moveGroupCloud.disabled = true; moveGroupCloud.textContent = tl('Moving…')
     let blocked = 0
     for (const c of cards) {
@@ -6858,7 +6861,7 @@ $('favPageBody').addEventListener('click', async e => {
       if (!r.ok) blocked++
       await new Promise(res => setTimeout(res, 350)) // stay friendly to VRChat's rate limit
     }
-    if (blocked) toast(`<b>VRC+ required</b><br>${blocked} avatar favorite(s) skipped - Local Favorites for avatars needs an active VRChat Plus subscription.`)
+    if (blocked) toast(`<b>${tl('VRC+ required')}</b><br>${tl('{n} avatar favorite(s) skipped.', { n: blocked })} ${tl('Local Favorites for avatars needs an active VRChat Plus subscription.')}`)
     loadFavoritesPage()
   }
 })
@@ -6901,13 +6904,13 @@ $('localFavExport').addEventListener('click', async () => {
 })
 $('localFavImport').addEventListener('click', async () => {
   const r = await api.localFavImport()
-  setText('localFavOut', r.ok ? `✅ Imported ${r.imported} favorite(s).` : (r.error === 'cancelled' ? tl('Cancelled') : tl('Error: ') + r.error))
+  setText('localFavOut', r.ok ? tl('✅ Imported {n} favorite(s).', { n: r.imported }) : (r.error === 'cancelled' ? tl('Cancelled') : tl('Error: ') + r.error))
 })
 
 $('localFavIdsImport').addEventListener('click', async () => {
   const r = await api.localFavImportIds($('localFavIds').value, $('localFavIdsCollection').value, await canLocalFavAvatars())
   if (!r.ok) { setText('localFavOut', tl('Error: ') + r.error); return }
-  if (!r.found) { setText('localFavOut', 'No VRChat IDs in that text.'); return }
+  if (!r.found) { setText('localFavOut', tl('No VRChat IDs in that text.')); return }
   setText('localFavOut', `✅ Added ${r.avatar} avatars, ${r.world} worlds and ${r.friend} people${r.skipped ? `, ${r.skipped} already here` : ''}.${r.needPlus ? ` ${r.needPlus} avatars were left out: Local Favorites for avatars needs VRC+.` : ''}`)
   $('localFavIds').value = ''
   loadFavoritesPage()
@@ -6916,11 +6919,11 @@ $('localFavCheck').addEventListener('click', async () => {
   const r = await api.localFavCheck(false)
   if (!r.ok) { setText('localFavOut', tl('Error: ') + r.error); return }
   const n = r.bad.length + r.duplicates.length
-  if (!n) { setText('localFavOut', `✅ No problems in ${r.total} favourites.`); return }
+  if (!n) { setText('localFavOut', tl('✅ No problems in {n} favourites.', { n: r.total })); return }
   const names = [...r.bad, ...r.duplicates].slice(0, 8).map(x => x.name || x.id).join(', ')
-  if (!await confirmDialog(`Found ${r.bad.length} with an ID that can't exist and ${r.duplicates.length} repeated: ${names}${n > 8 ? '…' : ''}. Remove them from Local Favorites?`)) { setText('localFavOut', `${n} problems found, nothing removed.`); return }
+  if (!await confirmDialog(tl('Found {a} with an ID that can\'t exist and {b} repeated: {names}. Remove them from Local Favorites?', { a: r.bad.length, b: r.duplicates.length, names: names + (n > 8 ? '…' : '') }))) { setText('localFavOut', tl('{n} problems found, nothing removed.', { n })); return }
   await api.localFavCheck(true)
-  setText('localFavOut', `✅ Removed ${n}.`)
+  setText('localFavOut', tl('✅ Removed {n}.', { n }))
   loadFavoritesPage()
 })
 $('localFavImportVrcx').addEventListener('click', async () => {
@@ -6941,9 +6944,9 @@ async function refreshCloudSyncUi () {
     $('cloudSyncConnected').style.display = ''
     setText('cloudSyncServerLabel', '🔗 ' + s.baseUrl)
     $('cloudSyncEnabled').checked = !!s.enabled
-    setText('cloudSyncStatusOut', s.lastSyncAt ? `Last synced ${clockSync.formatDateTime(new Date(s.lastSyncAt))}` : tl('Not synced yet.'))
+    setText('cloudSyncStatusOut', s.lastSyncAt ? tl('Last synced {time}', { time: clockSync.formatDateTime(new Date(s.lastSyncAt)) }) : tl('Not synced yet.'))
     $('cloudSyncHistoryEnabled').checked = !!s.historyEnabled
-    setText('cloudSyncHistoryOut', s.historyLastSyncAt ? `Last synced ${clockSync.formatDateTime(new Date(s.historyLastSyncAt))}` : tl('Not synced yet.'))
+    setText('cloudSyncHistoryOut', s.historyLastSyncAt ? tl('Last synced {time}', { time: clockSync.formatDateTime(new Date(s.historyLastSyncAt)) }) : tl('Not synced yet.'))
   } else {
     $('cloudSyncDisconnected').style.display = ''
     $('cloudSyncConnected').style.display = 'none'
@@ -6963,7 +6966,7 @@ $('cloudSyncConnect').addEventListener('click', async () => {
   if (!r.ok) { setText('cloudSyncPairOut', tl('Error: ') + r.error); return }
   $('cloudSyncPairing').style.display = ''
   setText('cloudSyncCode', r.code)
-  setText('cloudSyncPairOut', `Waiting for you to enter this on ${url}/pair…`)
+  setText('cloudSyncPairOut', tl('Waiting for you to enter this on {url}…', { url: url + '/pair' }))
   // Clicking Connect again (it's re-enabled while waiting) used to start a
   // second loop and orphan the first. Each loop cleared the *shared* variable,
   // not itself, so the old one polled every 3 s for the rest of the session.
@@ -6979,7 +6982,7 @@ $('cloudSyncConnect').addEventListener('click', async () => {
       const p = await api.cloudSyncPollPairing()
       if (cloudSyncPollTimer !== timer) { stop(); return } // superseded by a newer Connect
       if (!p.ok) { setText('cloudSyncPairOut', tl('Error: ') + p.error); stop(); return }
-      if (p.expired) { setText('cloudSyncPairOut', 'Code expired - click Connect… to try again.'); stop(); return }
+      if (p.expired) { setText('cloudSyncPairOut', tl('Code expired - click Connect… to try again.')); stop(); return }
       if (p.paired) {
         stop()
         await refreshCloudSyncUi()
@@ -6996,11 +6999,11 @@ $('cloudSyncEnabled').addEventListener('change', async e => { await api.cloudSyn
 $('cloudSyncNowBtn').addEventListener('click', async () => {
   setText('cloudSyncStatusOut', tl('Syncing…'))
   const r = await api.cloudSyncNow()
-  setText('cloudSyncStatusOut', r.ok ? `✅ Synced - ${r.pushed} pushed, ${r.pulled} pulled.` : tl('Error: ') + r.error)
+  setText('cloudSyncStatusOut', r.ok ? tl('✅ Synced - {a} pushed, {b} pulled.', { a: r.pushed, b: r.pulled }) : tl('Error: ') + r.error)
   refreshCloudSyncUi()
 })
 $('cloudSyncDisconnectBtn').addEventListener('click', async () => {
-  if (!await confirmDialog('Disconnect from this server? Local Favorites stay on this device either way.')) return
+  if (!await confirmDialog(tl('Disconnect from this server? Local Favorites stay on this device either way.'))) return
   await api.cloudSyncDisconnect()
   clearInterval(twitchLinkPollTimer)
   twitchLinkPollTimer = null
@@ -7012,7 +7015,7 @@ $('cloudSyncHistoryEnabled').addEventListener('change', async e => { await api.c
 $('cloudSyncHistoryNowBtn').addEventListener('click', async () => {
   setText('cloudSyncHistoryOut', tl('Syncing…'))
   const r = await api.cloudSyncHistoryNow()
-  setText('cloudSyncHistoryOut', r.ok ? `✅ Synced - ${r.pushed} pushed, ${r.pulled} pulled.` : tl('Error: ') + r.error)
+  setText('cloudSyncHistoryOut', r.ok ? tl('✅ Synced - {a} pushed, {b} pulled.', { a: r.pushed, b: r.pulled }) : tl('Error: ') + r.error)
   refreshCloudSyncUi()
 })
 
@@ -7025,9 +7028,9 @@ function toast (html, ms = 6000) {
 // Recoverable errors should not block the renderer with a native OK dialog.
 // Keep the message visible long enough to read, and escape server error text.
 function notifyIssue (message) {
-  toast(esc(String(message || 'Something went wrong.')), 12000)
+  toast(esc(String(message || tl('Something went wrong.'))), 12000)
 }
-api.on('alert:group', s => { toast(`<b>📣 Group post</b><br>${esc(s.title || '')}${s.text ? '<br>' + esc(String(s.text).slice(0, 120)) : ''}`); refreshNotifBadge() })
+api.on('alert:group', s => { toast(`<b>📣 ${tl('Group post')}</b><br>${esc(s.title || '')}${s.text ? '<br>' + esc(String(s.text).slice(0, 120)) : ''}`); refreshNotifBadge() })
 
 api.on('discord:update', s => {
   discordConnected = !!s.connected
@@ -7089,7 +7092,7 @@ $('overlayBgSelect').addEventListener('change', () => { api.saveSetting('overlay
 $('overlayCopyUrl').addEventListener('click', async () => {
   if (!$('overlayUrlInput').value) return
   await navigator.clipboard.writeText($('overlayUrlInput').value)
-  toast('Overlay URL copied.')
+  toast(tl('Overlay URL copied.'))
 })
 document.querySelector('.navbtn[data-tab="overlay"]').addEventListener('click', refreshOverlayUi)
 
@@ -7100,7 +7103,7 @@ async function runAutoStart (as = {}) {
   const wanted = Object.keys(as).filter(k => k.startsWith('auto') && k !== 'autoMinimized' && k !== 'autoDelay' && as[k])
   if (!wanted.length) return
   const delay = Math.max(0, Math.min(120, Number(as.autoDelay) || 0))
-  if (delay) { setText('autoStartOut', `Auto-start in ${delay}s…`); await new Promise(r => setTimeout(r, delay * 1000)) }
+  if (delay) { setText('autoStartOut', tl('Auto-start in {n}s…', { n: delay })); await new Promise(r => setTimeout(r, delay * 1000)) }
   const done = []; const failed = []
   const step = async (key, label, fn) => {
     if (!as[key]) return
@@ -7162,11 +7165,11 @@ async function init () {
   const savedExtraOscTargets = await api.getSetting('extraOscTargets', [])
   $('extraOscTargets').value = oscTargetsToText(savedExtraOscTargets)
   await applyExtraOscTargets(savedExtraOscTargets)
-  setText('extraOscTargetsOut', savedExtraOscTargets.length ? `Mirroring OSC to ${savedExtraOscTargets.length} extra target(s).` : tl('Only the primary OSC send port is used.'))
+  setText('extraOscTargetsOut', savedExtraOscTargets.length ? tl('Mirroring OSC to {n} extra target(s).', { n: savedExtraOscTargets.length }) : tl('Only the primary OSC send port is used.'))
   const savedExtraOscReceivers = await api.getSetting('extraOscReceivers', [])
   $('extraOscReceivers').value = oscPortsToText(savedExtraOscReceivers)
   setExtraOscReceiverPorts(savedExtraOscReceivers)
-  setText('extraOscReceiversOut', savedExtraOscReceivers.length ? `Listening on ${savedExtraOscReceivers.length} extra receive port(s).` : tl('Only the primary receive port is used.'))
+  setText('extraOscReceiversOut', savedExtraOscReceivers.length ? tl('Listening on {n} extra receive port(s).', { n: savedExtraOscReceivers.length }) : tl('Only the primary receive port is used.'))
   $('enableReceive').checked = await api.getSetting('receiveEnabled', false)
   await restoreRealisticLeash()
   await restoreOscDigitalClock()
@@ -7290,7 +7293,7 @@ async function init () {
   $('discordVrcProfile').value = dc.vrcProfileUrl || ''
   $('discordShowHr').checked = dc.showHeartRate !== false
   $('discordShowNp').checked = dc.showNowPlaying !== false
-  try { const w = await api.vrcGet(); if (w && w.inWorld && w.worldName) setText('discordWorldOut', `World: ${w.worldName}`) } catch (_) {}
+  try { const w = await api.vrcGet(); if (w && w.inWorld && w.worldName) setText('discordWorldOut', tl('World: {name}', { name: w.worldName })) } catch (_) {}
 
   // Auto-AFK restore
   const af = await api.getSetting('afk', {})
@@ -8083,7 +8086,7 @@ async function speakWithSettings (text) {
     const r = await api.rvcModels($('rvcEndpoint').value.trim() || 'http://localhost:5050')
     if (!r.ok) { setText('rvcOut', `⚠ ${r.error} - is rvc-python running?`); return }
     $('rvcModelList').replaceChildren(...r.models.map(m => new Option(m, m)))
-    setText('rvcOut', r.models.length ? `${r.models.length} model(s): ${r.models.join(', ')}` : 'The server has no models yet - put one in its rvc_models folder.')
+    setText('rvcOut', r.models.length ? `${r.models.length} model(s): ${r.models.join(', ')}` : tl('The server has no models yet - put one in its rvc_models folder.'))
     if (!$('rvcModel').value && r.models.length === 1) { $('rvcModel').value = r.models[0]; save() }
   }
   async function save () { const c = read(); await api.saveSetting('ttsRvc', c); show(c) }
@@ -8138,7 +8141,7 @@ function ensureDesktopStt () {
 }
 function renderSttState (s) {
   setText('sttStatus', s.status + (s.error ? ` - ${s.error}` : ''))
-  setText('sttLastText', s.lastText ? `Heard: "${s.lastText}"${s.lastTranslated ? ` → "${s.lastTranslated}"` : ''}` : '')
+  setText('sttLastText', s.lastText ? tl('Heard: "{text}"', { text: s.lastText }) + `${s.lastTranslated ? ` → "${s.lastTranslated}"` : ''}` : '')
   $('sttToggle').textContent = s.live ? tl('Stop listening') : tl('Start listening')
 }
 const STT_PROVIDER_HINTS = {
@@ -8165,8 +8168,8 @@ async function updateSttCloudFields () {
   const p = all[$('sttCloudProvider').value] || all.openai
   $('sttCloudUrlBox').style.display = p.selfHosted || p.needsUrl ? '' : 'none'
   $('sttCloudBaseUrl').placeholder = p.baseUrl || 'https://your-resource.cognitiveservices.azure.com'
-  $('sttCloudModel').placeholder = p.model || (p.selfHosted ? '(set on the server)' : '(provider default)')
-  $('sttCloudKey').placeholder = p.keyOptional ? 'only if your server needs one' : 'key'
+  $('sttCloudModel').placeholder = p.model || (p.selfHosted ? tl('(set on the server)') : '(provider default)')
+  $('sttCloudKey').placeholder = p.keyOptional ? tl('only if your server needs one') : 'key'
   setText('sttCloudHint', STT_PROVIDER_HINTS[$('sttCloudProvider').value] || '')
 }
 async function saveSttConfig () {
@@ -8254,18 +8257,21 @@ const pushToTalk = new PushToTalk({
   setTyping: on => sendParam('/chatbox/typing', on, 'bool'),
   onUpdate: s => {
     setText('pttStatus', s.status)
-    if (s.heard) setText('pttLast', `You said: "${s.heard}"${s.translated ? ` → "${s.translated}"` : ''}`)
+    if (s.heard) setText('pttLast', tl('You said: "{text}"', { text: s.heard }) + `${s.translated ? ` → "${s.translated}"` : ''}`)
   }
 })
 const pttDestination = () => consentFor(sttTranslateCfg)
-async function applyPtt (save = true) {
+function showPttConsent () {
   const local = (sttTranslateCfg || {}).engine === 'local'
-  setText('pttConsentText', `I allow KitsuNexus to use my microphone while I hold the key. ${local ? tl('The recording stays on this PC.') : `The recording is sent to ${$('sttCloudProvider').selectedOptions[0]?.textContent || 'the cloud service above'}.`} It is never saved.`)
+  setText('pttConsentText', [tl('I allow KitsuNexus to use my microphone while I hold the key.'), local ? tl('The recording stays on this PC.') : tl('The recording is sent to {name}.', { name: $('sttCloudProvider').selectedOptions[0]?.textContent || tl('the cloud service above') }), tl('It is never saved.')].join(' '))
+}
+async function applyPtt (save = true) {
+  showPttConsent()
   $('pttConsent').checked = pttCfg.consent === pttDestination()
   pushToTalk.configure({ ...pttCfg, destination: pttDestination() })
   await api.pttSetKey(pushToTalk.allowed() ? pttCfg.key : 0)
   setText('pttKey', pttCfg.key ? vkName(pttCfg.key) : tl('No key chosen'))
-  setText('pttStatus', !pttCfg.enabled ? tl('Off') : !$('pttConsent').checked ? 'Tick the microphone box to use it' : !pttCfg.key ? 'Choose a key' : `Ready: hold ${vkName(pttCfg.key)} and speak`)
+  setText('pttStatus', !pttCfg.enabled ? tl('Off') : !$('pttConsent').checked ? tl('Tick the microphone box to use it') : !pttCfg.key ? tl('Choose a key') : tl('Ready: hold {key} and speak', { key: vkName(pttCfg.key) }))
   if (save) await api.saveSetting('pushToTalk', pttCfg)
 }
 async function setupPushToTalk () {
@@ -8403,7 +8409,7 @@ function renderAssistantState (s) {
   let statusLine = s.status + (s.error ? ` - ${s.error}` : '')
   if (s.live && s.config?.enableReplayBuffer) statusLine += s.replayActive ? ' · 🔴 instant-replay recording' : ' · ⚠ instant-replay not capturing'
   setText('assistantStatus', statusLine)
-  setText('assistantHeard', s.lastHeard ? `Heard: "${s.lastHeard}"${s.lastReply ? ` → "${s.lastReply}"` : ''}` : '')
+  setText('assistantHeard', s.lastHeard ? tl('Heard: "{text}"', { text: s.lastHeard }) + `${s.lastReply ? ` → "${s.lastReply}"` : ''}` : '')
   $('assistantToggle').textContent = s.live ? tl('Stop listening') : tl('Start listening')
 }
 async function refreshAssistantMicDevices () {
@@ -8573,7 +8579,7 @@ function updateNewsAge () {
   const el = $('homeNewsAge')
   if (!el || !_newsLastFetchedAt) return
   const mins = Math.floor((Date.now() - _newsLastFetchedAt) / 60000)
-  el.textContent = mins < 1 ? tl('just now') : `${mins}m ago`
+  el.textContent = mins < 1 ? tl('just now') : tl('{n}m ago', { n: mins })
 }
 
 // Tick the "X ago" label every minute so it stays accurate
@@ -8654,17 +8660,17 @@ let dashEditing = false
   $('dashSelect').addEventListener('change', e => change({ ...dashState, active: e.target.value }))
   $('dashEdit').addEventListener('click', () => { dashEditing = !dashEditing; render() })
   $('dashNew').addEventListener('click', async () => {
-    const name = await promptDialog('Name for the new dashboard', 'Dashboard ' + (dashState.boards.length + 1))
+    const name = await promptDialog(tl('Name for the new dashboard'), 'Dashboard ' + (dashState.boards.length + 1))
     if (name) change(addBoard(dashState, name, []))
   })
   $('dashRename').addEventListener('click', async () => {
     const board = activeBoard(dashState)
-    const name = await promptDialog('Rename dashboard', board.name)
+    const name = await promptDialog(tl('Rename dashboard'), board.name)
     if (name) change(updateBoard(dashState, board.id, () => ({ name: name.trim().slice(0, 40) || board.name })))
   })
   $('dashDelete').addEventListener('click', async () => {
     if (dashState.boards.length <= 1) return
-    if (await confirmDialog(`Delete the "${activeBoard(dashState).name}" dashboard?`)) change(removeBoard(dashState, dashState.active))
+    if (await confirmDialog(tl('Delete the "{name}" dashboard?', { name: activeBoard(dashState).name }))) change(removeBoard(dashState, dashState.active))
   })
   $('dashAddWidget').addEventListener('change', e => {
     const id = e.target.value; if (!id) return
@@ -9022,12 +9028,12 @@ async function qlSyncOscPorts () {
   await applyExtraOscTargets(mergedTargets)
   await api.saveSetting('extraOscTargets', mergedTargets)
   if ($('extraOscTargets')) $('extraOscTargets').value = oscTargetsToText(mergedTargets)
-  setText('extraOscTargetsOut', mergedTargets.length ? `Mirroring OSC to ${mergedTargets.length} extra target(s).` : tl('Only the primary OSC send port is used.'))
+  setText('extraOscTargetsOut', mergedTargets.length ? tl('Mirroring OSC to {n} extra target(s).', { n: mergedTargets.length }) : tl('Only the primary OSC send port is used.'))
 
   setExtraOscReceiverPorts(mergedReceivers)
   await api.saveSetting('extraOscReceivers', mergedReceivers)
   if ($('extraOscReceivers')) $('extraOscReceivers').value = oscPortsToText(mergedReceivers)
-  setText('extraOscReceiversOut', mergedReceivers.length ? `Listening on ${mergedReceivers.length} extra receive port(s).` : tl('Only the primary receive port is used.'))
+  setText('extraOscReceiversOut', mergedReceivers.length ? tl('Listening on {n} extra receive port(s).', { n: mergedReceivers.length }) : tl('Only the primary receive port is used.'))
 
   await api.saveSetting('quickLaunchOscManaged', { targets: derivedTargets, receivers: derivedReceivers })
 }
@@ -9078,7 +9084,7 @@ if ($('qlProfiles')) {
   api.getSetting('quickLaunchAutoTile', false).then(v => { $('qlAutoTile').checked = !!v })
   $('qlTileDisplay').addEventListener('change', e => api.saveSetting('quickLaunchTileDisplay', Number(e.target.value) || 0))
   $('qlAutoTile').addEventListener('change', e => api.saveSetting('quickLaunchAutoTile', e.target.checked))
-  const qlTileReport = r => setText('qlTileOut', r && r.ok ? `✅ Tiled ${r.moved} VRChat window(s).` : `✗ ${(r && r.error) || 'Could not tile'}`)
+  const qlTileReport = r => setText('qlTileOut', r && r.ok ? tl('✅ Tiled {n} VRChat window(s).', { n: r.moved }) : `✗ ${(r && r.error) || tl('Could not tile')}`)
   $('qlTileNow').addEventListener('click', async () => { setText('qlTileOut', tl('Tiling…')); qlTileReport(await api.quickLaunchTile()) })
   api.on('quickLaunch:tiled', qlTileReport)
 
@@ -9106,12 +9112,12 @@ if ($('qlProfiles')) {
     qlSaveProfiles()
     const selected = qlProfiles.filter(p => p.selected)
     if (!selected.length) { setText('qlLaunchOut', tl('No profiles selected.')); return }
-    setText('qlLaunchOut', `Launching ${selected.length} profile(s)…`)
+    setText('qlLaunchOut', tl('Launching {n} profile(s)…', { n: selected.length }))
     const r = await api.quickLaunchLaunchAll(selected, qlReadInstanceInfo())
     if (!r.ok) { setText('qlLaunchOut', '✗ ' + (r.error || 'failed')); return }
     const okCount = r.results.filter(x => x.ok).length
     const failMsgs = r.results.filter(x => !x.ok).map(x => `profile ${x.id}: ${x.error}`)
-    setText('qlLaunchOut', `✅ Launched ${okCount}/${selected.length}` + (failMsgs.length ? ` - ${failMsgs.join('; ')}` : ''))
+    setText('qlLaunchOut', tl('✅ Launched {a}/{b}', { a: okCount, b: selected.length }) + (failMsgs.length ? ` - ${failMsgs.join('; ')}` : ''))
   })
 
   $('qlProfiles').addEventListener('change', e => {
@@ -9190,7 +9196,7 @@ function renderVrcServerStatus (st) {
   if (!st || st.ok) { el.style.display = 'none'; return }
   const what = [...(st.components || []), ...(st.incidents || [])]
   el.style.borderLeftColor = st.indicator === 'critical' || st.indicator === 'major' ? '#ef4444' : '#f59e0b'
-  el.innerHTML = `<b>⚠️ VRChat: ${esc(st.description || 'Service issue')}</b>${what.length ? `<div class="muted" style="font-size:.78rem;margin-top:2px">${esc(what.join(', '))}</div>` : ''}`
+  el.innerHTML = `<b>⚠️ VRChat: ${esc(st.description || tl('Service issue'))}</b>${what.length ? `<div class="muted" style="font-size:.78rem;margin-top:2px">${esc(what.join(', '))}</div>` : ''}`
   el.style.display = ''
 }
 $('vrcStatusBanner').addEventListener('click', () => api.openExternal ? api.openExternal('https://status.vrchat.com') : window.open('https://status.vrchat.com'))
@@ -9379,7 +9385,7 @@ $('ftCamRefresh').addEventListener('click', () => { ftCamCaps.clear(); ftLoadCam
 $('ftStart').addEventListener('click', async () => {
   setText('ftOut', tl('Starting…'))
   const r = await api.trackingStart()
-  if (!r.ok) setText('ftOut', '⚠️ ' + (r.error || 'Could not start'))
+  if (!r.ok) setText('ftOut', '⚠️ ' + (r.error || tl('Could not start')))
   ftRefresh()
 })
 $('ftStop').addEventListener('click', async () => { await api.trackingStop(); $('ftPreview').removeAttribute('src'); ftRefresh() })
@@ -9423,7 +9429,7 @@ $('ftModels').addEventListener('click', async e => {
   if (dl) { dl.disabled = true; dl.textContent = tl('Downloading…'); const r = await api.trackingDownloadModel(dl.dataset.kind); if (!r.ok) setText('ftOut', '⚠️ ' + r.error); ftRefresh() }
   if (im) { const r = await api.trackingImportModel(im.dataset.kind); if (!r.ok && r.error !== 'cancelled') setText('ftOut', '⚠️ ' + r.error); ftRefresh() }
 })
-api.on('tracking:modelProgress', ({ kind, progress }) => { const b = document.querySelector(`.ft-dl[data-kind="${kind}"]`); if (b) b.textContent = `Downloading… ${Math.round(progress * 100)}%` })
+api.on('tracking:modelProgress', ({ kind, progress }) => { const b = document.querySelector(`.ft-dl[data-kind="${kind}"]`); if (b) b.textContent = tl('Downloading… {n}%', { n: Math.round(progress * 100) }) })
 api.on('tracking:status', s => { if ($('facetracking').classList.contains('active')) ftRender(s); else ftLast = s })
 api.on('tracking:preview', img => { if ($('facetracking').classList.contains('active')) $('ftPreview').src = img })
 // Preview frames only while this tab is open.

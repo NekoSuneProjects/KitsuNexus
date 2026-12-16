@@ -21,9 +21,12 @@ function translate (phrases, text) {
   if (!core) return text
   const wanted = core.replace(/\s+/g, ' ')
   if (has(phrases, wanted)) return before + phrases[wanted] + after
-  const icon = /^([^\p{L}\p{N}(]+)([\s\S]+?)(\s*[→▸▾]?)$/u.exec(wanted)
+  const icon = /^([^\p{L}\p{N}({]+)([\s\S]+?)(\s*[→▸▾]?)$/u.exec(wanted)
   return icon && has(phrases, icon[2]) ? before + icon[1] + phrases[icon[2]] + icon[3] + after : text
 }
+
+// "Delete {name}?" with { name: 'Fox' }. Filled in one pass, so a name that contains "{…}" stays as it is.
+const fill = (text, values) => values ? text.replace(/\{(\w+)\}/g, (gap, key) => has(values, key) ? String(values[key]) : gap) : text
 
 // The sentences of an element: text and inline pieces side by side, up to a line break or control.
 function sentencesOf (parent) {
@@ -48,8 +51,9 @@ function sentencesOf (parent) {
 function createPageText (root) {
   const texts = []; const attributes = []; const byElement = new Map(); const sentences = []
   const status = new Map() // element -> the status text code last put there
-  const said = new Map() // translated status text -> its English wording
+  const said = new Map() // recent text from tl() -> its English wording and values
   let phrases = {}
+  const render = ({ english, values }) => fill(translate(phrases, english), values)
 
   const walker = root.ownerDocument.createTreeWalker(root, 4 /* text */)
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -95,12 +99,12 @@ function createPageText (root) {
         // Code may have put the same text back as a new node (a button after "Saving…").
         if (entry.node.parentNode !== entry.element && entry.element.childNodes.length === 1) entry.node = entry.element.firstChild
         if (entry.node.nodeValue !== entry.shown) continue // it shows something else now
-        entry.shown = translate(phrases, entry.english)
+        entry.shown = render(entry)
         if (entry.node.nodeValue !== entry.shown) entry.node.nodeValue = entry.shown
       }
       for (const [element, entry] of status) {
         if (element.textContent !== entry.shown) { status.delete(element); continue }
-        entry.shown = element.textContent = translate(phrases, entry.english)
+        entry.shown = element.textContent = render(entry)
       }
       for (const entry of attributes) {
         if (entry.element.getAttribute(entry.name) !== entry.shown) continue
@@ -108,28 +112,31 @@ function createPageText (root) {
         entry.element.setAttribute(entry.name, entry.shown)
       }
     },
-    // For fixed wording that code puts in the page: tl('Copied ✓').
-    say (english) {
-      const shown = translate(phrases, english)
-      said.set(shown, english)
+    // For wording that code puts in the page: tl('Copied ✓'), or with named gaps for anything that
+    // varies: tl('Delete {name}?', { name }). The values themselves are never translated.
+    say (english, values) {
+      const shown = render({ english, values })
+      said.delete(shown); said.set(shown, { english, values })
+      if (said.size > 500) said.delete(said.keys().next().value) // counters and progress make many
       return shown
     },
     setText (element, value) {
       const entry = byElement.get(element)
+      const known = said.get(value)
       // "Saving…" in a line that started out empty: whole sentences only, so a name can't match.
       if (!entry) {
-        const english = said.get(value) ?? value
-        const shown = typeof value === 'string' && (english !== value || /[….!]$/.test(value)) ? translate(phrases, english) : value
+        const shown = known ? render(known) : typeof value === 'string' && /[….!]$/.test(value) ? translate(phrases, value) : value
         element.textContent = shown
-        if (shown !== value || said.has(value)) status.set(element, { english, shown }); else status.delete(element)
+        if (known || shown !== value) status.set(element, { ...(known || { english: value }), shown }); else status.delete(element)
         return
       }
       if (value === null || value === undefined) { element.textContent = value; return }
-      entry.english = said.get(value) ?? String(value); entry.shown = translate(phrases, entry.english)
+      entry.english = known ? known.english : String(value); entry.values = known && known.values; entry.shown = render(entry)
       element.textContent = entry.shown
       if (element.firstChild) entry.node = element.firstChild
     }
   }
 }
 
-module.exports = { createPageText, translate }
+// hud.html loads this file as a plain script, where there is no module.
+if (typeof module === 'object') module.exports = { createPageText, translate, fill }

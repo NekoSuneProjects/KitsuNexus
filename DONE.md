@@ -45,6 +45,9 @@ Finished items moved out of [TODO.md](TODO.md), under the same headings. Partly 
 - [x] Add more local VRChat session and currently playing music data to HUD tiles (instance type + region, player count with joins/leaves/peak, time in world, track position/length/source).
 - [x] Add persistent widget configuration and hotkeys (Overlay → Desktop HUD: pop-out on/off + opacity, editable shortcuts).
 - [x] Translate the new `nav.home/quicklaunch/favorites/feed/ai/facetracking` and `navGroup.*` keys into the other locales: all 101 now have them (81 filled in 1.0.86; 56 single labels whose translation was too uncertain stay in English).
+- [x] Interface translation: every pop-up question, group moderation and about 130 more status texts, in the 11 bigger languages (1.0.86). `tl('Delete {name}?', { name })` fills named gaps; `test/pageText.test.js` fails on an untranslated question or a missing value.
+- [x] HUD translation: the desktop HUD, its separate overlays and the same panels in VR follow the app's language, also while open (1.0.86). `hud.html` loads `pageText.js` itself; texts from the main process are only translated if they are in the `STATES` or `FIXED` list in `hud.js`, so player, world and song names stay untouched. The VR panels were not checked on a headset.
+- [x] Safety, join, mass-leave and friend alerts (desktop pop-up, its copy in VR, HUD and Windows notification) and the VR wrist panel follow the app's language (1.0.86). Alerts are still raised in English; `modules/i18n/alertText.js` translates the known wordings just before they are shown. A new alert wording has to be added there.
 - [x] Hand frame: "frame colour" setting, one colour for each hand on top.
 - [x] Hand frame: when VRChat's own window can't be captured and the screen is used instead, the reason is logged and shown on the VR card and in the desktop test (window not listed, empty picture, size unknown, not found).
 - [x] Hand frame OCR: 2% is cut off each side before reading text, so stray characters at the frame edge ("Pp", "pr") are dropped.
@@ -123,6 +126,7 @@ Finished items moved out of [TODO.md](TODO.md), under the same headings. Partly 
 
 ## CI/CD
 
+- [x] "PR security audit" failed on PR #27: semver 7.7.4 (CVE-2026-137201, build tools only) replaced through an override in both package.json files, and a made-up key in `test/sharePack.test.js` that gitleaks took for a real one renamed. OSV scanner and gitleaks, run locally in the workflow's versions, are clean (1.0.86).
 - [x] Fix Linux ARM64 packaging rebuilding x64 native modules by letting each matrix job select one architecture.
 - [x] Automatically create missing release tags when a manual build specifies a version, and build installers with that version.
 - [x] Correct release notes and Discord download labels to show the generated Linux `.tar.gz` archives rather than `.deb` packages.

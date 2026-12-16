@@ -211,6 +211,9 @@ const translateOverlay = require('./modules/vr/overlay/translateOverlay')
 const joinAlertWindow = require('./modules/vr/overlay/joinAlertWindow')
 const { createJoinSafetyAlerts } = require('./modules/vrchat/world/joinSafetyAlerts')
 const { createMassLeaveAlerts } = require('./modules/vrchat/world/massLeaveAlerts')
+// Alerts are raised in English; this puts them in the app's language (modules/i18n/alertText.js).
+const alertText = text => require('./modules/i18n/alertText').translateAlert(i18n.getPhrases(settings.get('uiLanguage', 'en')), text)
+joinAlertWindow.setTranslator(alertText)
 const massLeaveAlerts = createMassLeaveAlerts({
   enabled: () => settings.get('massLeaveAlertsEnabled', true),
   notify: alert => joinAlertWindow.show(alert)
@@ -247,7 +250,7 @@ const kitsunexusSafety = createKitsuNexusSafety({
     if (alert.severity !== 'warning' && settings.get('safetyAlertsPopup', true)) {
       joinAlertWindow.show({ kind: 'kitsunexus-safety', priority: alert.severity === 'critical', severity: alert.severity, title: alert.title, name: alert.name, detail: alert.detail })
     }
-    hudWindow.broadcast({ safetyAlert: { id: Date.now() * 100 + (safetyHudSeq++ % 100), at: alert.at, severity: alert.severity, name: String(alert.title || '').replace(/^⚠\s*/, '').slice(0, 160), detail: `${alert.name} - ${alert.detail}`.slice(0, 200) } })
+    hudWindow.broadcast({ safetyAlert: { id: Date.now() * 100 + (safetyHudSeq++ % 100), at: alert.at, severity: alert.severity, name: alertText(String(alert.title || '')).replace(/^⚠\s*/, '').slice(0, 160), detail: `${alertText(alert.name)} - ${alertText(alert.detail)}`.slice(0, 200) } })
     push('safety:alert', alert)
   }
 })
@@ -284,7 +287,7 @@ ipcMain.handle('safety:refresh', async () => { await kitsunexusSafety.refresh({ 
 ipcMain.handle('safety:profile', (e, { userId, displayName } = {}) => kitsunexusSafety.profile(userId, displayName).catch(err => ({ safety: null, jbc: null, error: err.message })))
 ipcMain.handle('safety:test', () => {
   joinAlertWindow.show({ kind: 'kitsunexus-safety', priority: true, severity: 'critical', title: '⚠ IP grabber detected (test)', name: 'Video player', detail: 'grabify.link is a known IP grabber. Your IP may be logged if it loads.' })
-  hudWindow.broadcast({ safetyAlert: { id: Date.now() * 100 + (safetyHudSeq++ % 100), at: Date.now(), severity: 'critical', name: 'IP grabber detected (test)', detail: 'Video player - grabify.link is a known IP grabber.' } })
+  hudWindow.broadcast({ safetyAlert: { id: Date.now() * 100 + (safetyHudSeq++ % 100), at: Date.now(), severity: 'critical', name: alertText('IP grabber detected (test)'), detail: `${alertText('Video player')} - ${alertText('grabify.link is a known IP grabber. Your IP may be logged if it loads.')}` } })
   return { ok: true }
 })
 ipcMain.handle('join-alert:test', () => {
@@ -916,6 +919,7 @@ ipcMain.handle('saveSetting', (e, key, value) => {
     kitsunexusSafety.reset(); joinAlertWindow.dismiss('kitsunexus-safety')
     kitsunexusSafety.refresh({ force: true }).then(() => kitsunexusSafety.updateWorld(getVrcWorld())).catch(() => {})
   }
+  if (key === 'uiLanguage') for (const w of BrowserWindow.getAllWindows()) { try { if (!w.isDestroyed()) w.webContents.send('i18n:changed') } catch (_) {} }
   if (key === 'clock.overrideTimeZone') {
     const tz = clockSync.setOverrideTimeZone(value)
     for (const w of BrowserWindow.getAllWindows()) { try { if (!w.isDestroyed()) w.webContents.send('time:override', tz) } catch (_) {} }
@@ -2986,7 +2990,8 @@ function logWorldDiff (w) {
 const friendAlerts = createFriendAlerts({
   getConfig: () => settings.get('friendAlerts', {}),
   getMyLocation: () => { const w = getVrcWorld(); return (w.inWorld && w.worldId && w.instanceId) ? `${w.worldId}:${w.instanceId}` : '' },
-  notify: alert => {
+  notify: raised => {
+    const alert = { ...raised, title: alertText(raised.title), body: alertText(raised.body) }
     push('friend:alert', alert)
     if (alert.hud) hudWindow.broadcast({ friendAlert: { id: alert.id, at: alert.at, kind: alert.kind, name: alert.name, detail: alert.body } })
     // Native Windows toast, unless the app window is already in front.

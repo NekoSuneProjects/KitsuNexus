@@ -17,7 +17,7 @@ are tracked in the category sections below, not listed separately.
 
 ## Independent KitsuNexus HUD work
 
-- [ ] Interface translation: have native speakers check the 11 phrase files in `modules/i18n/phrases/` (about 1,200 phrases each, written without one), and translate what is still English: the rarer long explanations, status texts with numbers or names in them ("Updated 3 files"), pop-up questions and lists built by code, and the 90 smaller languages, which only have the sidebar and tagged labels.
+- [ ] Interface translation: have native speakers check the 11 phrase files in `modules/i18n/phrases/` (about 1,615 phrases each, written without one), and translate what is still English: the rarer long explanations (about 140, mostly setup details), the less common status texts with several numbers or names in them (write them as `tl('Invited {a}/{b}', { a, b })`), error messages from the main process, the VR result cards ("Framed", "Working on it…"), and the 90 smaller languages, which only have the sidebar and tagged labels.
 - [ ] Verify mass-departure detection against a live VRChat incident; departures alone cannot confirm the cause.
 
 - [ ] Verify staff/block-list join alerts with a live signed-in VRChat session (including blocked-player log visibility); desktop notifications do not appear inside a VR headset.
@@ -75,7 +75,7 @@ Moved here from [docs/VRCHAT_FEATURE_ROADMAP.md](docs/VRCHAT_FEATURE_ROADMAP.md)
 
 ## CI/CD
 
-- [~] One-click local build scripts: `build-portable.bat`, `build-windows.bat` (installer + portable + zip) and `build.sh` (Linux AppImage/tar.gz, or Windows via Git Bash). Windows builds tested locally; the Linux path still needs a run on a real Linux machine.
+- [~] One-click local build scripts: `build-portable.bat`, `build-windows.bat` (installer + portable + zip) and `build.sh` (Linux AppImage/tar.gz, or Windows via Git Bash). Windows builds tested locally; the Linux path still needs a run on a real Linux machine. (WSL on the development PC can't start: virtualisation is switched off in its BIOS.)
 
 ---
 

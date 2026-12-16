@@ -10,6 +10,12 @@ if (clockSync) {
 }
 contextBridge.exposeInMainWorld('kitsunexusWrist', {
   formatTime: () => clockSync ? clockSync.formatTime(new Date(), { hour: '2-digit', minute: '2-digit' }) : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+  // Same as in hudPreload.js: the phrases of the app's language, now and after it changes.
+  onPhrases: callback => {
+    const load = () => ipcRenderer.invoke('getSetting', 'uiLanguage', 'en').then(lang => ipcRenderer.invoke('i18n:phrases', lang)).then(callback).catch(() => {})
+    ipcRenderer.on('i18n:changed', load)
+    load()
+  },
   action: request => ipcRenderer.invoke('vr:wrist-action', request),
   onState: callback => { if (typeof callback === 'function') ipcRenderer.on('vr:wrist-state', (_event, state) => callback(state)) },
   onData: callback => { if (typeof callback === 'function') ipcRenderer.on('kitsunexus:hud-data', (_event, data) => callback(data)) }

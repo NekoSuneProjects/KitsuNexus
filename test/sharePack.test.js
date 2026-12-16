@@ -6,7 +6,7 @@ const { createPack, readPack, createKey, summary, applySettings } = require('../
 
 const W = 'wrld_11111111-1111-1111-1111-111111111111'
 function store (data) { return { data, get: (k, d) => k in data ? structuredClone(data[k]) : d, set: (k, v) => { data[k] = v } } }
-const settings = store({ presets: 'Hi {time}\n\nBye', statusPresets: [{ name: 'Chill', status: 'active', desc: 'hey' }], uiTheme: 'blackpurple', customAccent: { enabled: true, color: '#ff00aa' }, ai: { key: 'sk-private-key-123' } })
+const settings = store({ presets: 'Hi {time}\n\nBye', statusPresets: [{ name: 'Chill', status: 'active', desc: 'hey' }], uiTheme: 'blackpurple', customAccent: { enabled: true, color: '#ff00aa' }, ai: { key: 'secret' } })
 const favorites = [{ type: 'world', vrchat_id: W, display_name: 'Pub', note: 'private note' }, { type: 'friend', vrchat_id: 'usr_x', display_name: 'Bo' }]
 const key = createKey()
 const pack = (kinds = ['chatbox', 'statuses', 'theme', 'worlds']) => createPack({ title: 'Mine', author: 'Fox', kinds, source: { settings, favorites }, privateKey: key })
@@ -18,7 +18,7 @@ function signed (body) {
 
 test('a pack holds what was ticked, and nothing private', () => {
   const text = pack()
-  assert.doesNotMatch(text, /sk-private|private note|usr_x/)
+  assert.doesNotMatch(text, /secret|private note|usr_x/)
   const p = readPack(text)
   assert.deepEqual(p.items, { chatbox: ['Hi {time}', 'Bye'], statuses: [{ name: 'Chill', status: 'active', desc: 'hey' }], theme: { theme: 'blackpurple', accent: '#ff00aa' }, worlds: [{ id: W, name: 'Pub' }] })
   assert.equal(p.signer, readPack(pack(['theme'])).signer)
