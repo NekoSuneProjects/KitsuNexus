@@ -98,7 +98,7 @@ test('verified active boost unlocks Spark and higher roles upgrade while activel
   assert.deepEqual(spark.guildStatuses, [
     { guildId: GUILD_A, active: true }, { guildId: GUILD_B, active: false }
   ])
-  members[GUILD_A].roles.cache.set('555555555555555555', true)
+  members[GUILD_A].roles.cache.set('fixture-role-5', true)
   const high = (await get('/api/community-booster/me')).data
   assert.equal(high.tier, 'constellation')
   assert.equal(high.rewardLevel, 5)
@@ -127,7 +127,7 @@ test('boosting either guild qualifies and boosting both upgrades to Glow', async
 
   // Role thresholds apply only to the guild that granted them, and require an
   // active boost in that guild. No cross-guild role matching is permitted.
-  members[GUILD_B].roles.cache.set('333333333333333333', true)
+  members[GUILD_B].roles.cache.set('fixture-role-3', true)
   const tierRole = (await get('/api/community-booster/me')).data
   assert.equal(tierRole.rewardLevel, 3)
   assert.equal(tierRole.tier, 'nova')
@@ -160,6 +160,6 @@ test('Discord outage fails closed with 503, not a false zero-booster result', as
     const res = await get('/api/community-booster/me')
     assert.equal(res.status, 503)
   } finally { failingGuilds = [] }
-  assert.equal(verifiedCount({ premiumSince: null, roles: { cache: new Map([['555555555555555555', true]]) } }, config.discordBoostTierRoles).count, 0)
+  assert.equal(verifiedCount({ premiumSince: null, roles: { cache: new Map([['fixture-role-5', true]]) } }, config.discordBoostTierRoles).count, 0)
   assert.equal(rewardsFor(3).tier, 'nova')
 })
