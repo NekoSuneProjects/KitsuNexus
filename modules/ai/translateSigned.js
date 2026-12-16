@@ -6,7 +6,7 @@
 // page could not be read, so its shape comes from an open-source client).
 
 const crypto = require('crypto')
-const axios = require('axios')
+const axios = require('../diagnostics/lazyAxios')
 const { toLocale } = require('./locales')
 
 const sha256 = s => crypto.createHash('sha256').update(s, 'utf8').digest('hex')

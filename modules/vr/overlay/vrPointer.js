@@ -7,7 +7,7 @@
 // its own X/Y plane (Z = 0), widthMeters wide, centred on its transform, with the
 // height set by the texture's aspect ratio. Pixel (0,0) is the top-left corner.
 
-const { multiply, invertRigid } = require('./vrLayout')
+const { multiply, invertRigid, grabOffset, followGrab } = require('./vrLayout')
 
 const TICK_MS = 33
 const MAX_DISTANCE = 6        // metres; ignore panels further away than this
@@ -80,7 +80,9 @@ function dotImage (size = DOT_PX) {
 
 // The service. getTargets() -> panels (see vrPanelManager.hitTargets), each with
 // { id, anchor, matrix, widthMeters, pxWidth, pxHeight, surface }.
-function createVrPointer ({ api, getTargets, onPoint = () => {}, setIntervalFn = setInterval, clearIntervalFn = clearInterval } = {}) {
+// A target with `grab` is moved instead of clicked: onMove(id, matrix, done) gets its new place,
+// relative to its own anchor, while the trigger is held and once more when it is let go.
+function createVrPointer ({ api, getTargets, onPoint = () => {}, onMove = () => false, setIntervalFn = setInterval, clearIntervalFn = clearInterval } = {}) {
   let timer = null
   let dot = null // { handle, visible }
   const hands = {
@@ -135,7 +137,7 @@ function createVrPointer ({ api, getTargets, onPoint = () => {}, setIntervalFn =
     const targets = []
     for (const t of getTargets()) {
       const base = anchorWorld(t.anchor, poses)
-      if (base) targets.push({ ...t, world: multiply(base, t.matrix) })
+      if (base) targets.push({ ...t, base, world: multiply(base, t.matrix) })
     }
 
     let shown = null
@@ -143,6 +145,17 @@ function createVrPointer ({ api, getTargets, onPoint = () => {}, setIntervalFn =
     for (const hand of ['left', 'right']) {
       const state = hands[hand]
       const pose = poses[hand]
+      if (state.grab) {
+        const { id, offset, anchor } = state.grab
+        const base = anchorWorld(anchor, poses)
+        const done = triggers[hand] < RELEASE
+        // Tracking lost for a moment: keep the panel where it was last.
+        if (pose?.valid && base) state.grab.matrix = multiply(invertRigid(base), followGrab(pose.matrix, offset))
+        const ok = onMove(id, state.grab.matrix, done)
+        report[hand] = { panel: id, grabbed: true }
+        if (done || !ok) state.grab = null
+        continue
+      }
       // A hand can't point at a panel strapped to itself (the wrist bar on the left).
       const pick = pose?.valid ? pickTarget(rayFrom(pose.matrix), targets.filter(t => t.anchor !== hand)) : null
       const trig = triggers[hand]
@@ -151,7 +164,13 @@ function createVrPointer ({ api, getTargets, onPoint = () => {}, setIntervalFn =
         if (!state.down && (state.target !== target.id || state.x !== hit.x || state.y !== hit.y)) {
           send(target, { type: 'mouseMove', x: hit.x, y: hit.y })
         }
-        if (!state.down && trig >= PRESS && !framing) {
+        const held = hands.left.grab?.id === target.id || hands.right.grab?.id === target.id
+        if (target.grab && !state.down) {
+          if (trig >= PRESS && !framing && !held) {
+            state.grab = { id: target.id, anchor: target.anchor, matrix: target.matrix, offset: grabOffset(pose.matrix, target.world) }
+            try { api.system.haptic(hand === 'left' ? left : right, 1500) } catch (_) {}
+          }
+        } else if (!state.down && trig >= PRESS && !framing) {
           state.down = true
           try { api.system.haptic(hand === 'left' ? left : right, 900) } catch (_) {} // a short tick you can feel
           send(target, { type: 'mouseDown', x: hit.x, y: hit.y, button: 'left', clickCount: 1 })
@@ -183,7 +202,7 @@ function createVrPointer ({ api, getTargets, onPoint = () => {}, setIntervalFn =
     stop () {
       if (timer) { clearIntervalFn(timer); timer = null }
       if (dot) { try { api.overlay.destroy(dot.handle) } catch (_) {} dot = null }
-      for (const h of Object.values(hands)) { h.down = false; h.target = null; h.surface = null }
+      for (const h of Object.values(hands)) { h.down = false; h.target = null; h.surface = null; h.grab = null }
       last = null
     },
     tick

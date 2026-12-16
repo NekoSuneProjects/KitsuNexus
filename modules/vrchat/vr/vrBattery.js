@@ -22,6 +22,7 @@ function sanitize (data) {
   return {
     available: data.available === true,
     devices: data.devices.slice(0, 64).filter(d => d && typeof d === 'object').map(d => ({
+      index: Number.isInteger(d.index) ? d.index : null,
       role: ROLES.has(d.role) ? d.role : 'other',
       name: String(d.name || '').slice(0, 100),
       battery: typeof d.battery === 'number' && Number.isFinite(d.battery) ? Math.max(0, Math.min(1, d.battery)) : null,
@@ -77,7 +78,26 @@ function stopVrBattery () {
   pollTimer = null
   onUpdate = null
 }
+// Low-battery warnings: once per device, again only after it has charged (or been swapped).
+// update(devices, level) -> the devices that just became low. level: 0..1.
+function createLowBatteryWatch () {
+  const warned = new Set()
+  return {
+    update (devices, level) {
+      const low = []
+      for (const d of devices) {
+        if (typeof d.battery !== 'number') continue
+        const key = `${d.index}|${d.role}|${d.name}`
+        if (d.charging || d.battery >= level + 0.05) warned.delete(key)
+        // 0 exactly is what some devices report before their first reading.
+        else if (d.battery < level && d.battery > 0 && !warned.has(key)) { warned.add(key); low.push(d) }
+      }
+      return low
+    }
+  }
+}
+
 function getVrBattery () {
   return { ...last, devices: last.devices.map(d => ({ ...d })) }
 }
-module.exports = { startVrBattery, stopVrBattery, getVrBattery, sanitize, _test: { setReader: fn => { readDevices = fn } } }
+module.exports = { createLowBatteryWatch, startVrBattery, stopVrBattery, getVrBattery, sanitize, _test: { setReader: fn => { readDevices = fn } } }

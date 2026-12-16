@@ -2,7 +2,7 @@ const { app, BrowserWindow, ipcMain, Tray, Menu, shell, dialog, clipboard, nativ
 const path = require('path')
 const fs = require('fs')
 const { spawn, execFile } = require('child_process')
-const axios = require('axios')
+const axios = require('./modules/diagnostics/lazyAxios')
 app.setName('KitsuNexus')
 // discord-rpc (unmaintained since 2020) bundles node-fetch 2 -> whatwg-url -> tr46, which loads
 // Node's deprecated built-in `punycode` and prints DEP0040 on every Rich Presence start. It is
@@ -19,7 +19,7 @@ app.setName('KitsuNexus')
 // Every main-process request without its own User-Agent identifies as
 // "KitsuNexus/<version> (+GitHub link)" so servers can recognise/whitelist the app.
 const { USER_AGENT } = require('./modules/diagnostics/userAgent')
-require('./modules/diagnostics/userAgent').installDefaultUserAgent({ axios: require('axios') })
+require('./modules/diagnostics/userAgent').installDefaultUserAgent() // axios gets it in lazyAxios.js
 // A duplicate launch must exit before initializing collectors or windows.
 const isPrimaryInstance = app.requestSingleInstanceLock()
 if (!isPrimaryInstance) { app.quit(); process.exit(0) }
@@ -93,7 +93,7 @@ function getNekosuneBackendUrl () {
   return String(settings.get('nekosuneBackendUrl', '') || '').trim() || DEFAULT_NEKOSUNE_BACKEND_URL
 }
 const { startVrcWorld, stopVrcWorld, getVrcWorld, setEventListener: setVrcWorldEventListener, setLineListener: setVrcWorldLineListener } = require('./modules/vrchat/world/vrchatWorld')
-const { startVrBattery, stopVrBattery } = require('./modules/vrchat/vr/vrBattery')
+const { startVrBattery, stopVrBattery, createLowBatteryWatch } = require('./modules/vrchat/vr/vrBattery')
 const crypto = require('crypto')
 const vrchatApi = require('./modules/vrchat/api/vrchatApi')
 const { detectVrMode } = require('./modules/vrchat/tools/vrMode')
@@ -1389,7 +1389,7 @@ ipcMain.handle('app:collaborations', async () => {
   const markers = collab.scanAuthorMarkers([path.join(__dirname, 'main.js'), path.join(__dirname, 'renderer.js'), path.join(__dirname, 'modules')])
   let coAuthors = []; let error = ''
   try {
-    const { data } = await require('axios').get('https://api.github.com/repos/NekoSuneProjects/KitsuNexus/commits?per_page=100', {
+    const { data } = await axios.get('https://api.github.com/repos/NekoSuneProjects/KitsuNexus/commits?per_page=100', {
       timeout: 12000, headers: { Accept: 'application/vnd.github+json', 'User-Agent': USER_AGENT }
     })
     if (Array.isArray(data)) coAuthors = collab.parseCoAuthors(data.map(c => c && c.commit && c.commit.message))
@@ -1582,6 +1582,7 @@ ipcMain.handle('vrOverlay:start', async () => {
   }
 })
 ipcMain.handle('vrOverlay:stop', () => { vrOverlay.stop(); return true })
+ipcMain.handle('vrOverlay:layout', (event, request) => event.sender === mainWindow?.webContents ? vrOverlay.layout(request) : { ok: false, error: 'Not allowed' })
 ipcMain.handle('vrOverlay:isRunning', () => vrOverlay.isRunning())
 // From the VR overlay's own pages: wrist-bar buttons, and widget panels reporting
 // their content height. vrPanelManager checks which page sent each one.
@@ -2491,6 +2492,26 @@ ipcMain.handle('tracking:camera', async (e, patch = {}) => {
 })
 ipcMain.handle('tracking:preview', (e, on) => { trackingPreview = !!on; trackerWin.update({ preview: trackingPreview }); return true })
 ipcMain.handle('tracking:calibrate', (e, seconds) => { trackingEngine.startCalibration(Math.min(10, Math.max(1, Number(seconds) || 2))); return true })
+// Avatar parameter viewer: listens only while it is switched on.
+let paramMonitor = null; let paramMonitorOff = null
+ipcMain.handle('oscParams:watch', (e, on) => {
+  if (!on) { if (paramMonitorOff) paramMonitorOff(); paramMonitorOff = null; return false }
+  const { findAvatarConfig, findNewestAvatarConfig } = require('./modules/vrchat/tracking/avatarConfig')
+  if (!paramMonitor) paramMonitor = require('./modules/vrchat/osc/oscParamMonitor').createOscParamMonitor({ findAvatarConfig, sendParam: osc.sendParam })
+  if (!paramMonitorOff) {
+    paramMonitorOff = osc.addOscListener((address, args) => paramMonitor.onOsc(address, args))
+    paramMonitor.use(findNewestAvatarConfig())
+  }
+  return true
+})
+ipcMain.handle('oscParams:list', () => paramMonitor ? paramMonitor.list() : { avatar: null, rows: [] })
+ipcMain.handle('oscParams:set', (e, address, value) => {
+  if (!paramMonitor || !paramMonitorOff) return { ok: false, error: 'Start watching first.' }
+  osc.setOscPort(settings.get('oscPort', 9000))
+  return paramMonitor.write(String(address), value)
+})
+ipcMain.handle('tracking:shapes', () => trackingEngine.shapes())
+ipcMain.handle('tracking:calibrateShape', (e, name, what) => trackingEngine.calibrateShape(String(name), String(what)))
 ipcMain.handle('tracking:resetCalibration', () => { trackingEngine.resetCalibration(); return trackingStatus() })
 ipcMain.handle('tracking:reloadAvatar', () => { trackingEngine.loadNewestAvatar(); return trackingStatus() })
 // Unity avatar setup tool (unity/KitsuNexusTracking) - shipped as an extra resource in builds.
@@ -2612,11 +2633,29 @@ favoritesHandle('localfav:update', (e, { id, ...fields } = {}) => localFavorites
 favoritesHandle('localfav:remove', (e, id) => localFavoritesDb.remove(id))
 favoritesHandle('localfav:isFavorited', (e, { type, vrchatId } = {}) => localFavoritesDb.isFavorited(type, vrchatId), true)
 ipcMain.handle('localfav:getPath', () => localFavoritesDb.getPath() || settings.get('favorites.dbPath') || localFavoritesDb.defaultPath(app.getPath('userData')))
+const favoritesFile = () => require('./modules/favorites/favoritesFile')
+// Pasted ids, links or CSV text: adds what isn't there yet, changes nothing that is.
+favoritesHandle('localfav:importIds', (e, { text, collection } = {}) => {
+  const ids = favoritesFile().parseIds(String(text || '').slice(0, 5e6))
+  const counts = { avatar: 0, world: 0, friend: 0, skipped: 0 }
+  for (const { type, vrchatId } of ids) {
+    if (localFavoritesDb.isFavorited(type, vrchatId)) { counts.skipped++; continue }
+    const r = localFavoritesDb.add({ type, vrchatId, collection: String(collection || '').trim().slice(0, 80) || 'default' })
+    if (r.ok) counts[type]++
+  }
+  return { ok: true, found: ids.length, ...counts }
+})
+favoritesHandle('localfav:check', (e, remove) => {
+  const { bad, duplicates, total } = favoritesFile().check(localFavoritesDb.list())
+  if (remove === true) for (const r of [...bad, ...duplicates]) localFavoritesDb.remove(r.id)
+  return { ok: true, total, removed: remove === true, bad: bad.map(r => ({ type: r.type, id: r.vrchat_id, name: r.display_name })), duplicates: duplicates.map(r => ({ type: r.type, id: r.vrchat_id, name: r.display_name })) }
+})
 favoritesHandle('localfav:export', async () => {
-  const r = await dialog.showSaveDialog({ defaultPath: 'KitsuNexus-local-favorites.json', filters: [{ name: 'JSON', extensions: ['json'] }] })
+  const r = await dialog.showSaveDialog({ defaultPath: 'KitsuNexus-local-favorites.json', filters: [{ name: 'JSON', extensions: ['json'] }, { name: 'CSV (spreadsheet)', extensions: ['csv'] }] })
   if (r.canceled || !r.filePath) return { ok: false, error: 'cancelled' }
   try {
-    fs.writeFileSync(r.filePath, JSON.stringify(localFavoritesDb.exportAll(), null, 2))
+    const csv = /\.csv$/i.test(r.filePath)
+    fs.writeFileSync(r.filePath, csv ? favoritesFile().toCsv(localFavoritesDb.list()) : JSON.stringify(localFavoritesDb.exportAll(), null, 2))
     return { ok: true, path: r.filePath }
   } catch (err) { return { ok: false, error: err.message } }
 })
@@ -3166,11 +3205,17 @@ ipcMain.handle('apps:launch', (e, { paths, withVrchat } = {}) => {
 })
 
 // Data export / import (settings + history) via file dialogs.
+async function exportableFavorites () {
+  const file = settings.get('favorites.dbPath') || localFavoritesDb.defaultPath(app.getPath('userData'))
+  if (!localFavoritesDb.isReady() && !fs.existsSync(file) && !fs.existsSync(file + '.bak')) return []
+  await localFavoritesDb.ensure()
+  return localFavoritesDb.list()
+}
 historyHandle('data:export', async (e, { includeSecrets = false } = {}) => {
   const r = await dialog.showSaveDialog({ defaultPath: 'KitsuNexus-backup.json', filters: [{ name: 'JSON', extensions: ['json'] }] })
   if (r.canceled || !r.filePath) return { ok: false, error: 'cancelled' }
   try {
-    const { file, removed } = settingsBackup.createBackup(settings.all(), gamelog.list({ limit: 5000 }), { includeSecrets: includeSecrets === true, appVersion: app.getVersion() })
+    const { file, removed } = settingsBackup.createBackup(settings.all(), gamelog.list({ limit: 5000 }), { favorites: await exportableFavorites(), includeSecrets: includeSecrets === true, appVersion: app.getVersion() })
     fs.writeFileSync(r.filePath, JSON.stringify(file, null, 2))
     return { ok: true, path: r.filePath, leftOut: removed.length }
   } catch (err) { return { ok: false, error: err.message } }
@@ -3185,25 +3230,30 @@ ipcMain.handle('data:import', async () => {
   try {
     const backup = settingsBackup.readBackup(fs.readFileSync(r.filePaths[0], 'utf8'))
     const plan = settingsBackup.planRestore(settings.all(), backup.settings)
-    pendingRestore = backup.settings
-    return { ok: true, createdAt: backup.createdAt, changed: plan.changed }
+    pendingRestore = backup
+    return { ok: true, createdAt: backup.createdAt, changed: plan.changed, favorites: backup.favorites.length }
   } catch (err) { return { ok: false, error: err.message } }
 })
 // Each top-level setting is replaced whole. Keys are escaped because set() reads dots as a path.
 const escapeKey = k => k.replace(/\./g, '\\.')
 const applySettings = values => { for (const [k, v] of Object.entries(values)) { if (v === undefined) settings.delete(escapeKey(k)); else settings.set(escapeKey(k), v) } }
-ipcMain.handle('data:importApply', () => {
+ipcMain.handle('data:importApply', async () => {
   if (!pendingRestore) return { ok: false, error: 'Choose a backup file first' }
-  const incoming = pendingRestore; pendingRestore = null
+  const { settings: incoming, favorites } = pendingRestore; pendingRestore = null
   const before = settings.all()
   const { next, changed } = settingsBackup.planRestore(before, incoming)
   const old = Object.fromEntries(changed.map(k => [k, before[k]]))
   try {
     // The undo copy stays on this PC and is encrypted, because it can hold API keys.
-    fs.writeFileSync(restoreUndoPath(), protectSecret(JSON.stringify({ values: old, added: changed.filter(k => before[k] === undefined) })))
+    if (changed.length) fs.writeFileSync(restoreUndoPath(), protectSecret(JSON.stringify({ values: old, added: changed.filter(k => before[k] === undefined) })))
     applySettings(next)
     settings.flush()
-    return { ok: true, changed: changed.length }
+    let added = 0
+    if (favorites.length) {
+      await localFavoritesDb.ensure()
+      added = localFavoritesDb.importAll({ favorites }).imported || 0
+    }
+    return { ok: true, changed: changed.length, favorites: added }
   } catch (err) { applySettings(old); return { ok: false, error: err.message } }
 })
 ipcMain.handle('data:undoInfo', () => fs.existsSync(restoreUndoPath()))
@@ -3492,8 +3542,16 @@ ipcMain.handle('app:getLaunchOnLogin', () => {
 /* ------------------------------------------------------------------ */
 /* VR gear battery                                                     */
 /* ------------------------------------------------------------------ */
+const lowBattery = createLowBatteryWatch()
 ipcMain.handle('vr:start', () => {
-  startVrBattery(s => push('vr:update', s))
+  startVrBattery(s => {
+    push('vr:update', s)
+    if (!settings.get('vrBatteryWarn', true)) return
+    for (const d of lowBattery.update(s.devices, Math.min(50, Math.max(5, Number(settings.get('vrBatteryLevel', 20)) || 20)) / 100)) {
+      const name = { hmd: 'Headset', left: 'Left controller', right: 'Right controller', tracker: 'Tracker' }[d.role] || d.name || 'A VR device'
+      Promise.resolve(vrNotify.notify('🪫 Low VR battery', `${name}: ${Math.round(d.battery * 100)}% left`, settings.get('tonNotifyMode', 'auto'))).catch(() => {})
+    }
+  })
   return true
 })
 ipcMain.handle('vr:stop', () => { stopVrBattery(); return true })

@@ -75,6 +75,8 @@ test('device list: hands, batteries and names; missing values are null', () => {
     GetTrackedDeviceIndexForControllerRole: role => role === 1 ? 3 : 4,
     IsTrackedDeviceConnected: i => !!gear[i],
     GetTrackedDeviceClass: i => gear[i].cls,
+    GetTrackedDeviceActivityLevel: i => i === 0 ? 1 : 0,
+    GetDeviceToAbsoluteTrackingPose: () => {}, // leaves every pose zeroed: nothing tracked
     GetBoolTrackedDeviceProperty: prop((d, id) => id === 1026 ? d.battery !== undefined : d.charging, false),
     GetFloatTrackedDeviceProperty: prop(d => d.battery, 0),
     GetStringTrackedDeviceProperty: (i, id, buf, size, e) => { if (!gear[i].name) { e[0] = 1; return 0 } return buf.write(gear[i].name + '\0') }
@@ -83,4 +85,7 @@ test('device list: hands, batteries and names; missing values are null', () => {
     ['hmd', 'Vive Pro', null, null], ['left', 'Knuckles Left', 0.75, false], ['right', 'Knuckles Right', 0.4, true],
     ['tracker', '', 1, null], ['base-station', 'Base', null, null]
   ])
+  const list = api.readDevices(s)
+  assert.deepEqual(list.map(d => d.proximity), [true, null, null, null, null], 'only the headset knows if it is worn')
+  assert.ok(list.every(d => d.tracked === false))
 })

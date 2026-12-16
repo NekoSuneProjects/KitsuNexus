@@ -4,7 +4,7 @@
 // point at any VRCX-style avatar data server. A provider URL is a template with
 // {query} and {page} placeholders returning JSON. Runs in the MAIN process.
 
-const axios = require('axios')
+const axios = require('../../diagnostics/lazyAxios')
 
 const REQ = { validateStatus: () => true, timeout: 15000, headers: { 'User-Agent': require('../../diagnostics/userAgent').USER_AGENT } }
 

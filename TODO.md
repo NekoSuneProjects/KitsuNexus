@@ -29,15 +29,12 @@ are tracked in the category sections below, not listed separately.
 - [ ] Headset: first real start of the new overlay. Check every panel appears, wrist attaches, alerts pop up, colours look right (Electron bitmaps are premultiplied alpha; SetOverlayRaw may expect straight alpha, so watch for dark edges).
 - [ ] Hand frame on a headset: check the projection convention (OpenVR raw top/bottom), trigger thresholds, outline position/size, and calibrate VRChat's mirror crop; consider defaulting calibration per headset.
 - [ ] Hand frame: optional SteamVR action bindings instead of legacy GetControllerState (phase 5).
-- [~] VR overlay phase 4: laser pointer done (vrPointer.js, tested in SteamVR null driver with simulated controllers). Still to do: grab-to-move with the controller, saved layouts UI.
 - [ ] VR overlay phase 5: SteamVR action manifest + bindings.
-- [ ] Headset checks: wrist offset/angle, alert distance/size, text readability, panel sizes.
+- [ ] Headset checks: wrist offset/angle, alert distance/size, text readability, panel sizes, and how grabbing and moving a panel feels.
 - [ ] Verify on a real headset: SteamVR frame timing (Advanced Frame Timing) with the HUD overlay on, before/after; and that the overlay still updates when the HUD changes.
 - [ ] Desktop HUD is a transparent always-on-top window over VRChat; on some GPUs that can stop the game using independent flip and add latency. Measure in desktop mode with PresentMon.
-- [ ] Main-process memory (~196 MB private) and GPU process (~182 MB): profile with the app closed to see what can be lazy-loaded (target ~400 MB total).
 - [ ] Live-test OCR "Only read inside the VRChat window" with VRChat on a second monitor and at non-100% Windows scaling.
-- [~] Follow through on `docs/VRCHAT_FEATURE_ROADMAP.md`: group moderation, saved accounts, recovery codes, profile copy-to-draft and safer backups are in (1.0.86). The roadmap file lists what is left.
-  - [ ] Try group moderation and account switching against real VRChat (tested with a stand-in for its servers only).
+- [~] Follow through on `docs/VRCHAT_FEATURE_ROADMAP.md`. It now lists only what is left; finished roadmap items are in DONE.md under "VRChat feature roadmap".
 
 - [ ] Validate the VR HUD against a physical headset and SteamVR installation.
 
@@ -45,7 +42,6 @@ are tracked in the category sections below, not listed separately.
 
 ## Security
 
-- [ ] Audit workflow (`.github/workflows/security-audit.yml`): its checkout has no `ref`, so it works on GitHub's test merge (`refs/pull/N/merge`) and pushes that merge into the PR branch together with the lockfile refresh (seen on PR #27, commit 193a558). Check out `github.event.pull_request.head.ref` instead.
 - [ ] The providers above were built from vendor docs/SDK source and tested against fake servers only. Try each with a real key. Least certain: Baidu (its docs page couldn't be read), Lara (shape from its Node SDK), Google (API-key sign-in for Speech-to-Text).
 - Not added, on purpose:
   - Tencent translation: `TextTranslate` was listed under "Deleted APIs" on 2026-08-06 and is gone from the official SDK.
@@ -71,22 +67,6 @@ are tracked in the category sections below, not listed separately.
 
 ---
 
-## 🚨 ALWAYS: Optimise the app (it's laggy)
-
-- [~] **Performance pass — top priority.** App feels laggy. Investigate:
-  - [~] Lazy-load tab content only when visible; pause canvas (spectrum/OSC graph) off-tab — canvas has `offsetParent` guards; full tab lazy-load still todo
-  - [~] Profile with DevTools; check GPU/CPU (hardware accel already off) — main-process startup
-    profiled (1.0.86): optional-feature libraries made lazy (~5–6 s → ~1.5 s of module loading)
-    and settings moved to an in-memory store (was a 4 ms disk read per get). Still to do: axios
-    (~0.3–0.5 s, used widely at startup), and a DevTools profile of the renderer's first paint.
-- [~] **Full friends scan** — paginated online+active+offline; verify none missing
-- [~] **Perf** — friends panel/radar no longer rebuild every 3s; idle stopwatch fixed;
-  tiered friend cache (offline 5min/online 90s), self cache, world poll 5s, SQLite write
-  debounced 8s + events capped 8000, rightbar 120s; **paged lists** (Friend Den, My Groups,
-  Mutuals, Blocked, Favs). (rail offline virtualisation still todo)
-
----
-
 ## Other open items
 
 ### Discord
@@ -94,7 +74,7 @@ are tracked in the category sections below, not listed separately.
 - [~] Body tracking: avatar animator for the `BT/…` desktop parameters — `unity/KitsuNexusTracking/` Editor tool + Live Preview. Passes the Unity end-to-end test (`unity/tests/KNTest.cs`, 101/101 on a procedural humanoid). Still needs an in-VRChat check on a real avatar, mainly: that VRChat applies the Action first-layer mask so fingers/head show through, and how lean/crouch look while walking.
 - [~] Unity tool: VCC / VPM listing — `scripts/build-vpm.py` + release step attach the package zip and `vpm.json` to each release (listing URL `…/releases/latest/download/vpm.json`). Live only after the next release; check VCC adds the repository and installs it.
 - [ ] Body tracking: VRChat may add desktop OSC full-body later (feedback.vrchat.com "Fullbody tracking in desktop mode with osc") — if it does, the trackers already work there.
-- [ ] Face & Hands: tongue tracking (FoxyFace has an extra ONNX tongue model), per-shape calibration UI, and ~~an avatar setup guide / example animator for the `HT/` hand parameters~~ (done in `unity/KitsuNexusTracking/`, needs an in-game test).
+- [ ] Face & Hands: tongue tracking (FoxyFace has an extra ONNX tongue model). The avatar setup for the `HT/` hand parameters (`unity/KitsuNexusTracking/`) needs an in-game test.
 - [~] Kinect v1 body source (`kinect.js` + `kinect/KinectBridge.cs`, compiled locally with csc.exe) — bridge verified on a real Xbox 360 Kinect (skeleton frames ~22 fps); still to check with a person in view in VRChat (desktop BT params + VR FBT trackers + seated mode). Kinect v2 (Xbox One) would need the v2 SDK and a second bridge.
 - Note: Face & Hands stays on MediaPipe 0.10.x (pinned 0.10.35), because 1.x sends usage metrics to Google. Keep the tracker session's network block if that ever changes.
 
@@ -104,12 +84,10 @@ are tracked in the category sections below, not listed separately.
 - Note: not added (checked live): Pollinations TTS (402, now paid), LLM7 keyless (now needs a free key, added as free-key instead).
 - [ ] StreamElements TTS: speech now needs the account JWT (sent as `Authorization: Bearer`). Confirm with a real token that Bearer is the accepted form; if StreamElements rejects it, check their current API docs for the key format.
 - [ ] Lens overlay: verify live with VRChat running (window capture → GetWindowRect mapping, multi-monitor, DPI scaling other than 100%). Checked so far with real screenshots fed through the pipeline + the overlay window on the primary display.
-- [ ] Lens overlay labels are excluded from screen capture (setContentProtection), so they don't appear on stream/OBS either — consider an option to show them to OBS (would then need masking instead, like the HUD).
 - [ ] Gift banner OCR was built from the banner wording in a screenshot ("Sent From Space gifted VRC+ 1"); confirm with a live gift drop, and if VRChat shows a different wording for direct gifts to one person, add it to `parseGiftText`.
 - [ ] Translator providers not exercised with real keys: Microsoft Translator, DeepL (auto host detection), Google Cloud, LibreTranslate.com; Lingva only via the code path (public instances were all down).
 - [ ] Speech-to-Text auto-translate was checked through the translate → HUD path with text; a full live run with real desktop audio (Whisper) is still worth doing.
-- [ ] Re-check the TTS free-tier / trial / paid grouping (`TTS_TIERS` in renderer.js) now and then — vendors change their plans (e.g. which have a permanent free tier vs one-off trial credit).
-- [ ] Default model ids for the free-key providers (Gemini, Groq, Cerebras, Mistral, GitHub, HF, NVIDIA, SambaNova, Cohere) couldn't be checked without keys; OpenRouter's was outdated and is now `openrouter/free`. Users can always pick via "Load models", but confirm the defaults with real keys.
+- Note: the TTS free-tier / trial / paid grouping (`TTS_TIERS` in renderer.js) needs a look now and then, because vendors change their plans.
 - Note: Microsoft Edge neural TTS (free, high quality) is not built in: its endpoint only accepts clients that identify as the Edge browser. Revisit only if Microsoft offers a sanctioned free endpoint.
 - [ ] CPU temperature via LibreHardwareMonitor/OpenHardwareMonitor WMI is implemented + unit-tested but not yet checked on a PC actually running LHM (none installed on the dev PC) — confirm sensor names/values on one.
 
@@ -132,7 +110,6 @@ the Speech section below; this section is the AI brain + assistant behaviour.
 
 Desktop-audio STT, screen OCR, the unified TTS card, and the Translator/Live Typing path they
 all feed into.
-
 
 ---
 
@@ -196,7 +173,7 @@ opt-in cloud sync on top, not a replacement for local-first Favorites.
 ### VR / heavy ⚠️ (need native or large deps — can't test in sandbox)
 
 - [ ] **Playspace Shift** — ⚠️ needs native VR input (grip/stick) — same OpenVR helper.
-- [~] **VR gear battery**: headset, controller and tracker batteries are now read from SteamVR itself (`openvrApi.devices()`, never starts SteamVR). Tested with stand-in devices and with SteamVR closed; check the values with a real headset on.
+- [~] **VR gear battery**: batteries, low-battery warnings, base stations, tracked/connected state and "headset on your head" are read from SteamVR itself (`openvrApi.devices()`, never starts SteamVR). Tested with stand-in devices and with SteamVR closed; check the values with a real headset on.
 
 ---
 
@@ -211,9 +188,6 @@ opt-in cloud sync on top, not a replacement for local-first Favorites.
   free-text custom params, Instance info (Create/Join/Local/None, Create shares one instance
   across every profile launched together), Launch / Launch-all (2s stagger). Auto-detects the
   VRChat exe via the registered `vrchat://` protocol handler, with a manual Browse override.
-  - [~] **Follow-up: "Auto-layout"** — automatically tile the launched VRChat windows on screen.
-    Would need raw Win32 window enumeration/positioning (via `koffi`, already a dependency).
-    Deferred, not started. — Quick Launch → Window layout: tile now / automatically after launch, choice of screen (koffi FindWindowExW + SetWindowPos). Needs a live test with 2+ VRChat windows.
 
 ---
 
@@ -246,7 +220,4 @@ opt-in cloud sync on top, not a replacement for local-first Favorites.
 
 - Note: no alerts for portals placed by other players. VRChat writes no placement line to its log (a live partner test showed only inventory lookups and portal-destroy events), so they can't be detected reliably.
 
-- [~] Finish shared collector ownership before stopping world/player or heart providers from HUD toggles; add verified FPS/lyrics providers, explicit monitor choice and packaged tests. — Done: synced lyrics provider (LRCLIB, only while the lyrics widget is on) and "Move HUD to this screen". Still open: shared collector ownership, a verified FPS source (not in VRChat's log), packaged tests.
-
-- [~] Verify duplicate launch/quit cleanup and final independent overlays in a single live instance when user resumes testing; leave app stopped after cleanup. — Verified 2026-12-01: a second launch exits immediately and closing the app leaves no KitsuNexus processes. Popped-out overlays weren't exercised.
-
+- [ ] HUD FPS tile: needs a reliable FPS source (VRChat does not write it to its log).

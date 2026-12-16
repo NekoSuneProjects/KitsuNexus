@@ -5,7 +5,7 @@
 // it over its local WebSocket API (see tonModule.js); we do not modify the exe.
 // Windows-only (ToNSaveManager is a Windows app). Runs in the MAIN process.
 
-const axios = require('axios')
+const axios = require('../../diagnostics/lazyAxios')
 const fs = require('fs')
 const path = require('path')
 const { spawn, execFile } = require('child_process')

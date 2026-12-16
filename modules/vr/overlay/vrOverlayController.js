@@ -15,7 +15,8 @@ const SIM_KEY = 'vrOverlay.simulateControllers'
 const CLICK_MS = 180
 const CAPTURE_HOLD_MS = 450
 
-const { multiply, invertRigid, positionOf } = require('./vrLayout')
+const layoutLib = require('./vrLayout')
+const { multiply, invertRigid, positionOf } = layoutLib
 const IDENTITY = Object.freeze([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0])
 
 function createVrOverlayController ({
@@ -86,6 +87,8 @@ function createVrOverlayController ({
         vrApi = wrapApi(api, sim)
         unsubscribe.push(sim.onChange(() => { try { vrApi.refresh?.() } catch (_) {} pushSimState() }))
       }
+      const saved = layoutLib.normalizeStore(loadStore())
+      if (saved.favorite && saved.favorite !== saved.current) saveStore(layoutLib.loadLayout(saved, saved.favorite))
       backend = createBackend(vrApi)
       manager = createManager({
         backend,
@@ -100,6 +103,7 @@ function createVrOverlayController ({
       pointer = createPointer(vrApi, {
         getTargets: () => (manager ? manager.hitTargets() : []),
         onPoint: report => { lastPoint = report; pushSimState() },
+        onMove: (id, matrix, done) => (manager ? manager.movePanel(id, matrix, done) : false),
         setIntervalFn,
         clearIntervalFn
       })
@@ -211,6 +215,50 @@ function createVrOverlayController ({
     return { ok: true, state: simState() }
   }
 
+  // Layouts, edited from the app's window: the running overlay changes at once, otherwise the
+  // saved layouts are changed for the next start.
+  const LAYOUT_OPS = {
+    open: (s, r) => layoutLib.setPanelOpen(s, r.id, r.on === true),
+    width: (s, r) => layoutLib.setPanelWidth(s, r.id, r.width),
+    saveAs: (s, r) => layoutLib.saveLayoutAs(s, r.name),
+    load: (s, r) => layoutLib.loadLayout(s, r.name),
+    delete: (s, r) => layoutLib.deleteLayout(s, r.name),
+    favorite: (s, r) => layoutLib.setFavorite(s, r.name),
+    reset: s => layoutLib.resetLayout(s)
+  }
+  const MANAGER_OPS = {
+    open: (m, r) => m.setPanelOpen(r.id, r.on === true),
+    width: (m, r) => m.setPanelWidth(r.id, r.width),
+    saveAs: (m, r) => m.saveLayoutAs(r.name),
+    load: (m, r) => m.loadLayout(r.name),
+    delete: (m, r) => m.deleteLayout(r.name),
+    favorite: (m, r) => m.setFavorite(r.name),
+    reset: m => m.resetLayout(),
+    recenter: m => m.recenter(headMatrix())
+  }
+  function layout (request = {}) {
+    const op = String(request.op || 'get')
+    try {
+      if (op !== 'get') {
+        const ops = manager ? MANAGER_OPS : LAYOUT_OPS
+        if (!Object.hasOwn(ops, op)) return { ok: false, error: op === 'recenter' ? 'Start the VR overlay first.' : 'Unknown request.' }
+        if (manager) ops[op](manager, request)
+        else saveStore(ops[op](layoutLib.normalizeStore(loadStore()), request))
+      }
+      const store = layoutLib.normalizeStore(loadStore())
+      const panels = layoutLib.currentLayout(store).panels
+      return {
+        ok: true,
+        running: !!manager,
+        current: store.current,
+        favorite: store.favorite,
+        layouts: Object.keys(store.layouts),
+        widthRange: layoutLib.WIDTH_RANGE,
+        panels: layoutLib.PANELS.filter(p => p.id !== 'wrist').map(p => ({ id: p.id, title: p.title, open: panels[p.id].open, width: panels[p.id].widthMeters }))
+      }
+    } catch (err) { return { ok: false, error: err.message } }
+  }
+
   function stop () {
     const was = !!manager
     teardown()
@@ -220,6 +268,7 @@ function createVrOverlayController ({
   return {
     init (win, statusCb) { mainWindow = win || null; if (typeof statusCb === 'function') onStatus = statusCb },
     showCard,
+    layout,
     handleSim,
     isSimulated: () => !!sim,
     start,
@@ -309,6 +358,7 @@ module.exports = {
   handleWristAction: (...a) => get().handleWristAction(...a),
   handlePanelSize: (...a) => get().handlePanelSize(...a),
   showCard: card => get().showCard(card),
+  layout: request => get().layout(request),
   handleSim: (...a) => get().handleSim(...a),
   getState: () => get().getState()
 }

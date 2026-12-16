@@ -9,7 +9,7 @@ const originalLoad = Module._load
 let followers
 try {
   Module._load = function (name, ...args) {
-    if (name === 'axios') return {
+    if (/(^|\/)(axios|lazyAxios)$/.test(name)) return {
       get: (url, options) => new Promise(resolve => pending.push({ url, options, resolve })),
       post: () => { throw new Error('Unexpected refresh') },
     }

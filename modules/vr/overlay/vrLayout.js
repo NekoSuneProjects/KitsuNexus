@@ -117,8 +117,8 @@ function normalizePlacement (p, id) {
   return defaultPlacement(id)
 }
 
-// Earlier default widths. Panels can't be resized yet, so a saved width equal to an old
-// default was never chosen by the user: it follows the current default instead.
+// Earlier default widths. Panels couldn't be resized then, so a saved width equal to one was
+// never chosen by the user: it follows the current default instead.
 const OLD_DEFAULT_WIDTHS = Object.freeze({ alerts: [0.42], players: [0.42], lyrics: [0.36] })
 
 function normalizeLayout (raw) {
@@ -177,6 +177,13 @@ function setPanelPlacement (store, id, placement) {
   return withCurrent(store, layout => { layout.panels[id].placement = normalizePlacement(placement, id) })
 }
 
+const WIDTH_RANGE = Object.freeze([0.1, 2])
+function setPanelWidth (store, id, widthMeters) {
+  const width = Number(widthMeters)
+  if (!getPanel(id) || !Number.isFinite(width)) return normalizeStore(store)
+  return withCurrent(store, layout => { layout.panels[id].widthMeters = Math.min(WIDTH_RANGE[1], Math.max(WIDTH_RANGE[0], width)) })
+}
+
 function saveLayoutAs (store, name) {
   const s = normalizeStore(store)
   const clean = cleanName(name)
@@ -230,5 +237,5 @@ module.exports = {
   ANCHORS, MAX_LAYOUTS, ALERT_PLACEMENT, DEFAULT_LAYOUT_NAME, PANELS,
   matrixFromPose, multiply, invertRigid, positionOf, grabOffset, followGrab, facingPoint,
   defaultPlacement, arcPlacement, headingOf, recenterLayout, defaultLayout, normalizeLayout, normalizeStore, currentLayout,
-  setPanelOpen, setPanelPlacement, saveLayoutAs, loadLayout, deleteLayout, setFavorite, resetLayout
+  setPanelOpen, setPanelPlacement, setPanelWidth, WIDTH_RANGE, saveLayoutAs, loadLayout, deleteLayout, setFavorite, resetLayout
 }

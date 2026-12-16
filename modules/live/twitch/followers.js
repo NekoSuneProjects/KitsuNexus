@@ -6,7 +6,7 @@
 // refresh the access token and retry, and emit the renewed tokens so the renderer
 // can persist them. Runs in the MAIN process.
 
-const axios = require('axios')
+const axios = require('../../diagnostics/lazyAxios')
 
 const TOKEN_URL = 'https://id.twitch.tv/oauth2/token'
 

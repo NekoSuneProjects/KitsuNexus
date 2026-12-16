@@ -43,11 +43,20 @@ function withoutSecrets (value, removed = [], path = '') {
 }
 function containsSecrets (value) { const removed = []; withoutSecrets(value, removed); return removed.length > 0 }
 
-function createBackup (settings, history, { includeSecrets = false, appVersion = '', now = Date.now() } = {}) {
+function createBackup (settings, history, { favorites = [], includeSecrets = false, appVersion = '', now = Date.now() } = {}) {
   const portable = Object.fromEntries(Object.entries(settings || {}).filter(([k]) => !NEVER.has(k)))
   const removed = []
   const clean = includeSecrets ? portable : withoutSecrets(portable, removed)
-  return { file: { format: FORMAT, version: VERSION, appVersion, createdAt: new Date(now).toISOString(), includesSecrets: !!includeSecrets, settings: clean, history: history || [] }, removed }
+  return { file: { format: FORMAT, version: VERSION, appVersion, createdAt: new Date(now).toISOString(), includesSecrets: !!includeSecrets, settings: clean, history: history || [], favorites: favorites || [] }, removed }
+}
+
+// Only well-formed rows, and only the columns the favourites database has.
+function readFavorites (rows) {
+  const text = (v, max) => typeof v === 'string' ? v.slice(0, max) : ''
+  const time = v => Number.isFinite(v) && v > 0 ? v : Date.now()
+  return (Array.isArray(rows) ? rows : []).filter(r => isObject(r) && ['friend', 'world', 'avatar'].includes(r.type) && typeof r.vrchat_id === 'string' && r.vrchat_id).map(r => ({
+    type: r.type, vrchat_id: r.vrchat_id.slice(0, 100), display_name: text(r.display_name, 300), image_url: text(r.image_url, 1000), note: text(r.note, 5000), collection: text(r.collection, 80) || 'default', added_at: time(r.added_at), updated_at: time(r.updated_at)
+  }))
 }
 
 // Throws with a readable message when the file isn't a usable backup.
@@ -58,7 +67,7 @@ function readBackup (text) {
   // Files from before version 2 have no format or version.
   if (Number(data.version) > VERSION) throw new Error('This backup was made by a newer KitsuNexus. Update the app first.')
   const settings = Object.fromEntries(Object.entries(data.settings).filter(([k]) => !NEVER.has(k) && !UNSAFE.has(k)))
-  return { settings, createdAt: typeof data.createdAt === 'string' ? data.createdAt : '' }
+  return { settings, favorites: readFavorites(data.favorites), createdAt: typeof data.createdAt === 'string' ? data.createdAt : '' }
 }
 
 // Backup values win, but a secret the backup doesn't have keeps its value from this PC.

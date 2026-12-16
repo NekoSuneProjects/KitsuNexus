@@ -6,6 +6,20 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [1.0.86] - 2026-12-01
 
 ### Added
+- **VR overlay: move panels with your controller.** Press "Move" on the wrist bar, hold the trigger
+  on a panel and carry it where you want it. Not checked on a real headset yet.
+- **VR overlay: saved layouts.** Save, switch, resize and delete panel layouts under
+  "Panels and saved layouts", also while the overlay is off.
+- **Low-battery warning for VR gear**, once per device at the level you choose. The battery card
+  also shows base stations, lost tracking and whether the headset is on your head.
+- **Avatar parameter viewer** (OSC Log tab): see the live values of your avatar's parameters and
+  change the ones it lets you set.
+- **Translate into up to three languages at once**, sent as "Hello / Bonjour / Hallo". The language
+  can also be changed right under Live Typing.
+- **Face & Hands: adjust single expressions** that never reach full or never quite go away.
+- **Local Favorites**: export as CSV, import a pasted list of IDs or links, and check for repeated
+  or broken entries. They are now part of the settings backup too.
+- **Screen translation labels can be shown on stream.** A new option lets OBS capture them.
 - **Terrors of Nowhere: rounds you played before opening KitsuNexus** are now added to the round
   history, read from VRChat's log with their real times. Rounds already in the history are skipped.
 - **VR gear battery works without an extra program.** Headset, controller and tracker batteries
@@ -250,6 +264,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   kitsunexus.nekosunevr.co.uk; the device token is never sent to any other server.
 
 ### Changed
+- **Current default AI models.** Several providers had switched off the model KitsuNexus used (Gemini,
+  Groq, Cerebras, NVIDIA, SambaNova, Novita). Saved settings that still use one move to a current
+  model and keep your key.
+- **Faster start**: one more library loads only when it is needed.
 - **OSC is received from this PC only by default.** Before, any device on your network could send
   OSC to the app. If an extra send target is another device (Quest, second PC), the network stays
   allowed automatically; otherwise choose it under "Accept OSC from".
@@ -260,10 +278,14 @@ This project follows [Semantic Versioning](https://semver.org/).
   until you scroll to them.
 
 ### Removed
+- **GitHub Models** as an AI provider, because GitHub closed it. If you used it, the app switches to
+  the free Pollinations provider.
 - **LMNT and Hume voices.** Both services have shut down. If you used one, the app goes back to the
   Windows voice.
 
 ### Fixed
+- **Friends missing from long lists.** When VRChat left out more than 60 friends, the rest never
+  appeared. They are now added over the next refreshes.
 - **VRChat news didn't load in the installed app.** The package that reads the feed was missing from
   installed builds, although it worked during development.
 - **Jarvis SOS: clips too large for Discord are now sent.** Discord refuses files over 10 MB, so a

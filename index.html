@@ -567,6 +567,7 @@
           <div class="muted" style="margin-top:6px;font-size:.72rem" data-i18n="liveTyping.previewLabel">Preview (what VRChat will show):</div>
           <pre id="liveTypingPreview" style="background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:8px; white-space:pre-wrap; min-height:24px; font-size:.85rem"></pre>
           <label class="switch" style="margin-top:8px"><input type="checkbox" id="liveTypingTranslate"> <span data-i18n="liveTyping.translateLabel">Translate before sending (uses Translator settings)</span></label>
+          <div class="row" style="margin-top:6px"><label for="liveTypingLang" style="margin:0">Translate to</label><select id="liveTypingLang" style="flex:1"></select></div>
         </div>
 
         <div class="card">
@@ -1157,6 +1158,7 @@
             <label class="switch" style="margin:0" title="Crops every capture to the VRChat window, so text from browsers, Discord or other apps on the same screen is never read. The read area is then taken inside the VRChat window."><input type="checkbox" id="ocrVrchatOnly" checked> Only read inside the VRChat window</label>
             <label class="switch" style="margin:0"><input type="checkbox" id="ocrAutoTranslate" checked> Auto-translate (detects the language; skips text already in your language)</label>
             <label class="switch" style="margin:0"><input type="checkbox" id="ocrScreenLabels" checked> Show the translation over the text on screen</label>
+            <label class="switch" style="margin:0" title="Normally these labels are hidden from screen capture, so OBS and streams do not show them. When on, OBS can record them; a chatbox that sits right behind a label may be read a little later."><input type="checkbox" id="ocrLabelsInCapture"> Let OBS and streams see these labels</label>
             <label class="switch" style="margin:0"><input type="checkbox" id="ocrToOverlay" checked> Show on desktop / VR overlay (HUD cards)</label>
             <label class="switch" style="margin:0"><input type="checkbox" id="ocrToChatbox"> Send to chatbox</label>
           </div>
@@ -1201,7 +1203,10 @@
           <div class="card">
             <h3>🔋 VR gear battery <span class="pill" id="vrState">off</span></h3>
             <label class="switch"><input type="checkbox" id="enableVr"> Enable</label>
-            <div id="vrOut" class="muted" style="margin-top:10px">Requires native OpenVR helper (see README).</div>
+            <div id="vrOut" class="muted" style="margin-top:10px">Reads your headset, controllers and trackers from SteamVR.</div>
+            <label class="switch" style="margin-top:8px"><input type="checkbox" id="vrBatteryWarn" checked> Warn me when one is low</label>
+            <label style="margin-top:6px">Low means below <span id="vrBatteryLevelV">20</span>%</label>
+            <input type="range" id="vrBatteryLevel" min="5" max="50" step="5" value="20">
           </div>
           <div class="card">
             <h3>👻 Terrors of Nowhere <span class="pill" id="tonState">off</span></h3>
@@ -1578,6 +1583,19 @@
             <button class="btn" id="vrOverlayToggle">Start VR overlay</button>
             <label class="switch" style="margin-top:10px" title="For testing without controllers, e.g. SteamVR's null (virtual) headset driver. Takes effect next time the overlay starts."><input type="checkbox" id="vrSimulateControllers"> 🎮 Simulated controllers (testing without controllers: a desktop window moves two virtual hands)</label>
             <div class="muted" style="font-size:.72rem;margin-top:4px">In VR: point a controller at a panel and pull the trigger to click it.</div>
+            <div class="muted" style="font-size:.72rem;margin-top:4px">To move a panel: press <b>Move</b> on the wrist bar, point at the panel, hold the trigger and move your hand. Press <b>Done</b> when finished.</div>
+            <details id="vrLayoutBox" style="margin-top:10px"><summary style="cursor:pointer">Panels and saved layouts</summary>
+              <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center">
+                <select id="vrLayoutSelect" aria-label="Layout" style="max-width:200px"></select>
+                <button class="btn ghost" id="vrLayoutSave">Save as…</button>
+                <button class="btn ghost" id="vrLayoutDelete">Delete</button>
+                <button class="btn ghost" id="vrLayoutReset">Reset layout</button>
+                <button class="btn ghost" id="vrLayoutRecenter">Bring in front of me</button>
+              </div>
+              <label class="switch" style="margin-top:8px"><input type="checkbox" id="vrLayoutFavorite"> Start VR with this layout</label>
+              <div id="vrLayoutPanels" style="display:grid;gap:6px;margin-top:8px"></div>
+              <div id="vrLayoutOut" class="muted" role="status" style="margin-top:6px;font-size:.76rem"></div>
+            </details>
             <div id="vrOverlayOut" class="muted" style="margin-top:10px">Stopped</div>
           </div>
           <div class="card" id="handsFramePanel">
@@ -1877,6 +1895,12 @@
             <div class="muted" style="font-size:.78rem">Look at the camera with a relaxed, neutral face and press Calibrate. It records your resting face and head position so small resting movements don't show on the avatar.</div>
             <div class="row" style="margin-top:8px;gap:8px"><button class="btn" id="ftCalibrate">Calibrate (hold still 2 s)</button><button class="btn ghost" id="ftCalReset">Reset</button></div>
             <div class="muted" id="ftCalOut" style="margin-top:6px;font-size:.78rem"></div>
+            <details id="ftShapes" style="margin-top:8px"><summary style="cursor:pointer;font-size:.8rem">Adjust single expressions</summary>
+              <div class="muted" style="font-size:.75rem;margin:6px 0">For an expression that never reaches full, or never quite goes away. Relax and press "Rest", or hold the expression and press "Full".</div>
+              <input id="ftShapeFilter" placeholder="Filter, e.g. jaw">
+              <div class="muted" id="ftShapeOut" style="margin-top:4px;font-size:.75rem"></div>
+              <div id="ftShapeList" style="max-height:320px;overflow:auto;margin-top:6px;font-size:.78rem"></div>
+            </details>
           </div>
           <div class="card">
             <h3>🧍 Avatar &amp; models</h3>
@@ -2757,7 +2781,11 @@
           <div class="muted" style="font-size:.75rem;margin-bottom:8px">Independent of VRChat's own favorites - works for non-friends, supports notes, and is stored in its own file you can relocate (e.g. onto a synced drive).</div>
           <div class="muted" id="localFavPath" style="font-size:.75rem;word-break:break-all;margin-bottom:6px">Loading path…</div>
           <div class="row"><button class="btn ghost" id="localFavChoosePath">Change storage location…</button></div>
-          <div class="row" style="margin-top:8px"><button class="btn ghost" id="localFavExport">Export Local Favorites</button><button class="btn ghost" id="localFavImport">Import Local Favorites</button><button class="btn ghost" id="localFavImportVrcx" title="Import the local avatar / world / friend favourites from your VRCX install">Import from VRCX</button></div>
+          <div class="row" style="margin-top:8px"><button class="btn ghost" id="localFavExport">Export Local Favorites</button><button class="btn ghost" id="localFavImport">Import Local Favorites</button><button class="btn ghost" id="localFavImportVrcx" title="Import the local avatar / world / friend favourites from your VRCX install">Import from VRCX</button><button class="btn ghost" id="localFavCheck" title="Look for repeated favourites and ids that can't exist">Check for problems</button></div>
+          <details style="margin-top:8px"><summary style="cursor:pointer;font-size:.8rem">Import a list of IDs</summary>
+            <textarea id="localFavIds" rows="4" placeholder="Paste avatar, world or user IDs, VRChat links, or a CSV" style="margin-top:6px"></textarea>
+            <div class="row" style="margin-top:6px"><input id="localFavIdsCollection" placeholder="Collection (optional)" maxlength="80"><button class="btn ghost" id="localFavIdsImport">Import IDs</button></div>
+          </details>
           <div class="muted" id="localFavOut" style="margin-top:4px;font-size:.75rem"></div>
         </div>
         <div class="card" id="cloudSyncPanel">
@@ -2840,6 +2868,14 @@
             <div>
               <label data-i18n="translator.targetLang">Target language</label>
               <select id="translatorTarget"></select>
+            </div>
+            <div>
+              <label>Also translate to</label>
+              <select id="translatorTarget2"><option value="">Nothing else</option></select>
+            </div>
+            <div>
+              <label>And to</label>
+              <select id="translatorTarget3"><option value="">Nothing else</option></select>
             </div>
           </div>
           <label class="switch" style="margin-top:8px"><input type="checkbox" id="translatorAiGrammarFix"> <span data-i18n="translator.aiGrammarFix">Fix grammar with AI first (uses the IntelliChat provider on the AI tab)</span></label>
@@ -3022,6 +3058,13 @@
           <canvas id="oscGraph" height="180"></canvas>
           <textarea id="oscLogText" rows="8" readonly style="margin-top:12px"></textarea>
           <button class="btn danger" id="clearLog" style="margin-top:10px">Clear log</button>
+        </div>
+        <div class="card">
+          <h3>🎛️ Avatar parameters</h3>
+          <div class="section-note">Live values VRChat sends for the avatar you are wearing. Click a value with ✎ to change it.</div>
+          <div class="row" style="margin-top:8px"><button class="btn" id="paramWatch">Start watching</button><input id="paramFilter" placeholder="Filter by name"><label class="switch"><input type="checkbox" id="paramLiveOnly"> <span>Only received</span></label></div>
+          <div class="muted" id="paramOut" style="margin-top:6px;font-size:.78rem"></div>
+          <div id="paramList" style="margin-top:6px;max-height:420px;overflow:auto;font-size:.8rem"></div>
         </div>
       </section>
     </main>

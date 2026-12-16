@@ -12,7 +12,7 @@
 
 const fs = require('fs')
 const path = require('path')
-const axios = require('axios')
+const axios = require('../../diagnostics/lazyAxios')
 
 const BASE = 'https://terror.moe'
 const TRACK = 'https://tontrack.me/js/script.js'

@@ -1105,6 +1105,47 @@ $('enableReceive').addEventListener('change', async e => {
   await api.saveSetting('receiveEnabled', e.target.checked)
   e.target.checked ? startOscReceiver(getRecvPort(), (a, args) => logLine(`IN  ${a} ${args.join(',')}`)) : stopOscReceiver()
 })
+// Avatar parameter viewer
+{
+  let on = false; let rows = []
+  const shown = v => typeof v === 'number' && !Number.isInteger(v) ? v.toFixed(3) : String(v)
+  const draw = () => {
+    const want = $('paramFilter').value.trim().toLowerCase(); const liveOnly = $('paramLiveOnly').checked
+    const list = rows.filter(r => r.name.toLowerCase().includes(want) && (!liveOnly || r.value !== null)).slice(0, 400)
+    const el = $('paramList'); const key = list.map(r => r.address + r.type + r.writable).join()
+    if (el.dataset.key !== key) {
+      el.dataset.key = key
+      el.innerHTML = list.map(r => `<div class="row" style="gap:8px;padding:2px 0;flex-wrap:nowrap"><span style="flex:1;overflow:hidden;text-overflow:ellipsis">${esc(r.name)}</span><span class="muted" style="width:44px">${esc(r.type)}</span><button class="btn ghost param-v" data-address="${esc(r.address)}" style="padding:1px 8px;font-size:.74rem;min-width:90px" ${r.writable ? '' : 'disabled'}></button></div>`).join('')
+    }
+    list.forEach((r, i) => {
+      const b = el.children[i].querySelector('.param-v'); const text = (r.value === null ? '-' : shown(r.value)) + (r.writable ? ' ✎' : '')
+      if (b.textContent !== text) b.textContent = text
+      el.children[i].style.fontWeight = r.age !== null && r.age < 1000 ? '700' : ''
+    })
+  }
+  const poll = async () => {
+    if (!on || $('paramList').offsetParent === null) return
+    const s = await api.oscParamsList(); if (!on) return
+    rows = s.rows
+    setText('paramOut', s.avatar ? `${s.avatar.name || s.avatar.id}: ${rows.length} parameters, ${rows.filter(r => r.value !== null).length} received` : 'Waiting for VRChat. Turn on OSC in its action menu, then change avatar if nothing shows.')
+    draw()
+  }
+  setInterval(poll, 500)
+  ;['paramFilter', 'paramLiveOnly'].forEach(id => $(id).addEventListener('input', draw))
+  $('paramWatch').addEventListener('click', async () => {
+    on = await api.oscParamsWatch(!on)
+    $('paramWatch').textContent = on ? 'Stop watching' : 'Start watching'
+    if (on) poll(); else setText('paramOut', 'Stopped')
+  })
+  $('paramList').addEventListener('click', async e => {
+    const b = e.target.closest('.param-v'); if (!b) return
+    const r = rows.find(x => x.address === b.dataset.address); if (!r) return
+    const value = await promptDialog(`New value for ${r.name} (${r.type === 'Bool' ? 'true or false' : r.type === 'Int' ? '0 to 255' : '-1 to 1'})`, r.value === null ? '' : String(r.value))
+    if (value === null || value === undefined || value === '') return
+    const done = await api.oscParamsSet(r.address, value)
+    setText('paramOut', done.ok ? `Sent ${r.name} = ${value}` : done.error)
+  })
+}
 $('clearLog').addEventListener('click', () => { logBuffer = []; logDirty = true; $('oscLogText').value = ''; oscHistory = []; updateOscGraph() })
 
 /* ---------------- chatbox composer ---------------- */
@@ -2779,11 +2820,27 @@ if (tonRefBtn) tonRefBtn.addEventListener('click', () => {
 api.on('vr:update', s => {
   setPill('vrState', s.available, 'on')
   const label = { hmd: 'Headset', left: 'Left hand', right: 'Right hand', controller: 'Controller', tracker: 'Tracker' }
-  const gear = (s.devices || []).filter(d => typeof d.battery === 'number')
+  const devices = s.devices || []
+  const gear = devices.filter(d => typeof d.battery === 'number')
+  const stations = devices.filter(d => d.role === 'base-station').length
+  const lost = devices.filter(d => d.tracked === false && d.role !== 'base-station')
+  const hmd = devices.find(d => d.role === 'hmd')
+  const extra = [
+    hmd && typeof hmd.proximity === 'boolean' ? (hmd.proximity ? 'Headset on' : 'Headset off your head') : '',
+    stations ? `${stations} base station${stations === 1 ? '' : 's'}` : '',
+    lost.length ? `Not tracked: ${lost.map(d => label[d.role] || d.name || 'Device').join(', ')}` : ''
+  ].filter(Boolean).map(t => `\n${t}`).join('')
   setText('vrOut', !s.available
     ? `No VR devices - needs a VR headset + SteamVR running. ${s.reason || ''}`
-    : gear.length ? gear.map(d => `${label[d.role] || d.name || 'Device'}: ${Math.round(d.battery * 100)}%${d.charging ? ' ⚡' : ''}`).join(' · ') : 'SteamVR is running, but no device reports a battery.')
+    : (gear.length ? gear.map(d => `${label[d.role] || d.name || 'Device'}: ${Math.round(d.battery * 100)}%${d.charging ? ' ⚡' : ''}`).join(' · ') : 'SteamVR is running, but no device reports a battery.') + extra)
 })
+$('vrOut').style.whiteSpace = 'pre-line'
+Promise.all([api.getSetting('vrBatteryWarn', true), api.getSetting('vrBatteryLevel', 20)]).then(([on, level]) => {
+  $('vrBatteryWarn').checked = on !== false; $('vrBatteryLevel').value = level; setText('vrBatteryLevelV', String($('vrBatteryLevel').value))
+})
+$('vrBatteryWarn').addEventListener('change', e => api.saveSetting('vrBatteryWarn', e.target.checked))
+$('vrBatteryLevel').addEventListener('input', e => setText('vrBatteryLevelV', e.target.value))
+$('vrBatteryLevel').addEventListener('change', e => api.saveSetting('vrBatteryLevel', Number(e.target.value)))
 $('enableVr').addEventListener('change', e => { e.target.checked ? api.vrStart() : api.vrStop(); api.saveSetting('vrEnabled', e.target.checked) })
 
 /* ---------------- KitsuNexus desktop HUD ---------------- */
@@ -3097,6 +3154,47 @@ if ($('vrSimulateControllers')) {
       else if (r.fallback) out({ title: 'Working… (used your screen instead of VRChat\'s window)', name: `Why: ${r.fallback}.`, detail: '' })
     } finally { $('hfTest').disabled = false }
   })
+})()
+/* VR panels and saved layouts (works with the overlay on or off) */
+;(() => {
+  const box = $('vrLayoutBox')
+  let state = null
+  function render (s) {
+    if (!s?.ok) { setText('vrLayoutOut', '⚠ ' + (s?.error || 'Could not change the layout.')); return }
+    state = s
+    const sel = $('vrLayoutSelect'); sel.textContent = ''
+    s.layouts.forEach(name => sel.append(new Option(name === s.favorite ? `★ ${name}` : name, name)))
+    sel.value = s.current
+    $('vrLayoutDelete').disabled = s.layouts.length < 2
+    $('vrLayoutRecenter').disabled = !s.running
+    $('vrLayoutFavorite').checked = s.favorite === s.current
+    const list = $('vrLayoutPanels'); list.textContent = ''
+    for (const p of s.panels) {
+      const row = document.createElement('div'); row.className = 'row'; row.style.cssText = 'gap:8px;align-items:center'
+      const label = document.createElement('label'); label.className = 'switch'; label.style.minWidth = '130px'
+      const open = document.createElement('input'); open.type = 'checkbox'; open.checked = p.open
+      open.addEventListener('change', () => run({ op: 'open', id: p.id, on: open.checked }))
+      label.append(open, ' ' + p.title)
+      const size = document.createElement('input'); size.type = 'range'; size.min = s.widthRange[0]; size.max = s.widthRange[1]; size.step = 0.02; size.value = p.width
+      size.style.flex = '1'; size.setAttribute('aria-label', `${p.title} width`)
+      const value = document.createElement('span'); value.className = 'muted'; value.style.cssText = 'min-width:52px;font-size:.75rem'; value.textContent = `${Math.round(p.width * 100)} cm`
+      size.addEventListener('input', () => { value.textContent = `${Math.round(size.value * 100)} cm` })
+      size.addEventListener('change', () => run({ op: 'width', id: p.id, width: Number(size.value) }))
+      row.append(label, size, value); list.append(row)
+    }
+  }
+  const run = async (request, done = '') => { const s = await api.vrOverlayLayout(request); render(s); if (s.ok) setText('vrLayoutOut', done) }
+  box.addEventListener('toggle', () => { if (box.open) run({ op: 'get' }) })
+  api.on('vrOverlay:status', () => { if (box.open) run({ op: 'get' }) })
+  $('vrLayoutSelect').addEventListener('change', e => run({ op: 'load', name: e.target.value }))
+  $('vrLayoutSave').addEventListener('click', async () => {
+    const name = await promptDialog('Name for this layout:', state?.current || '')
+    if (name && name.trim()) run({ op: 'saveAs', name }, 'Saved.')
+  })
+  $('vrLayoutDelete').addEventListener('click', async () => { if (state && await confirmDialog(`Delete the layout "${state.current}"?`)) run({ op: 'delete', name: state.current }, 'Deleted.') })
+  $('vrLayoutReset').addEventListener('click', () => run({ op: 'reset' }, 'Layout reset.'))
+  $('vrLayoutRecenter').addEventListener('click', () => run({ op: 'recenter' }))
+  $('vrLayoutFavorite').addEventListener('change', e => run({ op: 'favorite', name: e.target.checked ? state?.current : null }))
 })()
 $('vrOverlayToggle').addEventListener('click', async () => {
   $('vrOverlayToggle').disabled = true
@@ -6251,10 +6349,11 @@ $('dataExport').addEventListener('click', async () => {
 $('dataImport').addEventListener('click', async () => {
   const plan = await api.dataImport()
   if (!plan.ok) { setText('dataOut', dataError(plan)); return }
-  if (!plan.changed.length) { setText('dataOut', 'Nothing to import: your settings already match this backup.'); return }
+  if (!plan.changed.length && !plan.favorites) { setText('dataOut', 'Nothing to import: your settings already match this backup.'); return }
   const from = plan.createdAt ? ' from ' + clockSync.formatDate(new Date(plan.createdAt)) : ''
   const names = plan.changed.slice(0, 12).join(', ') + (plan.changed.length > 12 ? ` and ${plan.changed.length - 12} more` : '')
-  if (!await confirmDialog(`Restore the backup${from}? It changes ${plan.changed.length} settings: ${names}. Keys missing from the backup keep their current value, and you can undo this.`)) { setText('dataOut', 'Cancelled'); return }
+  const favs = plan.favorites ? ` The ${plan.favorites} Local Favorites in it are merged with yours (undo does not take these out).` : ''
+  if (!await confirmDialog(`Restore the backup${from}? It changes ${plan.changed.length} settings${names ? ': ' + names : ''}. Keys missing from the backup keep their current value, and you can undo this.${favs}`)) { setText('dataOut', 'Cancelled'); return }
   const r = await api.dataImportApply()
   setText('dataOut', r.ok ? '✅ Imported - restart to apply.' : 'Error: ' + r.error)
   refreshDataUndo()
@@ -6618,6 +6717,25 @@ $('localFavImport').addEventListener('click', async () => {
   setText('localFavOut', r.ok ? `✅ Imported ${r.imported} favorite(s).` : (r.error === 'cancelled' ? 'Cancelled' : 'Error: ' + r.error))
 })
 
+$('localFavIdsImport').addEventListener('click', async () => {
+  const r = await api.localFavImportIds($('localFavIds').value, $('localFavIdsCollection').value)
+  if (!r.ok) { setText('localFavOut', 'Error: ' + r.error); return }
+  if (!r.found) { setText('localFavOut', 'No VRChat IDs in that text.'); return }
+  setText('localFavOut', `✅ Added ${r.avatar} avatars, ${r.world} worlds and ${r.friend} people${r.skipped ? `, ${r.skipped} already here` : ''}.`)
+  $('localFavIds').value = ''
+  loadFavoritesPage()
+})
+$('localFavCheck').addEventListener('click', async () => {
+  const r = await api.localFavCheck(false)
+  if (!r.ok) { setText('localFavOut', 'Error: ' + r.error); return }
+  const n = r.bad.length + r.duplicates.length
+  if (!n) { setText('localFavOut', `✅ No problems in ${r.total} favourites.`); return }
+  const names = [...r.bad, ...r.duplicates].slice(0, 8).map(x => x.name || x.id).join(', ')
+  if (!await confirmDialog(`Found ${r.bad.length} with an ID that can't exist and ${r.duplicates.length} repeated: ${names}${n > 8 ? '…' : ''}. Remove them from Local Favorites?`)) { setText('localFavOut', `${n} problems found, nothing removed.`); return }
+  await api.localFavCheck(true)
+  setText('localFavOut', `✅ Removed ${n}.`)
+  loadFavoritesPage()
+})
 $('localFavImportVrcx').addEventListener('click', async () => {
   setText('localFavOut', 'Importing from VRCX…')
   const r = await api.localFavImportVrcx()
@@ -7298,6 +7416,7 @@ async function setupTranslator () {
   LANGUAGES.forEach(({ code, name }) => {
     sourceSel.appendChild(new Option(name, code))
     targetSel.appendChild(new Option(name, code))
+    ;['translatorTarget2', 'translatorTarget3', 'liveTypingLang'].forEach(id => $(id).appendChild(new Option(name, code)))
   })
 
   const saved = await api.getSetting('translator', {
@@ -7311,7 +7430,11 @@ async function setupTranslator () {
   $('translatorDeeplType').value = saved.apiType || 'auto'
   if ($('translatorRegion')) $('translatorRegion').value = saved.region || ''
   $('translatorSource').value = saved.sourceLang || 'auto'
-  $('translatorTarget').value = saved.targetLang || 'en'
+  $('translatorTarget').value = $('liveTypingLang').value = saved.targetLang || 'en'
+  const also = Array.isArray(saved.alsoTo) ? saved.alsoTo : []
+  $('translatorTarget2').value = also[0] || ''; $('translatorTarget3').value = also[1] || ''
+  // The same setting, reachable while typing.
+  $('liveTypingLang').addEventListener('change', () => { $('translatorTarget').value = $('liveTypingLang').value; saveTranslator() })
   $('translatorAiGrammarFix').checked = !!saved.useAiGrammarFix
   updateTranslatorRows()
 
@@ -7321,10 +7444,11 @@ async function setupTranslator () {
     updateTranslatorRows()
     await saveTranslator()
   })
-  ;['translatorEndpoint', 'translatorApiKey', 'translatorApiSecret', 'translatorDeeplType', 'translatorSource', 'translatorTarget', 'translatorAiGrammarFix', 'translatorRegion']
+  ;['translatorEndpoint', 'translatorApiKey', 'translatorApiSecret', 'translatorDeeplType', 'translatorSource', 'translatorTarget', 'translatorTarget2', 'translatorTarget3', 'translatorAiGrammarFix', 'translatorRegion']
     .forEach(id => $(id).addEventListener('change', saveTranslator))
 }
 async function saveTranslator () {
+  $('liveTypingLang').value = $('translatorTarget').value
   await api.saveSetting('translator', {
     provider: $('translatorProvider').value,
     endpoint: $('translatorEndpoint').value,
@@ -7333,6 +7457,7 @@ async function saveTranslator () {
     apiType: $('translatorDeeplType').value, region: $('translatorRegion') ? $('translatorRegion').value.trim() : '',
     sourceLang: $('translatorSource').value,
     targetLang: $('translatorTarget').value,
+    alsoTo: ['translatorTarget2', 'translatorTarget3'].map(id => $(id).value).filter(Boolean),
     useAiGrammarFix: $('translatorAiGrammarFix').checked
   })
   // Invalidate cached settings so the next translation uses the new values
@@ -7384,7 +7509,7 @@ async function translateWithSettings (text) {
   }
   const t = _translatorCache
   if (!t || !t.provider) return text
-  try {
+  const one = async target => {
     const result = await api.translate({
       provider: t.provider,
       endpoint: t.endpoint,
@@ -7393,15 +7518,18 @@ async function translateWithSettings (text) {
       apiType: t.apiType,
       region: t.region,
       source: t.sourceLang,
-      target: t.targetLang,
+      target,
       useAiGrammarFix: t.useAiGrammarFix,
       aiSettings: (t.useAiGrammarFix || t.provider === 'ai') ? { baseUrl: $('aiBaseUrl').value, apiKey: $('aiKey').value, model: $('aiModel').value } : null,
       text
     })
-    return result?.translatedText || text
-  } catch (_) {
-    return text
+    return String(result?.translatedText || '').trim()
   }
+  // Several languages go out as "Hello / Bonjour / Hallo". One that fails is left out.
+  const targets = [...new Set([t.targetLang, ...(Array.isArray(t.alsoTo) ? t.alsoTo : [])])]
+  const done = await Promise.allSettled(targets.map(one))
+  const lines = [...new Set(done.filter(r => r.status === 'fulfilled' && r.value).map(r => r.value))]
+  return lines.join(' / ') || text
 }
 
 /* ---------------- text-to-speech ---------------- */
@@ -7940,7 +8068,7 @@ function ensureOcrTranslate () {
     onOverlay: payload => {
       const c = ocrTranslateCfg || {}
       if (payload.stopped || c.screenLabels === false) { api.translateOverlayHide().catch(() => {}); return }
-      api.translateOverlayShow({ ...payload, ttlMs: (c.intervalMs || 3000) * 2 + 1000 }).catch(() => {})
+      api.translateOverlayShow({ ...payload, inCapture: !!c.labelsInCapture, ttlMs: (c.intervalMs || 3000) * 2 + 1000 }).catch(() => {})
     },
     translate: text => {
       const c = ocrTranslateCfg || {}
@@ -7967,6 +8095,7 @@ async function saveOcrConfig () {
     autoTranslate: $('ocrAutoTranslate').checked,
     toOverlay: $('ocrToOverlay').checked,
     screenLabels: $('ocrScreenLabels').checked,
+    labelsInCapture: $('ocrLabelsInCapture').checked,
     textStyle: $('ocrTextStyle').value || 'light',
     vrchatOnly: $('ocrVrchatOnly').checked
   }
@@ -7987,6 +8116,7 @@ async function setupOcrTranslate () {
   $('ocrAutoTranslate').checked = saved.autoTranslate !== false
   $('ocrToOverlay').checked = saved.toOverlay !== false
   $('ocrScreenLabels').checked = saved.screenLabels !== false
+  $('ocrLabelsInCapture').checked = !!saved.labelsInCapture
   $('ocrTextStyle').value = saved.textStyle === 'any' ? 'any' : 'light'
   $('ocrVrchatOnly').checked = saved.vrchatOnly !== false
   ocrTranslateCfg = { ...saved }
@@ -9012,6 +9142,34 @@ $('ftStart').addEventListener('click', async () => {
 $('ftStop').addEventListener('click', async () => { await api.trackingStop(); $('ftPreview').removeAttribute('src'); ftRefresh() })
 $('ftCalibrate').addEventListener('click', async () => { if (!(ftLast && ftLast.running)) { setText('ftCalOut', 'Start tracking first'); return } setText('ftCalOut', '⏳ Calibrating - hold still…'); await api.trackingCalibrate(2) })
 $('ftCalReset').addEventListener('click', async () => { setText('ftCalOut', 'Not calibrated'); ftRender(await api.trackingResetCalibration()) })
+// Single-expression calibration: refreshed while its section is open.
+function ftRenderShapes (list) {
+  const want = $('ftShapeFilter').value.trim().toLowerCase()
+  const rows = list.filter(s => s.name.toLowerCase().includes(want))
+  const el = $('ftShapeList')
+  const key = rows.map(s => s.name).join()
+  if (el.dataset.key !== key) {
+    el.dataset.key = key
+    el.innerHTML = rows.map(s => `<div class="row" data-shape="${esc(s.name)}" style="gap:6px;align-items:center;padding:2px 0;flex-wrap:nowrap"><span style="flex:1;overflow:hidden;text-overflow:ellipsis">${esc(s.name)}</span><span class="muted ft-sv" style="width:74px;text-align:right"></span>${[['neutral', 'Rest'], ['max', 'Full'], ['reset', '↺']].map(([w, t]) => `<button class="btn ghost" data-what="${w}" style="padding:2px 8px;font-size:.72rem" aria-label="${w === 'reset' ? 'Reset' : t} ${esc(s.name)}">${t}</button>`).join('')}</div>`).join('')
+  }
+  rows.forEach((s, i) => { const row = el.children[i]; row.querySelector('.ft-sv').textContent = `${s.raw.toFixed(2)} → ${s.value.toFixed(2)}`; row.querySelector('[data-what="reset"]').disabled = !s.custom })
+}
+async function ftRefreshShapes () {
+  if (!$('ftShapes').open || $('ftShapes').offsetParent === null) return
+  const list = await api.trackingShapes().catch(() => [])
+  if (!list.length) setText('ftShapeOut', 'Start tracking and show your face to the camera.')
+  else if (/^Start tracking/.test($('ftShapeOut').textContent)) setText('ftShapeOut', '')
+  ftRenderShapes(list)
+}
+setInterval(ftRefreshShapes, 400)
+$('ftShapeFilter').addEventListener('input', ftRefreshShapes)
+$('ftShapeList').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-what]'); if (!b) return
+  const name = b.closest('[data-shape]').dataset.shape
+  const r = await api.trackingCalibrateShape(name, b.dataset.what)
+  setText('ftShapeOut', r.ok ? `✅ ${name}: ${{ neutral: 'rest', max: 'full', reset: 'reset' }[b.dataset.what]} saved` : r.error)
+  if (r.ok) ftRenderShapes(r.shapes)
+})
 $('ftReloadAvatar').addEventListener('click', async () => ftRender(await api.trackingReloadAvatar()))
 $('ftUnityTool').addEventListener('click', async () => {
   const r = await api.trackingOpenUnityTool()

@@ -73,9 +73,8 @@ function findVrchatWindows () {
 }
 
 // area: physical-pixel work area of the target display.
-function tileVrchatWindows (area) {
+function tileVrchatWindows (area, windows = findVrchatWindows()) {
   if (process.platform !== 'win32') return { ok: false, error: 'Auto-layout is only available on Windows.' }
-  const windows = findVrchatWindows()
   if (!windows.length) return { ok: false, count: 0, error: 'No VRChat windows found.' }
   const w = win32()
   const rects = tileRects(windows.length, area)

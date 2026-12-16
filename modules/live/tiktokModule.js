@@ -9,7 +9,7 @@
 // API key at https://www.eulerstream.com and set it in the Live tab. The old
 // "SignatureError 404" came from the deprecated v1 signing endpoint.
 
-const axios = require('axios')
+const axios = require('../diagnostics/lazyAxios')
 
 // tiktok-live-connector takes ~1 s to load; only require it when TikTok Live is connected.
 let TikTokLiveConnection, WebcastEvent, ControlEvent, SignConfig

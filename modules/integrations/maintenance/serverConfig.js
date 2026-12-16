@@ -1,6 +1,6 @@
 'use strict'
 
-const axios = require('axios')
+const axios = require('../../diagnostics/lazyAxios')
 
 const FALLBACK_DISCORD_APP_ID = '1536095795667795998'
 const DISCORD_ID_PATTERN = /^\d{17,20}$/

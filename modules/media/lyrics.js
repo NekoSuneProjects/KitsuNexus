@@ -5,7 +5,7 @@
 // only the artist / title / length of the current track are sent. Results (including
 // "no lyrics") are cached per track for the session. MAIN process.
 
-const axios = require('axios')
+const axios = require('../diagnostics/lazyAxios')
 
 // "[01:23.45] line" (also [mm:ss], [mm:ss.xxx], several stamps per line) -> sorted
 // [{ t: ms, text }]. Metadata tags like [ar:…] are ignored.

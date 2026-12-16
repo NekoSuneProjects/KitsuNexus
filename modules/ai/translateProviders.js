@@ -5,7 +5,7 @@
 // auto-detect the language and skip text that's already in the target
 // language. Runs in the MAIN process.
 
-const axios = require('axios')
+const axios = require('../diagnostics/lazyAxios')
 const { chatOnce, explainError } = require('./aiProviders')
 const { detectLanguageLocal } = require('./langDetect')
 const { translateAmazon, translatePapago, translateBaidu, translateLara } = require('./translateSigned')

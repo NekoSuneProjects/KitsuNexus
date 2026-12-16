@@ -11,7 +11,7 @@
 
 const http = require('http')
 const crypto = require('crypto')
-const axios = require('axios')
+const axios = require('../../diagnostics/lazyAxios')
 const { BrowserWindow } = require('electron')
 
 // One shared OAuth port for every service, namespaced by path.

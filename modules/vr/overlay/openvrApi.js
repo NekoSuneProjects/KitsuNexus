@@ -57,6 +57,7 @@ const SYSTEM_SIGS = {
   GetTrackedDeviceIndexForControllerRole: 'uint32_t __stdcall GetTrackedDeviceIndexForControllerRoleFn(int unDeviceType)',
   GetControllerState: 'bool __stdcall GetControllerStateFn(uint32_t unControllerDeviceIndex, void *pControllerState, uint32_t unControllerStateSize)',
   TriggerHapticPulse: 'void __stdcall TriggerHapticPulseFn(uint32_t unControllerDeviceIndex, uint32_t unAxisId, uint16_t usDurationMicroSec)',
+  GetTrackedDeviceActivityLevel: 'int __stdcall GetTrackedDeviceActivityLevelFn(uint32_t unDeviceId)',
   GetTrackedDeviceClass: 'int __stdcall GetTrackedDeviceClassFn(uint32_t unDeviceIndex)',
   IsTrackedDeviceConnected: 'bool __stdcall IsTrackedDeviceConnectedFn(uint32_t unDeviceIndex)',
   GetBoolTrackedDeviceProperty: 'bool __stdcall GetBoolTrackedDevicePropertyFn(uint32_t unDeviceIndex, int prop, _Out_ int *pError)',
@@ -256,6 +257,21 @@ function swapRedBlue (buf) {
   return buf
 }
 
+function readPoses (s, indices) {
+  const { TrackedDevicePose } = getTypes()
+  const k = getKoffi()
+  const size = k.sizeof(TrackedDevicePose)
+  const count = Math.max(...indices) + 1
+  const buf = Buffer.alloc(size * count)
+  s.GetDeviceToAbsoluteTrackingPose(ORIGIN_STANDING, 0, buf, count)
+  const out = {}
+  for (const i of indices) {
+    const p = k.decode(buf, i * size, TrackedDevicePose)
+    out[i] = { valid: !!p.bPoseIsValid, connected: !!p.bDeviceIsConnected, matrix: Array.from(p.mDeviceToAbsoluteTracking.m) }
+  }
+  return out
+}
+
 const system = {
   controllerIndex (hand) {
     need()
@@ -263,21 +279,7 @@ const system = {
     return index === INVALID_INDEX || index >= MAX_DEVICES ? null : index
   },
   // Poses for the headset and the given device indices, in standing space.
-  poses (indices = [HMD_INDEX]) {
-    need()
-    const { TrackedDevicePose } = getTypes()
-    const k = getKoffi()
-    const size = k.sizeof(TrackedDevicePose)
-    const count = Math.max(...indices) + 1
-    const buf = Buffer.alloc(size * count)
-    sys.GetDeviceToAbsoluteTrackingPose(ORIGIN_STANDING, 0, buf, count)
-    const out = {}
-    for (const i of indices) {
-      const p = k.decode(buf, i * size, TrackedDevicePose)
-      out[i] = { valid: !!p.bPoseIsValid, connected: !!p.bDeviceIsConnected, matrix: Array.from(p.mDeviceToAbsoluteTracking.m) }
-    }
-    return out
-  },
+  poses (indices = [HMD_INDEX]) { need(); return readPoses(sys, indices) },
   trigger (deviceIndex) {
     need()
     const { ControllerState } = getTypes()
@@ -316,12 +318,19 @@ function readDevices (s) {
     const length = s.GetStringTrackedDeviceProperty(i, PROP.modelNumber, buf, buf.length, e)
     const hasBattery = prop('GetBoolTrackedDeviceProperty', i, PROP.hasBattery) === true
     list.push({
+      index: i,
       role: role === 'controller' ? hands[i] || role : role,
       name: e[0] || length < 2 ? '' : buf.toString('utf8', 0, Math.min(length, buf.length) - 1),
       battery: hasBattery ? prop('GetFloatTrackedDeviceProperty', i, PROP.battery) : null,
       charging: hasBattery ? prop('GetBoolTrackedDeviceProperty', i, PROP.isCharging) : null,
-      connected: true
+      connected: true,
+      // EDeviceActivityLevel 1 and 2: someone is wearing the headset (or just took it off).
+      proximity: role === 'hmd' ? [1, 2].includes(s.GetTrackedDeviceActivityLevel(i)) : null
     })
+  }
+  if (list.length) {
+    const poses = readPoses(s, list.map(d => d.index))
+    for (const d of list) d.tracked = poses[d.index].valid
   }
   return list
 }

@@ -57,7 +57,7 @@ function createVrPanelManager ({ backend, createSurface = defaultCreateSurface, 
   // id -> { panel, surface, handle, dirty, frame }
   const live = new Map()
   let alertEntry = null
-  // Layout mode: panels can be grabbed and moved (grab handling arrives in phase 4).
+  // Layout mode ("Move" on the wrist bar): the trigger grabs a panel instead of clicking it.
   let layoutMode = false
 
   const persist = () => { try { saveStore(store) } catch (_) {} }
@@ -120,6 +120,16 @@ function createVrPanelManager ({ backend, createSurface = defaultCreateSurface, 
     backend.setWidth(entry.handle, ALERT_PANEL.widthMeters)
     backend.setTransform(entry.handle, layoutLib.ALERT_PLACEMENT.anchor, layoutLib.ALERT_PLACEMENT.matrix)
     backend.show(entry.handle)
+  }
+
+  // A panel held by a controller (vrPointer.js). `matrix` is relative to the panel's own anchor.
+  // Saved only when it is let go. False: the panel can't be moved (any more).
+  function movePanel (id, matrix, done) {
+    const entry = live.get(id)
+    if (!layoutMode || !entry || !entry.panel.grabbable) return false
+    const { anchor } = layoutLib.currentLayout(store).panels[id].placement
+    if (done) { store = layoutLib.setPanelPlacement(store, id, { anchor, matrix }); persist(); applyPlacement(id) } else backend.setTransform(entry.handle, anchor, matrix)
+    return true
   }
 
   // Open/close live panels to match the current layout.
@@ -239,6 +249,8 @@ function createVrPanelManager ({ backend, createSurface = defaultCreateSurface, 
     setPanelOpen: (id, open) => update(layoutLib.setPanelOpen(store, id, open)),
     togglePanel: id => update(layoutLib.setPanelOpen(store, id, !layoutLib.currentLayout(store).panels[id]?.open)),
     setPanelPlacement: (id, placement) => update(layoutLib.setPanelPlacement(store, id, placement)),
+    setPanelWidth: (id, width) => update(layoutLib.setPanelWidth(store, id, width)),
+    movePanel,
     saveLayoutAs: name => update(layoutLib.saveLayoutAs(store, name)),
     loadLayout: name => update(layoutLib.loadLayout(store, name)),
     deleteLayout: name => update(layoutLib.deleteLayout(store, name)),
@@ -253,11 +265,11 @@ function createVrPanelManager ({ backend, createSurface = defaultCreateSurface, 
       for (const [id, entry] of live) {
         const cfg = panels[id]
         if (!cfg || entry.surface.isDestroyed()) continue
-        out.push({ id, anchor: cfg.placement.anchor, matrix: cfg.placement.matrix, widthMeters: cfg.widthMeters, pxWidth: entry.panel.resWidth, pxHeight: entry.height, surface: entry.surface })
+        out.push({ id, anchor: cfg.placement.anchor, matrix: cfg.placement.matrix, widthMeters: cfg.widthMeters, pxWidth: entry.panel.resWidth, pxHeight: entry.height, surface: entry.surface, grab: layoutMode && !!entry.panel.grabbable })
       }
       return out
     },
-    // For input/grab code (phase 4): which overlay handle belongs to which panel.
+    // Which overlay handle belongs to which panel.
     panelForHandle: handle => { for (const [id, e] of live) if (e.handle === handle) return id; return null },
     surfaceFor: id => live.get(id)?.surface || null,
     pushFrames

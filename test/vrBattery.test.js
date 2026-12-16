@@ -51,3 +51,16 @@ test('devices come from SteamVR, and an error becomes a plain reason', () => {
   assert.equal(seen[1].available, false)
   assert.match(seen[1].reason, /Could not connect/)
 })
+
+test('low battery warns once per device, and again only after charging', () => {
+  const { createLowBatteryWatch } = require('../modules/vrchat/vr/vrBattery')
+  const w = createLowBatteryWatch()
+  const dev = (battery, charging = false, index = 3) => ({ index, role: 'left', name: 'Knuckles', battery, charging })
+  const low = (...d) => w.update(d, 0.2).length
+  assert.equal(low(dev(0.5)), 0)
+  assert.equal(low(dev(0.19), dev(0.1, false, 4)), 2, 'each device')
+  assert.equal(low(dev(0.15)), 0, 'not repeated')
+  assert.equal(low(dev(0.21)), 0); assert.equal(low(dev(0.19)), 0, 'hovering around the level')
+  assert.equal(low(dev(0.19, true)), 0); assert.equal(low(dev(0.18)), 1, 'unplugged again while low')
+  assert.equal(low({ ...dev(null), index: 8 }, dev(0, false, 9)), 0, 'no reading')
+})

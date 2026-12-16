@@ -70,6 +70,33 @@ test('own windows (HUD) are mapped into frame pixels so OCR can blank them out',
   assert.deepEqual(rects, [{ x0: 740, y0: 25, x1: 950, y1: 115 }])
 })
 
+test('labels shown to OBS are blanked out for OCR; hidden from capture they are not', async () => {
+  const { EventEmitter } = require('node:events')
+  delete require.cache[require.resolve('../modules/vr/overlay/translateOverlay')] // it keeps the first electron it was given
+  const overlay = require('../modules/vr/overlay/translateOverlay')
+  const screenArea = { x: 0, y: 0, width: 1920, height: 1080 }
+  let win = null
+  class FakeWindow extends EventEmitter {
+    constructor () { super(); win = this; this.webContents = Object.assign(new EventEmitter(), { send () {}, isLoading: () => false }); this.protected = [] }
+    static getAllWindows () { return win ? [win] : [] }
+    setContentProtection (v) { this.protected.push(v) }
+    getBounds () { return screenArea }
+    isDestroyed () { return false } isVisible () { return true } isMinimized () { return false }
+    setAlwaysOnTop () {} setIgnoreMouseEvents () {} setVisibleOnAllWorkspaces () {} loadFile () { return Promise.resolve() } setBounds () {} showInactive () {}
+  }
+  const display = { id: 1, bounds: screenArea }
+  const electron = { screen: { getAllDisplays: () => [display], getPrimaryDisplay: () => display, getDisplayMatching: () => display }, BrowserWindow: FakeWindow }
+  overlay.setCaptureSource({ id: 'screen:1:0', display_id: '1' })
+  const labels = [{ text: 'hi', bbox: { x0: 100, y0: 100, x1: 200, y1: 130 } }]
+  await overlay.show({ labels, frameWidth: 960, frameHeight: 540, inCapture: true }, electron)
+  assert.equal(win.protected.at(-1), false)
+  win.webContents.emit('ipc-message', {}, 'translate-overlay:rects', [{ x0: 100, y0: 200, x1: 300, y1: 240 }, { x0: 'x' }])
+  assert.deepEqual(await overlay.ownWindowFrameRects(960, 540, electron), [{ x0: 48, y0: 98, x1: 152, y1: 122 }])
+  await overlay.show({ labels, frameWidth: 960, frameHeight: 540, inCapture: false }, electron)
+  assert.equal(win.protected.at(-1), true)
+  assert.deepEqual(await overlay.ownWindowFrameRects(960, 540, electron), [])
+})
+
 // Real lines from a live gift received on 2026-11-27.
 const VRCPLUS_LINE = '2026.11.27 17:15:35 Debug      -  Received Notification: <Notification from username:Salsa Shark, sender user id:usr_8e426b07-5426-41b0-a6fb-6d1dcc35c252 to usr_88e0a1ad-10a5-43ed-8155-7b7886bfb3f9 of type: vrcplus, id: not_4b1febea-d126-4e4a-930a-a04f4ab84147, created at: 11/27/2026 17:15:33 UTC, details: {{VRCPlusGift=True}}, type:vrcplus, m seen:False, message: "Salsa Shark has gifted you 1 months of VRC+!">'
 const BADGE_LINE = '2026.11.27 17:15:45 Debug      -  Received Notification: <Notification from username:, sender user id: to usr_88e0a1ad-10a5-43ed-8155-7b7886bfb3f9 of type: badge, id: not_139d1eb3-eff8-41a5-a28c-303e1f530a15, created at: 11/27/2026 17:15:35 UTC, details: {{}}, type:badge, m seen:False, message: "You\'ve received a new badge: Supporter - Supports VRChat through VRC+">'

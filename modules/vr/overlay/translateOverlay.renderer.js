@@ -40,7 +40,15 @@ window.translateOverlay.onLabels(({ labels: list, ttlMs }) => {
     place(entry.el, l)
   }
   if (!list || !list.length) for (const e of labels.values()) e.expires = 0
+  reportRects()
 })
+
+let reported = '[]'
+function reportRects () {
+  const list = [...labels.values()].map(({ el }) => { const r = el.getBoundingClientRect(); return { x0: Math.floor(r.left), y0: Math.floor(r.top), x1: Math.ceil(r.right), y1: Math.ceil(r.bottom) } })
+  const text = JSON.stringify(list)
+  if (text !== reported) { reported = text; window.translateOverlay.reportRects(list) }
+}
 
 setInterval(() => {
   const now = Date.now()
@@ -50,4 +58,5 @@ setInterval(() => {
       if (now > e.expires + 400) { e.el.remove(); labels.delete(k) }
     }
   }
+  reportRects()
 }, 200)

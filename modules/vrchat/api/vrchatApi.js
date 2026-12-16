@@ -2,7 +2,7 @@
 // GetUserByID supplies normal user tags; Get Public Profile supplies trustTags.
 // OG trust ranks are resolved ONLY from PublicProfile.trustTags.
 
-const axios = require('axios')
+const axios = require('../../diagnostics/lazyAxios')
 const core = require('./vrchatClient')
 const rankEngine = require('../../ranks/rankEngine')
 
@@ -262,6 +262,11 @@ function getFriends (offline = false) { return core.memo(`friends:${!!offline}`,
   return { ok: true, friends: all.map(pickFriend) }
 }) }
 
+// Friends VRChat's two lists left out (someone who changed state between pages, or a page that
+// failed) are looked up one by one: 60 new ones per scan. Earlier ones are remembered, so a
+// long list of them is complete after a few refreshes instead of stopping at the same 60.
+const STRAGGLERS_PER_SCAN = 60
+const stragglers = new Map() // user id -> { friend, at }
 function getAllFriends () { return core.memo('friends:all', 120000, async () => {
   const [on, off, me] = await Promise.all([getFriends(false), getFriends(true), fetchUser()])
   if (!on.ok && !off.ok) return { ok: false, error: on.error || off.error || 'Could not list friends' }
@@ -270,11 +275,19 @@ function getAllFriends () { return core.memo('friends:all', 120000, async () => 
   for (const f of off.friends || []) if (!seen.has(f.id)) { seen.add(f.id); offline.push({ ...f, online: false }) }
   const want = me && me.ok && me.user && me.user.friendIds || []
   const missing = want.filter(id => !seen.has(id)); let recovered = 0
-  for (const id of missing.slice(0, 60)) {
+  let budget = STRAGGLERS_PER_SCAN
+  for (const [id, s] of stragglers) if (Date.now() - s.at > 1800000) stragglers.delete(id)
+  for (const id of missing) {
     try {
+      const known = stragglers.get(id)
+      if (known) { (known.friend.online ? online : offline).push(known.friend); seen.add(id); recovered++; continue }
+      if (budget-- <= 0) continue
+      if (core.isRateLimited && core.isRateLimited()) { budget = 0; continue }
       const r = await getUserBasic(id); if (!r.ok || !r.user) continue
       const f = pickFriend(r.user); const isOn = (f.location && !['offline', 'traveling'].includes(f.location)) || f.state === 'online' || f.state === 'active'
-      ;(isOn ? online : offline).push({ ...f, online: isOn }); seen.add(id); recovered++
+      const friend = { ...f, online: !!isOn }
+      stragglers.set(id, { friend, at: Date.now() })
+      ;(isOn ? online : offline).push(friend); seen.add(id); recovered++
     } catch (_) {}
   }
   const friends = [...online, ...offline]

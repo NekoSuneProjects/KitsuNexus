@@ -49,6 +49,9 @@ Finished items moved out of [TODO.md](TODO.md), under the same headings. Partly 
 - [x] VR frames no longer go through PNG files (SetOverlayFromFile): they use a Direct3D 11 texture, or SetOverlayRaw where Direct3D is missing.
 - [x] Jarvis SOS clip upload: a clip over Discord's 10 MB limit is sent as a smaller copy (lower resolution and bitrate; for very long clips only the last minutes). The saved clip stays full quality. Checked with the real ffmpeg and a stand-in for Discord.
 - [x] Bluetooth heart-rate pairing with a PIN: uses the app's own dialog (`promptDialog`), because Electron has no `window.prompt`.
+- [x] VR overlay phase 4: laser pointer; "Move" on the wrist bar lets the trigger grab a panel and carry it, and its place is saved when you let go; saved layouts, panel sizes and a favourite start layout under Overlay → "Panels and saved layouts". Tested with simulated controllers; grabbing on a real headset is part of the "Headset checks" item in TODO.md.
+- [x] Shared collectors: the HUD only starts its own music and lyrics lookups, and those stop when the widgets are off. World/player data and the heart-rate connection belong to the rest of the app (join alerts, chatbox, history), so HUD switches only hide them there. Synced lyrics and "Move HUD to this screen" are in.
+- [x] Duplicate launch and quit: a second launch exits at once; with the HUD and all six popped-out widgets open, quitting closes every window and leaves no process (checked 2026-12-16 in the real app).
 
 ---
 
@@ -98,6 +101,7 @@ Finished items moved out of [TODO.md](TODO.md), under the same headings. Partly 
 - [x] VRChat news failed in installed builds (`@xmldom/xmldom` was only present through the build tool). Declared as a dependency; `test/packagedDependencies.test.js` checks every package the app loads.
 - [x] LMNT and Hume TTS: both confirmed shut down on 2026-12-16 (lmnt.com says so; Hume's speech API answers "This API was retired on 2026-11-13") and removed. A saved choice of either goes back to the Windows voice.
 - [x] Avatar uploader: avtr.zip answers over HTTPS with a valid certificate (checked 2026-12-16 without sending an avatar), so the https address tried first is the one used.
+- [x] Audit workflow: it now checks out the PR's own branch. Before, it worked on GitHub's test merge with main and pushed that merge into the PR branch (seen on PR #27, commit 193a558). Takes effect once this is pushed.
 
 ---
 
@@ -164,6 +168,12 @@ Finished items moved out of [TODO.md](TODO.md), under the same headings. Partly 
   - [x] Photo Relay pre-scans existing files on startup to prevent re-upload of old images
 - [x] electron-store removed from package.json (19 packages fewer). The settings file tests now compare with the exact text it wrote.
 - [x] Friends sidebar: rows off screen are no longer laid out (2,000 friends: about 5 ms instead of 108 ms).
+- [x] Memory profile (2026-12-16, real app on a fresh profile with every tab opened): 376 MB private in total from source and 442 MB packaged, so the packaged app is still a little over the 400 MB target. JavaScript in the main process uses only 19 MB; nearly all the rest is Electron itself, so lazy-loading more modules would not get it there.
+- [x] **Performance pass**: the items below.
+  - [x] Tab content: measured instead of rebuilt. Opening any of the 41 tabs takes 75 ms or less (most under 35), and hidden tabs are not laid out, so loading their content later would gain nothing. Canvases (spectrum/OSC graph) only draw while visible.
+  - [x] Startup profile: optional libraries load on first use (about 5–6 s → 1.5 s of module loading), settings kept in memory, and axios (about 0.2 s) now loads with the first request (`modules/diagnostics/lazyAxios.js`). First paint of the page is 1.3 s after it starts loading (1.8 s packaged).
+- [x] **Full friends scan**: every page of online and offline friends, then anyone VRChat's lists left out is looked up one by one. With more than 60 of those it always retried the same 60; now each scan continues where the last stopped. Tested with 480 friends, 100 of them missing from the lists.
+- [x] **Perf**: friends panel/radar rebuilds, idle stopwatch, tiered friend cache, debounced history writes, paged lists, and off-screen rows in the friends bar are not laid out.
 
 ---
 
@@ -184,6 +194,7 @@ category's section below.
 
 - [x] Unified **Search** (users/worlds/groups) + **paste ID/URL** loader
 - [x] **History (SQLite)**: player join/leave, friend add/remove, world visits
+- [x] **Quick Launch auto-layout**: tiles the VRChat windows on the screen you choose, now or after launching. Tested on Windows with three stand-in VRChat.exe windows (each landed exactly on its tile).
 
 ### Worlds / Avatars / Groups
 
@@ -499,6 +510,8 @@ category's section below.
   the unpacked location. This only manifests in a **packaged** build, not `npm start` — couldn't
   be caught by this session's dev-mode smoke tests, only surfaced once actually installed.
 - [x] **Routing TTS into VRChat's mic input**: TTS card → "🎙️ Route to VRChat mic" finds an installed virtual cable (VB-CABLE, VoiceMeeter, Hi-Fi Cable, Virtual Audio Cable), selects it and says which mic to pick in VRChat; "Also play on my speakers" lets you hear it. Windows needs such a driver for this, and the user installs it themselves.
+- [x] Lens overlay: option "Let OBS and streams see these labels". The labels are then blanked out of the picture OCR reads, so they are not translated again.
+- [x] Default AI models checked on 2026-12-16 against the providers' public model lists and retirement notices. Gemini, Groq, Cerebras, NVIDIA, SambaNova, Cloudflare, Z.ai, Zhipu, Scaleway, DashScope and Novita got a current model, and saved settings that name a switched-off one move along. GitHub Models closed on 2026-07-30 and was removed. Hugging Face, Mistral, Cohere, OVH, Pollinations, LLM7 and OpenRouter were still right.
 
 ---
 
@@ -661,6 +674,7 @@ category's section below.
 - [x] **Delete personal avatar** — Delete with Yes/No confirm
 - [x] **Avatar browse** — configurable providers (avtrdb + **custom VRCX-style endpoints**) → wear/favourite
 - [x] **Inventory** — icons / emoji / stickers / prints (with image proxy for auth-gated images)
+- [x] Face & Hands: single expressions can be calibrated ("Adjust single expressions": Rest / Full / reset, with live values).
 
 ### Worlds — create instance + invites
 
@@ -1105,3 +1119,133 @@ e.g. the TTS engine fields, which already save correctly through `TTS_ALL_FIELD_
 - [x] Prevent blank duplicate alerts-only main HUD when notices are detached; keep pop-outs unthrottled and scope widget selectors to actual panels.
 - [x] Add log-tail integration coverage and opt-in HUD diagnostics to distinguish collector delivery from rendering.
 
+---
+
+## VRChat feature roadmap
+
+Finished items from [docs/VRCHAT_FEATURE_ROADMAP.md](docs/VRCHAT_FEATURE_ROADMAP.md), under the same headings.
+
+### Implemented in PR #21 (first slice)
+
+- [x] Independent desktop HUD and dedicated VR HUD render surface
+- [x] Windows media-key shortcuts: play/pause, previous, next
+- [x] Quick OSC chatbox send with local toggle
+- [x] Manual translation preview using the configured local project translation integration
+- [x] Current world name sourced from local VRChat logs
+- [x] Current instance player names and join/leave notices sourced from local logs
+- [x] Now-playing and heart-rate HUD feeds
+- [x] Persist desktop HUD window position and size
+- [x] HUD click-through controls
+- [x] Persist click-through and other window options between sessions
+- [x] Export current local world and player snapshot in JSON/CSV with formula-safe CSV cells
+- [x] Packaged smoke tests on Windows
+
+### PR #23 progress (not yet release-verified)
+
+- [x] Desktop HUD visibility fallback, off-screen bounds recovery and actual visibility reporting
+- [x] Emergency Ctrl+Shift+F10 click-through recovery while the desktop HUD is running
+- [x] Bounded, scrollable join/leave notification history with clear action
+- [x] HUD-local persisted translation target, Enter-to-send, notification limits and fade duration
+- [x] HUD-local visibility toggles for player list, statistics, music and heart-rate tiles (not independent native windows)
+- [x] SteamVR device status read straight from SteamVR (no helper program), with disconnect reporting
+- [x] Packaged HUD smoke test on Windows (HUD and all six pop-outs)
+- [x] Separate persisted join/leave notification filters in PR #23
+- [x] HUD layout presets and local OSC message presets added in PR #23
+- [x] Local history: opt-in world/player/portal recording, browser, search, retention, CSV/JSON export and clear
+
+### HUD / Quick Actions
+
+- [x] Live HUD, player, music and heart feed controls; the HUD's own music and lyrics lookups stop when off
+- [x] Language selector next to Live Typing, and up to three translation languages at once ("Hello / Bonjour / Hallo")
+- [x] In-window draggable layout plus resizable pop-out windows; saved game-relative positions restored across restarts
+- [x] Local player search and pins, notice pause, status tiles, synced lyrics (LRCLIB), and the same state in every pop-out window
+- [x] Notification corner selector, visibility, limits, fade, scroll, pause and text size; separate notification window that hides when idle
+- [x] System-wide HUD hotkeys you can change or turn off, with a message when another program already uses one
+- [x] Desktop window recovery after monitor changes, click-through recovery hotkey, "Move HUD to this screen", and attaching to the VRChat window
+
+### SteamVR device status
+
+- [x] Headset, controller and tracker batteries, charging, and low-battery warnings at a level you choose
+- [x] Base station count, headset on/off your head, tracked/connected state
+- [x] Direct OpenVR access (koffi), so no helper program; a device without a battery reading is shown without one
+- [x] Disconnect handling and polling every 30 seconds
+
+### VRChat identity, groups and moderation
+
+- [x] Profile editor for bio, links, pronouns and status, plus profile picture/banner image previews and uploads with account and API permission checks. Live VRChat image-upload acceptance remains a manual verification item in TODO.md.
+- [x] Copy public profile fields to preview only, requiring explicit user confirmation to apply
+- [x] No mass member action without user confirmation, rate-limiting, and permission checks
+
+### Worlds, players and history
+
+- [x] Save recent instances, visited worlds, player encounters and visit timestamps locally
+- [x] Search worlds through the VRChat API
+- [x] Local history browser with CSV export and a retention setting
+- [x] Create supported instance types: Public, Friends+, Invite, Group (only authorised cases)
+- [x] Avatar details only as far as VRChat lets your account see them
+
+### Avatar library and OSC
+
+- [x] Import local VRCX favourites (default database, or a file you choose)
+- [x] Favourites with collections and notes, check for repeated and impossible IDs, CSV and JSON export
+- [x] Avatar parameter viewer (OSC Log tab): live values, reloads with your avatar, and only sets parameters the avatar has, with a value of the right type
+- [x] OSC chatbox message presets and status presets
+
+### Data portability
+
+- [x] Settings backup and restore with schema version, including Local Favorites and their collections
+- [x] JSON and CSV exports (world snapshot, history, favourites) and import of pasted ID lists
+- [x] VRCX favourites and history import, and settings from older versions move over on start
+- [x] Restore dry-run and rollback in case of invalid or incompatible data
+- [x] Never export cookies, passwords, OAuth tokens or private encryption keys by default
+
+### Release acceptance criteria
+
+- [x] `npm test` passes on the branch (473 tests, 2026-12-16)
+- [x] Packaged Windows app opens, shows and hides the overlays, and closes cleanly
+- [x] HUD controls work without SteamVR running
+
+### Test-build handoff (1 November 2026)
+
+- [x] Desktop HUD, pop-out windows and opt-in local history changes pushed to draft PR #23; keep unmerged during user testing.
+- [x] Updated HUD preference storage-key expression after GitHub Actions Gitleaks flagged the local-storage identifier as a potential `generic-api-key` secret. The literal is a non-secret UI preference key.
+- [x] `npm test` and Windows packaging succeed locally
+
+### Local implementation progress (2 November 2026)
+
+- [x] HUD history retention controls (1–365 days), local search, and JSON/CSV save-dialog exports.
+- [x] Retention regression test for persistent deletion, invalid policies, and expiry while reading.
+
+### Game-attached desktop redesign (2 November 2026)
+
+- [x] Restyled HUD with teal/mint cards, consistent inputs and expandable advanced controls.
+- [x] Read-only Win32 client-area tracking, VRChat executable matching, foreground/minimized visibility gating and game-relative saved desktop position.
+- [x] Visually verified the redesigned HUD over live VRChat and its disappearance after switching to KitsuNexus. 72 automated tests pass.
+
+### Desktop activity alerts (2 November 2026)
+
+- [x] Timestamped join/leave, explicit portal, avatar load/switch and world-transition cards with category filters, pause, clear, fade and bounded in-memory history.
+- [x] Suppress startup/rotated-log replay; preserve joins/leaves within a polling interval; safely render event text.
+- [x] 75 automated tests pass, including explicit log-format parser fixtures and bounded snapshots. Visually confirmed the empty activity box in the running HUD over VRChat.
+
+### HUD interaction and transient alerts (2 November 2026)
+
+- [x] Ctrl+Shift+F9 toggles focused HUD interaction; Escape/Back to game returns native focus to VRChat. Normal play uses click-through, non-focusable HUD windows.
+- [x] Corner docking and game-relative movable detached-panel offsets.
+- [x] Alerts-only preference hides HUD controls in play, displays stacked activity cards with individual ten-second expiry, and hides the idle window. Hotkey restores the editing interface.
+- [x] 77 automated tests pass, including interaction input routing and alerts-only visibility regression checks.
+- [x] Visually verified edit mode over VRChat, top-right docking, and idle hiding with game focus restored.
+
+### Current portal-log format fix (2 November 2026)
+
+- [x] Recognize `[PortalManager] Pending portal request fulfilled.` observed in the user's current output log at 15:14:36.
+- [x] Share portal parsing between HUD activity and world/history state; preserve explicit named drop messages.
+- [x] Actual log scan matches the portal event. 78 tests pass with `node --test --test-concurrency=1`; default parallel run had an unrelated OSC subprocess timeout, which passed on isolated rerun.
+
+### Separate desktop overlays (2 November 2026)
+
+- [x] Added music and heart native windows to players/notices/stats/lyrics; draggable headers, native resizing, close buttons, distinct default offsets and saved game-relative position/size.
+- [x] Separate overlays picker near the editor toolbar and reset-overlay-positions action.
+- [x] Player overlay search/pins, synchronized preferences/pins/pause across windows, independent native notice idle hiding, and reduced duplicate content in the main HUD.
+- [x] Disabled HUD-specific music queries when off/closed, with stale-result suppression. Shared world/player/heart collectors remain needed by other app features; complete upstream opt-out requires consumer ownership tracking.
+- [x] 82 automated tests pass, including simulated close/reopen restoration of music/heart geometry, persisted feed-disable state and independent notification visibility.

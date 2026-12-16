@@ -10,7 +10,7 @@
 // This module's only job is finding that helper and handing off to it.
 // Runs in the MAIN process.
 
-const axios = require('axios')
+const axios = require('../../diagnostics/lazyAxios')
 const path = require('path')
 const fs = require('fs')
 const os = require('os')

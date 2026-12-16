@@ -44,3 +44,15 @@ test('startup modules never eagerly load discord.js, TikTok, systeminformation, 
   const result = spawnSync(process.execPath, ['-e', code], { cwd: require('node:path').join(__dirname, '..'), encoding: 'utf8' })
   assert.equal(result.status, 0, result.stderr)
 })
+test('nothing in the main process loads axios before its first request', () => {
+  const fs = require('node:fs'); const path = require('node:path')
+  const root = path.join(__dirname, '..'); const found = []
+  const walk = dir => { for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) { const f = `${dir}/${e.name}`; if (e.isDirectory()) walk(f); else if (/\.js$/.test(e.name) && /^(const|let|var) .*require\('axios'\)/m.test(fs.readFileSync(path.join(root, f), 'utf8'))) found.push(f) } }
+  walk('modules')
+  assert.deepEqual(found, [])
+  const lazy = require('../modules/diagnostics/lazyAxios')
+  assert.ok(!Object.keys(require.cache).some(k => /node_modules[\\/]axios[\\/]/.test(k)), 'still dormant after require')
+  assert.equal(typeof lazy.get, 'function')
+  assert.equal(typeof lazy.create({}).post, 'function')
+  assert.match(String(lazy.defaults.headers.common['User-Agent'] || lazy.defaults.headers['User-Agent']), /KitsuNexus/)
+})
