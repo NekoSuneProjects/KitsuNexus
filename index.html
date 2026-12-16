@@ -592,6 +592,9 @@
             <div style="flex:1"><label>Rotating line position</label>
               <select id="rotationPos"><option value="top">Top</option><option value="bottom">Bottom</option></select>
             </div>
+            <div style="flex:1"><label for="chatClockFormat">Clock format</label>
+              <select id="chatClockFormat"><option value="auto">Same as this PC</option><option value="24">24-hour (22:30)</option><option value="12">12-hour (10:30 PM)</option><option value="both">Both (22:30 / 10:30 PM)</option></select>
+            </div>
             <button class="btn" id="composerToggle" style="align-self:end">Start</button>
           </div>
           <div class="muted" style="margin-top:10px">Preview:</div>
@@ -604,7 +607,7 @@
           <details style="margin-bottom:8px">
             <summary class="muted" style="cursor:pointer">Show all tokens</summary>
             <div class="muted" style="font-size:.78rem; line-height:1.7; margin-top:6px">
-              <b>Time:</b> {time} {date}<br>
+              <b>Time:</b> {time} {time24} {time12} {date}<br>
               <b>Music:</b> {song} {artist} {title} {songsource} {songtime} {songprogress} {songduration} {songbar} <i>(song -> "Not playing" when idle)</i><br>
               <b>System:</b> {cpu} {cputemp} {cpuname} {gpu} {gputemp} {gpuname} {vram} {vramtotal} {ram} {ramused} {ramtotal}<br>
               <b>Network:</b> {down} {up} {ping}<br>

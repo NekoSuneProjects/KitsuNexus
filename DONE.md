@@ -528,6 +528,8 @@ category's section below.
 
 ## 💬 Chatbox & status
 
+- [x] Chatbox clock format: same as this PC, 24-hour, 12-hour or both on one line, plus `{time24}` and `{time12}` for status presets (1.0.86).
+
 - [x] **Fixed: Multi-line chatbox's Now Playing line never showed progress/duration**, only the
   bare song name - even though `{songbar}`/`{songtime}` were already fully working tokens for
   Status presets. `chatboxComposer.js`'s hardcoded `nowPlaying` line just never referenced them.

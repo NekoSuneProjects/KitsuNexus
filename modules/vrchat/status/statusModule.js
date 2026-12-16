@@ -14,7 +14,13 @@ const DEFAULT_PRESETS = [
 const clockSync = require('../../time/clockSync')
 
 // Uses clockSync so {time} matches Windows even with outdated bundled tzdata.
-function formatClock (date = new Date()) {
+// format: 'auto' (same as this PC), '24', '12' or 'both' (24-hour / 12-hour on one line).
+const CLOCK_FORMATS = ['auto', '24', '12', 'both']
+function formatClock (date = new Date(), format = 'auto') {
+  if (format === 'both') return `${formatClock(date, '24')} / ${formatClock(date, '12')}`
+  if (format === '24') return clockSync.formatTime(date, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, 'en-GB')
+  // Intl puts a narrow no-break space before AM/PM; send a normal one to VRChat.
+  if (format === '12') return clockSync.formatTime(date, { hour: 'numeric', minute: '2-digit', hourCycle: 'h12' }, 'en-US').replace(/\s/g, ' ')
   return clockSync.formatTime(date, { hour: '2-digit', minute: '2-digit' })
 }
 
@@ -26,4 +32,4 @@ function resolveTokens (template, values = {}) {
   }).replace(/\s{2,}/g, ' ').trim()
 }
 
-module.exports = { DEFAULT_PRESETS, formatClock, resolveTokens }
+module.exports = { DEFAULT_PRESETS, CLOCK_FORMATS, formatClock, resolveTokens }

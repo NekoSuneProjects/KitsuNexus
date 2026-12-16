@@ -1333,6 +1333,10 @@ $('rotationPos').addEventListener('change', async e => {
   composer.setRotationPosition(e.target.value)
   await api.saveSetting('rotationPos', e.target.value); updatePreview()
 })
+$('chatClockFormat').addEventListener('change', async e => {
+  composer.setClockFormat(e.target.value); updatePreview()
+  await api.saveSetting('chatClockFormat', composer.clockFormat)
+})
 $('rotateInterval').addEventListener('change', e => api.saveSetting('rotateInterval', parseInt(e.target.value, 10) || 4000))
 
 let composerRunning = false
@@ -7215,6 +7219,8 @@ async function init () {
   composer.setRotationPosition(await api.getSetting('rotationPos', 'top'))
   $('rotationPos').value = composer.rotationPosition
   $('rotateInterval').value = await api.getSetting('rotateInterval', 4000)
+  composer.setClockFormat(await api.getSetting('chatClockFormat', 'auto'))
+  $('chatClockFormat').value = composer.clockFormat
   buildModeGrid(await api.getSetting('chatModes', null))
   updatePreview()
   chatHistory = await api.getSetting('chatHistory', [])

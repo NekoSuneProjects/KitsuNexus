@@ -17,7 +17,7 @@
 // Status presets are always rotation items. Only ONE rotation line exists, so
 // "less in rotation, more own-lines" is the default - exactly like the screenshot.
 
-const { resolveTokens, formatClock } = require('../status/statusModule')
+const { resolveTokens, formatClock, CLOCK_FORMATS } = require('../status/statusModule')
 const clockSync = require('../../time/clockSync')
 
 const MAX_CHATBOX = 144
@@ -79,6 +79,7 @@ class ChatboxComposer {
     this.rotateIndex = 0
     this.intervalMs = 4000
     this.rotationPosition = 'top' // 'top' | 'bottom'
+    this.clockFormat = 'auto' // 'auto' | '24' | '12' | 'both'
     this.presets = []
     this.windowShowTitle = false // false = app/process name only; true = full window title
 
@@ -141,6 +142,10 @@ class ChatboxComposer {
     if (pos === 'top' || pos === 'bottom') this.rotationPosition = pos
   }
 
+  setClockFormat (format) {
+    this.clockFormat = CLOCK_FORMATS.includes(format) ? format : 'auto'
+  }
+
   setWindowShowTitle (on) { this.windowShowTitle = !!on }
 
   // The window text to show, honoring the "full title" toggle. The title can be
@@ -165,7 +170,7 @@ class ChatboxComposer {
     const n = v => (Number.isFinite(v) ? v.toLocaleString() : v)
     return {
       // time
-      time: formatClock(), date: clockSync.formatDate(new Date()),
+      time: formatClock(new Date(), this.clockFormat), time24: formatClock(new Date(), '24'), time12: formatClock(new Date(), '12'), date: clockSync.formatDate(new Date()),
       // media
       song: d.song, artist: d.artist, title: d.title,
       songsource: d.songSource, songtime: d.songTime, songprogress: d.songProgress,
@@ -263,7 +268,7 @@ class ChatboxComposer {
         if (d.discordDeaf) tags.push('🔈')
         return `💜 ${d.discordChannel} (${d.discordUsers})${tags.length ? ' ' + tags.join('') : ''}`
       }
-      case 'clock': return `🕒 ${formatClock()}`
+      case 'clock': return `🕒 ${formatClock(new Date(), this.clockFormat)}`
       default: return ''
     }
   }
