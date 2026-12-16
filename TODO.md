@@ -34,9 +34,50 @@ are tracked in the category sections below, not listed separately.
 - [ ] Verify on a real headset: SteamVR frame timing (Advanced Frame Timing) with the HUD overlay on, before/after; and that the overlay still updates when the HUD changes.
 - [ ] Desktop HUD is a transparent always-on-top window over VRChat; on some GPUs that can stop the game using independent flip and add latency. Measure in desktop mode with PresentMon.
 - [ ] Live-test OCR "Only read inside the VRChat window" with VRChat on a second monitor and at non-100% Windows scaling.
-- [~] Follow through on `docs/VRCHAT_FEATURE_ROADMAP.md`. It now lists only what is left; finished roadmap items are in DONE.md under "VRChat feature roadmap".
 
 - [ ] Validate the VR HUD against a physical headset and SteamVR installation.
+
+---
+
+## VRChat feature roadmap
+
+Moved here from [docs/VRCHAT_FEATURE_ROADMAP.md](docs/VRCHAT_FEATURE_ROADMAP.md), which keeps the project rules and the HUD test notes.
+
+### HUD & overlays
+
+- [ ] Push-to-talk / voice translation with microphone consent
+- [ ] Script-created windows in an isolated, permission-controlled sandbox
+- [ ] In-headset input only after proper native OpenVR interaction testing
+- [ ] Verify desktop HUD windows, saved geometry, history and opt-out behavior on Windows; no SteamVR hardware required for desktop testing.
+- [ ] Exclusive fullscreen, mixed-DPI monitor movement and restart persistence need further runtime coverage. Use windowed/borderless VRChat for this desktop overlay.
+- [ ] Validate new live portal drops, another player's join/leave, avatar changes and instance travel during user testing. Portal/avatar events require recognized local log messages; no remote or private-avatar data is fetched.
+- [ ] Live simultaneous alert expiry/stacking, detached-panel dragging and Discord overlay ordering need user testing; repositioning avoids overlap rather than controlling Discord's injected overlay.
+- [ ] Confirm the next newly placed portal produces an alert in the running HUD. Request completion is reported honestly without asserting creator, destination or confirmed placement. Past events remain suppressed on startup.
+
+### VRChat account, groups and moderation
+
+- [~] Login, TOTP/email verification and sign-out reviewed in code; a live check is pending
+- [~] Recovery-code support, encrypted multi-account profiles, safe account switching (1.0.86; live check pending)
+- [~] Group details, membership, posts and join requests (1.0.86; live check pending); write actions only when the API permits
+- [~] Group ban/unban, roles and audit logs with explicit permissions and confirmation (1.0.86; live check pending). Instance moderation is not started
+- [ ] No cross-account leakage; no external telemetry or unexpected network destinations
+
+### Worlds and players
+
+- [~] Player notes and previous names done; alias-safe IDs, name matching and data retention controls
+- [ ] List the open instances of a found world
+
+### Avatars and OSC
+
+- [ ] Import and sync own favourite avatars using permitted API operations
+- [ ] Provider plug-in interface with explicit opt-in, licence checks and per-provider throttling
+- [ ] Search metadata across user-authorised public avatar sources
+- [ ] Chatbox typing indicator and optional voice activity
+
+### Backup and sharing
+
+- [ ] Restore the visit history from a backup (it is saved in the file but not read back)
+- [ ] Signed share packs with manifest validation; reject executable scripts by default
 
 ---
 
