@@ -87,6 +87,8 @@ Moved here from [docs/VRCHAT_FEATURE_ROADMAP.md](docs/VRCHAT_FEATURE_ROADMAP.md)
 
 ## Other open items
 
+- [ ] Chatbox "Now playing" line with paused music shows "Not playing" followed by the paused song's progress bar and time (`renderer.js` ~948 and ~997 fill `songBar`/`songTime` without checking whether it plays). Either leave the bar out or show the song as paused.
+
 ### Discord
 
 - [~] Body tracking: avatar animator for the `BT/…` desktop parameters — `unity/KitsuNexusTracking/` Editor tool + Live Preview. Passes the Unity end-to-end test (`unity/tests/KNTest.cs`, 101/101 on a procedural humanoid). Still needs an in-VRChat check on a real avatar, mainly: that VRChat applies the Action first-layer mask so fingers/head show through, and how lean/crouch look while walking.
