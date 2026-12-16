@@ -745,6 +745,7 @@ app.whenReady().then(async () => {
   }
   tonData.init(app.getPath('userData')) // load/refresh the offline ToN reference cache
   tonManager.init(app.getPath('userData'))
+  osc.setOscReceiveNetwork(settings.get('oscReceiveNetwork', 'auto'))
   osc.setExtraOscTargets(settings.get('extraOscTargets', []))
   setDiscordExtraOscTargets(settings.get('extraOscTargets', []))
   // Resume the Activity status push if the user already logged in with
@@ -922,6 +923,12 @@ ipcMain.on('updateOscTargets', (e, targets) => {
   osc.setExtraOscTargets(value)
   setDiscordExtraOscTargets(value)
   settings.set('extraOscTargets', value)
+})
+ipcMain.handle('osc:setReceiveNetwork', (e, mode) => {
+  const value = mode === 'lan' || mode === 'local' ? mode : 'auto'
+  settings.set('oscReceiveNetwork', value)
+  osc.setOscReceiveNetwork(value)
+  return value
 })
 ipcMain.handle('saveOscPort', (e, port) => { settings.set('oscPort', port); return port })
 ipcMain.handle('getNowPlaying', () => getNowPlaying())
@@ -1239,10 +1246,22 @@ let tonWsConnected = false
 function onTonUpdate (s) { tonWsConnected = !!s.connected; tonRecordSeen(s); if (tonOsc.isEnabled()) tonOsc.apply(s); push('ton:update', s) }
 
 // Persist a finished round to the offline history and push it live.
-function tonOnRound (rec) {
+function tonLogRound (rec) {
   gamelog.log('ton_round', rec.roundType || 'Round',
-    JSON.stringify({ terror: rec.terror, map: rec.map, result: rec.result, dur: rec.durationSec }), rec.map || '')
+    JSON.stringify({ terror: rec.terror, map: rec.map, result: rec.result, dur: rec.durationSec }), rec.map || '', '', '', rec.at)
+}
+function tonOnRound (rec) {
+  tonLogRound(rec)
   push('ton:round', rec)
+}
+// Rounds played before KitsuNexus was opened, read from VRChat's log at startup.
+async function tonCatchUpRounds (rounds) {
+  await gamelog.ensure()
+  const stored = gamelog.list({ type: 'ton_round', limit: 1000 }).map(r => r.ts)
+  const missing = missingRounds(rounds, stored, settings.get('tonHistoryClearedAt', 0))
+  if (!missing.length) return
+  missing.forEach(tonLogRound)
+  push('ton:round', missing[missing.length - 1])
 }
 // A captured save code (from ToNSaveManager OR the VRChat log): back it up AND
 // auto-decode the achievements it contains, marking them on the board. This is how
@@ -1310,6 +1329,7 @@ ipcMain.handle('ton:start', (e, opts) => {
   startTonLog({
     onSave: code => tonHandleSaveCode(code),
     onCatchUpSaves: tonCatchUpSaves,
+    onCatchUpRounds: rounds => { tonCatchUpRounds(rounds).catch(err => console.warn('ToN round catch-up:', err.message)) },
     onRound: rec => { if (!tonWsConnected) tonOnRound(rec) },
     onUpdate: s => { if (!tonWsConnected) { tonRecordSeen(s); push('ton:update', tonLifetime.mergeLogState(s, tonSaveLifetime)) } }
   })
@@ -1618,9 +1638,9 @@ ipcMain.handle('handsFrame:test', async (event, mode) => {
     const { captureVrchatRegion } = require('./modules/vr/handsFrame/handsFrameService')
     let reader = null
     const readGameWindow = () => { try { reader ||= require('./modules/vr/overlay/gameWindow').createReader(); return reader([], true) } catch (_) { return null } }
-    const { image, foundVrchat } = await captureVrchatRegion({ x: 0.25, y: 0.25, w: 0.5, h: 0.5 }, { desktopCapturer, screen, readGameWindow })
+    const { image, foundVrchat, fallback } = await captureVrchatRegion({ x: 0.25, y: 0.25, w: 0.5, h: 0.5 }, { desktopCapturer, screen, readGameWindow })
     mainWindow.webContents.send('handsFrame:shot', { mode: String(mode || 'photo'), dataUrl: image.toDataURL(), picturesDir: app.getPath('pictures'), source: 'test' })
-    return { ok: true, foundVrchat }
+    return { ok: true, foundVrchat, fallback }
   } catch (err) {
     return { ok: false, error: err.message }
   }
@@ -1673,6 +1693,7 @@ historyHandle('ton:resetAll', (e, opts = {}) => {
   settings.set('tonSeenTerrors', []); settings.set('tonSeenMaps', [])
   let rounds = 0
   try { rounds = gamelog.list({ type: 'ton_round', limit: 1000 }).length; gamelog.clearType('ton_round') } catch (_) {}
+  settings.set('tonHistoryClearedAt', Date.now()) // VRChat's log still has them: don't read them back in
   let saves = 0
   if (opts.saves) { tonLoadSaves(); saves = tonSaves.length; tonSaves = []; try { fs.writeFileSync(tonSavesFile(), '[]') } catch (_) {} }
   return { ok: true, rounds, saves }
@@ -1786,7 +1807,7 @@ historyHandle('ton:import', async () => {
     // Merge round history (skip exact duplicates by timestamp+type).
     if (Array.isArray(data.history)) {
       const existing = new Set(gamelog.list({ type: 'ton_round', limit: 5000 }).map(e => e.ts))
-      data.history.forEach(h => { if (h && h.ts && !existing.has(h.ts)) gamelog.log('ton_round', h.name || 'Round', h.detail || '{}', h.world || '') })
+      data.history.forEach(h => { if (h && h.ts && !existing.has(h.ts)) gamelog.log('ton_round', h.name || 'Round', h.detail || '{}', h.world || '', '', '', Number(h.ts)) })
     }
     return { ok: true, terrors: tonSeenTerrors.size, maps: tonSeenMaps.size }
   } catch (err) { return { ok: false, error: err.message } }
@@ -2138,13 +2159,7 @@ async function detectGpuEncoder () {
 const savedClips = new Set() // only clips saved this session can be uploaded
 ipcMain.handle('assistant:uploadClip', async (e, { file, webhook, minutes } = {}) => {
   if (!savedClips.has(file)) throw new Error('Unknown clip')
-  if (!/^https:\/\//i.test(String(webhook))) throw new Error('The webhook must be an https:// address')
-  const form = new FormData()
-  form.append('file', new Blob([await fs.promises.readFile(file)], { type: 'video/mp4' }), path.basename(file))
-  form.append('content', `SOS triggered - last ${Number(minutes) || 0} minute(s) before the alert.`)
-  const res = await fetch(webhook, { method: 'POST', body: form })
-  if (!res.ok) throw new Error(`The webhook answered ${res.status}`)
-  return true
+  return require('./modules/vrchat/assistant/clipUpload').uploadClip({ file, webhook, minutes, ffmpegPath: getFfmpegBinPath() })
 })
 ipcMain.handle('assistant:saveClip', async (e, { segments } = {}) => {
   if (!Array.isArray(segments) || !segments.length) throw new Error('No clip data was captured')

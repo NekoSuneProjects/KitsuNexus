@@ -23,53 +23,39 @@ are tracked in the category sections below, not listed separately.
 
 - [ ] Verify with Windows Electron and physical SteamVR headset.
 
-- [~] Translate the new `nav.home/quicklaunch/favorites/feed/ai/facetracking` and `navGroup.*` keys into the other 101 locales (they show English until then). — Done for 20 major languages (de ja es fr ru pl nl ko zh pt it tr uk sv ar hi id vi th cs); the other 81 still show English.
+- [ ] Menu translations: the 81 smaller languages were filled in 1.0.86 without native speakers. Ask speakers to check them, and fill the 56 labels left in English on purpose (mostly "Feed", "Quick Launch" and "Integrations" in bo, haw, hmn, qu, rn, ti, to and other African languages; run a script that compares each file with en.json to list them).
 - [~] Check the snow's CPU cost on a low-end PC with hardware acceleration off (it animates two full-window layers with transforms; Settings → Theme can switch it off). Measured ~1–2% on a mid-range PC; Low-end PC mode now removes it entirely. Still untested on a real low-end PC.
 - [ ] Zero-copy GPU frames (Electron offscreen useSharedTexture → SetOverlayTexture with a DXGI shared handle). Frames now go through our own D3D11 texture (CPU upload); zero-copy still open. Not done: Electron hands out NT handles, OpenVR's DXGISharedHandle type expects legacy shared handles; needs a headset to try.
 - [ ] Headset: first real start of the new overlay. Check every panel appears, wrist attaches, alerts pop up, colours look right (Electron bitmaps are premultiplied alpha; SetOverlayRaw may expect straight alpha, so watch for dark edges).
 - [ ] Hand frame on a headset: check the projection convention (OpenVR raw top/bottom), trigger thresholds, outline position/size, and calibrate VRChat's mirror crop; consider defaulting calibration per headset.
-- [ ] Hand frame: optional SteamVR action bindings instead of legacy GetControllerState (phase 5), and a "frame colour" setting.
+- [ ] Hand frame: optional SteamVR action bindings instead of legacy GetControllerState (phase 5).
 - [~] VR overlay phase 4: laser pointer done (vrPointer.js, tested in SteamVR null driver with simulated controllers). Still to do: grab-to-move with the controller, saved layouts UI.
-- [ ] Hand frame: one test run captured the screen (KitsuNexus window) instead of the VRChat window, so the window capture silently fell back; could not reproduce. Log when the fallback is used and why.
-- [ ] Hand frame OCR picks up a few stray characters at the frame edge ("Pp", "pr"); consider trimming a small border before OCR.
-- [ ] VR overlay phase 5: SteamVR action manifest + bindings, haptics on click.
+- [ ] VR overlay phase 5: SteamVR action manifest + bindings.
 - [ ] Headset checks: wrist offset/angle, alert distance/size, text readability, panel sizes.
 - [ ] Verify on a real headset: SteamVR frame timing (Advanced Frame Timing) with the HUD overlay on, before/after; and that the overlay still updates when the HUD changes.
-- [ ] Longer-term VR: replace SetOverlayFromFile (PNG encode → disk → SteamVR decode) with SetOverlayRaw from the off-screen `paint` bitmap, or a shared texture. Needs a headset to test.
 - [ ] Desktop HUD is a transparent always-on-top window over VRChat; on some GPUs that can stop the game using independent flip and add latency. Measure in desktop mode with PresentMon.
 - [ ] Main-process memory (~196 MB private) and GPU process (~182 MB): profile with the app closed to see what can be lazy-loaded (target ~400 MB total).
-- [ ] Jarvis SOS clip upload: a 5-minute clip (~25–60 MB) is larger than a Discord webhook accepts without boosts (10 MB). Check what happens and consider trimming or compressing before upload.
 - [ ] Live-test OCR "Only read inside the VRChat window" with VRChat on a second monitor and at non-100% Windows scaling.
 - [~] Follow through on `docs/VRCHAT_FEATURE_ROADMAP.md`: group moderation, saved accounts, recovery codes, profile copy-to-draft and safer backups are in (1.0.86). The roadmap file lists what is left.
   - [ ] Try group moderation and account switching against real VRChat (tested with a stand-in for its servers only).
 
 - [ ] Validate the VR HUD against a physical headset and SteamVR installation.
-- [ ] Bluetooth heart-rate pairing with a PIN (renderer.js, `hr:blePairing` / `providePin`) uses `window.prompt`, which Electron doesn't support, so the PIN can't be typed. Use `promptDialog` like the photo "Change key" button.
 
 ---
 
 ## Security
 
-- [ ] Packaging: `build.files` pattern `node_modules/**/*` also matches `updater/node_modules/**` (the updater's own build tooling), so it ends up inside app.asar. Exclude it (`!updater/node_modules/**`) and check the installer size and that the updater still launches.
+- [ ] Audit workflow (`.github/workflows/security-audit.yml`): its checkout has no `ref`, so it works on GitHub's test merge (`refs/pull/N/merge`) and pushes that merge into the PR branch together with the lockfile refresh (seen on PR #27, commit 193a558). Check out `github.event.pull_request.head.ref` instead.
 - [ ] The providers above were built from vendor docs/SDK source and tested against fake servers only. Try each with a real key. Least certain: Baidu (its docs page couldn't be read), Lara (shape from its Node SDK), Google (API-key sign-in for Speech-to-Text).
 - Not added, on purpose:
   - Tencent translation: `TextTranslate` was listed under "Deleted APIs" on 2026-08-06 and is gone from the official SDK.
   - PlayHT: shut down after Meta bought it in 2025.
   - F5-TTS / StyleTTS2: no standard HTTP server to target. Use a wrapper with an OpenAI-style `/audio/speech` route through "OpenAI-compatible TTS".
   - DeepLX, free Bing/Edge translator and Edge TTS endpoints: unofficial access to services that block third-party use (Edge voices are supported through a self-hosted openai-edge-tts).
-- [ ] LMNT and Hume TTS are reported shut down (seen in a vendor-alternatives article, not confirmed). Check and remove the engines if so.
-- [ ] Avatar uploader: confirm avtr.zip accepts HTTPS (the uploader tries https first, then VRC-LOG's http URL) — could not be checked while Windows was out of sockets.
 - [~] Safety lists: avatar ids other players wear. VRChat's log does not include them; amplitude.cache (VRChat's analytics queue) now supplies avatarId + targetUserId for the events that carry them (e.g. Moderation_ShowUserAvatar / ResetShowUserAvatarToDefault). Confirm against a real populated cache which other event types include avatar ids — the cache is emptied on each upload, so it was empty when this was written. A 90-minute watch of the cache during 1.0.86 work caught nothing, so this is still open.
 - Still open from: Main window runs without Node (1.0.86): page modules served by `modules/security/pageModules.js`, Node work in `modules/security/pageHost.js`, script policy in index.html, and renderer.js markup checked for unescaped values.
   - [ ] Check in a packaged build with real hardware: Bluetooth heart rate, microphone/screen capture, KAT text and avatar scaling in VRChat.
   - [ ] `saveSetting`/`getSetting` still accept almost any key from the page (only VRChat logins are blocked), so API keys stay readable there. Give secrets their own write-only calls.
-
----
-
-## Security hardening
-
-- [ ] Audit OSC listeners on all interfaces (0.0.0.0) and offer explicit LAN opt-in without breaking networked tracking devices.
-- [ ] Add a backend-coordinated state binding for the Discord desktop identity callback to prevent cross-login session injection.
 
 ---
 
@@ -93,9 +79,6 @@ are tracked in the category sections below, not listed separately.
     profiled (1.0.86): optional-feature libraries made lazy (~5–6 s → ~1.5 s of module loading)
     and settings moved to an in-memory store (was a 4 ms disk read per get). Still to do: axios
     (~0.3–0.5 s, used widely at startup), and a DevTools profile of the renderer's first paint.
-  - [ ] electron-store is no longer used (settings.js replaced it); remove it from package.json
-    once the lockfile can be refreshed (its `conf` engine is only used by test/settingsStore.test.js
-    to prove file compatibility, which skips when absent).
 - [~] **Full friends scan** — paginated online+active+offline; verify none missing
 - [~] **Perf** — friends panel/radar no longer rebuild every 3s; idle stopwatch fixed;
   tiered friend cache (offline 5min/online 90s), self cache, world poll 5s, SQLite write
@@ -112,14 +95,13 @@ are tracked in the category sections below, not listed separately.
 - [~] Unity tool: VCC / VPM listing — `scripts/build-vpm.py` + release step attach the package zip and `vpm.json` to each release (listing URL `…/releases/latest/download/vpm.json`). Live only after the next release; check VCC adds the repository and installs it.
 - [ ] Body tracking: VRChat may add desktop OSC full-body later (feedback.vrchat.com "Fullbody tracking in desktop mode with osc") — if it does, the trackers already work there.
 - [ ] Face & Hands: tongue tracking (FoxyFace has an extra ONNX tongue model), per-shape calibration UI, and ~~an avatar setup guide / example animator for the `HT/` hand parameters~~ (done in `unity/KitsuNexusTracking/`, needs an in-game test).
-- [ ] OBS overlay window fails to load `https://kitsunexus.nekosunevr.co.uk/overlay/<id>` with `ERR_BLOCKED_BY_RESPONSE` (seen in the app log on startup) — probably the server's X-Frame-Options / CORP headers on that page; check kitsunexus-server.
 - [~] Kinect v1 body source (`kinect.js` + `kinect/KinectBridge.cs`, compiled locally with csc.exe) — bridge verified on a real Xbox 360 Kinect (skeleton frames ~22 fps); still to check with a person in view in VRChat (desktop BT params + VR FBT trackers + seated mode). Kinect v2 (Xbox One) would need the v2 SDK and a second bridge.
-- [ ] Face & Hands: MediaPipe 1.x sends usage metrics to Google — stay on 0.10.x (pinned 0.10.35) or keep the tracker session's network block if upgrading.
+- Note: Face & Hands stays on MediaPipe 0.10.x (pinned 0.10.35), because 1.x sends usage metrics to Google. Keep the tracker session's network block if that ever changes.
 
 ### System & settings
 
 - [ ] New cloud TTS engines (Gemini TTS, Unreal Speech, Cartesia, Fish Audio, LMNT, Speechify, Hume, Murf) follow each vendor's documented REST API and are unit-tested for clear no-key errors, but none was exercised with a real key — confirm each with a key before relying on it. Same for the self-hosted TTS presets' default ports/voices (Orpheus 5005, Chatterbox 4123, AllTalk 7851).
-- [ ] Not added (checked live): Pollinations TTS (402, now paid), LLM7 keyless (now needs a free key — added as free-key instead).
+- Note: not added (checked live): Pollinations TTS (402, now paid), LLM7 keyless (now needs a free key, added as free-key instead).
 - [ ] StreamElements TTS: speech now needs the account JWT (sent as `Authorization: Bearer`). Confirm with a real token that Bearer is the accepted form; if StreamElements rejects it, check their current API docs for the key format.
 - [ ] Lens overlay: verify live with VRChat running (window capture → GetWindowRect mapping, multi-monitor, DPI scaling other than 100%). Checked so far with real screenshots fed through the pipeline + the overlay window on the primary display.
 - [ ] Lens overlay labels are excluded from screen capture (setContentProtection), so they don't appear on stream/OBS either — consider an option to show them to OBS (would then need masking instead, like the HUD).
@@ -128,7 +110,7 @@ are tracked in the category sections below, not listed separately.
 - [ ] Speech-to-Text auto-translate was checked through the translate → HUD path with text; a full live run with real desktop audio (Whisper) is still worth doing.
 - [ ] Re-check the TTS free-tier / trial / paid grouping (`TTS_TIERS` in renderer.js) now and then — vendors change their plans (e.g. which have a permanent free tier vs one-off trial credit).
 - [ ] Default model ids for the free-key providers (Gemini, Groq, Cerebras, Mistral, GitHub, HF, NVIDIA, SambaNova, Cohere) couldn't be checked without keys; OpenRouter's was outdated and is now `openrouter/free`. Users can always pick via "Load models", but confirm the defaults with real keys.
-- [ ] Microsoft Edge neural TTS (free, high quality) not added: its endpoint only accepts clients that identify as the Edge browser. Revisit only if Microsoft offers a sanctioned free endpoint.
+- Note: Microsoft Edge neural TTS (free, high quality) is not built in: its endpoint only accepts clients that identify as the Edge browser. Revisit only if Microsoft offers a sanctioned free endpoint.
 - [ ] CPU temperature via LibreHardwareMonitor/OpenHardwareMonitor WMI is implemented + unit-tested but not yet checked on a PC actually running LHM (none installed on the dev PC) — confirm sensor names/values on one.
 
 ---
@@ -151,11 +133,6 @@ the Speech section below; this section is the AI brain + assistant behaviour.
 Desktop-audio STT, screen OCR, the unified TTS card, and the Translator/Live Typing path they
 all feed into.
 
-- [~] **Routing TTS into VRChat's mic input** — installing the driver can't be done by the app (by design), but the rest is: TTS card → "🎙️ Route to VRChat mic" finds an installed virtual cable (VB-CABLE, VoiceMeeter, Hi-Fi Cable, Virtual Audio Cable), selects it, says which mic to pick in VRChat, and "Also play on my speakers" lets you hear it. Originally: not solvable in pure software. Windows has no
-  way to expose one app's audio *output* as another app's *microphone input* without some kind
-  of virtual audio device (VB-Cable, Voicemeeter, etc.), which requires installing a driver —
-  there's no way around that one step. If the user installs one themselves, the output-device
-  picker above will route TTS into it, which VRChat can then pick up as a mic.
 
 ---
 
@@ -216,40 +193,10 @@ opt-in cloud sync on top, not a replacement for local-first Favorites.
 
 ## 🥽 VR
 
-### VR Overlay (experimental — this session)
-
-- [ ] **UPDATE: confirmed broken on real hardware, and the straightforward fix crashes.** A real
-  headset test (via a partner) hit `"table.CreateOverlay is not a function"` — the
-  `koffi.decode(ptr, PtrType, '*')` call wasn't actually dereferencing the raw OpenVR interface
-  pointer into a usable struct. Reproduced this safely using `IVRSystem` (works without a headset)
-  as a stand-in, and found the correct-looking fix (`koffi.decode(ptr, StructType)` to read the
-  struct, then `koffi.decode(rawFnPtrField, protoType)` to get a callable function from each
-  field) - but **actually calling the resulting function segfaults the whole process**, reproduced
-  three times through slightly different argument-marshaling approaches. This is a real,
-  unresolved problem with calling through a struct-of-raw-function-pointers ("vtable") via koffi,
-  not yet a proven-safe pattern. Left the current safe-but-non-functional error in place rather
-  than ship something that crashes. Needs real investigation (koffi's own examples/issue tracker,
-  or reconsidering the FFI approach) before this feature can actually work.
-- [ ] **Follow-ups, not done this pass**: click-through interactivity (translating controller
-  laser-pointer intersection into real mouse events on the mirrored UI); the long-standing "VR
-  gear battery" placeholder (`modules/vrchat/vr/vrBattery.js`, previously blocked on "no
-  well-maintained pure-Node OpenVR binding") can now likely be wired for real using the same
-  koffi/openvr_capi.h approach and an `IVRSystem` struct, since that blocker no longer applies —
-  once the vtable-calling crash above is actually resolved.
-
 ### VR / heavy ⚠️ (need native or large deps — can't test in sandbox)
 
-- [ ] **Neko HUD** (VR overlay) — ⚠️ needs native OpenVR overlay binding (same blocker as VR battery). Ship a small C#/C++ OpenVR helper exe and spawn it.
 - [ ] **Playspace Shift** — ⚠️ needs native VR input (grip/stick) — same OpenVR helper.
-- [ ] **VR gear battery** — real OpenVR helper to replace the current stub (`modules/vrchat/vr/vrBattery.js`).
-
----
-
-## 👻 Terrors of Nowhere
-
-- [~] **Catch up historical rounds/saves** from the log on first read (currently the
-  initial full-log pass is suppressed to avoid flooding history; consider importing the
-  session's past save codes as backups on startup). — Save codes already in the log are now backed up on first read (with their log time) and the newest is decoded. Past rounds are still not imported, on purpose: re-reading the same log after an app restart would duplicate them.
+- [~] **VR gear battery**: headset, controller and tracker batteries are now read from SteamVR itself (`openvrApi.devices()`, never starts SteamVR). Tested with stand-in devices and with SteamVR closed; check the values with a real headset on.
 
 ---
 
@@ -297,7 +244,7 @@ opt-in cloud sync on top, not a replacement for local-first Favorites.
 
 - [ ] Validate attached HUD on mixed-DPI monitors, game resizing/minimization and restored relative positions; test independent pop-out placement.
 
-- [ ] Other-player portal placement alerts: live partner test logs inventory lookups and portal-destroy events only, with no explicit placement message. Do not infer creation from generic inventory requests or claim reliable detection. Blocked: VRChat writes no placement line to the log.
+- Note: no alerts for portals placed by other players. VRChat writes no placement line to its log (a live partner test showed only inventory lookups and portal-destroy events), so they can't be detected reliably.
 
 - [~] Finish shared collector ownership before stopping world/player or heart providers from HUD toggles; add verified FPS/lyrics providers, explicit monitor choice and packaged tests. — Done: synced lyrics provider (LRCLIB, only while the lyrics widget is on) and "Move HUD to this screen". Still open: shared collector ownership, a verified FPS source (not in VRChat's log), packaged tests.
 

@@ -24,7 +24,7 @@ document.addEventListener('error', event => {
 const { loadAudioDevices, setupAudioAnalysis, stopAudioAnalysis } = require('./modules/vrchat/audio/audioModule')
 const {
   setOscPort, setOscReceiverPort, sendOsc, sendParam, sendBeat, sendChatboxMessage,
-  startOscReceiver, stopOscReceiver, addOscListener, setExtraOscTargets, setExtraOscReceiverPorts
+  startOscReceiver, stopOscReceiver, addOscListener, setExtraOscTargets, setExtraOscReceiverPorts, setOscReceiveNetwork
 } = window.electronHost.osc
 const { KatOscText } = require('./modules/vrchat/osc/katOscText')
 const { AvatarScalingController } = require('./modules/vrchat/osc/avatarScaling')
@@ -832,7 +832,7 @@ function renderAvatarScalingState (s) {
   setText('avatarScalingOut', s.connected ? `Avatar scaling on - ${formatAvatarScale(s.scale)}m` : 'Avatar scaling is off')
   // Debounced: this fires on every slider-drag tick and every 50ms while a
   // hold-to-scale hotkey is held, so save at most twice a second rather
-  // than hammering electron-store on every single tick.
+  // than writing the settings file on every single tick.
   clearTimeout(avatarScalingSaveTimer)
   avatarScalingSaveTimer = setTimeout(() => api.saveSetting('avatarScalingScale', s.scale), 500)
 }
@@ -1085,6 +1085,10 @@ $('extraOscReceivers').addEventListener('change', async e => {
   setExtraOscReceiverPorts(ports)
   await api.saveSetting('extraOscReceivers', ports)
   setText('extraOscReceiversOut', ports.length ? `Listening on ${ports.length} extra receive port(s).` : 'Only the primary receive port is used.')
+})
+$('oscReceiveNetwork').addEventListener('change', async e => {
+  setOscReceiveNetwork(e.target.value)
+  await api.setOscReceiveNetwork(e.target.value)
 })
 $('receiverPortInput').addEventListener('change', async e => {
   const p = parseInt(e.target.value, 10)
@@ -1662,7 +1666,7 @@ api.on('hr:blePairing', async details => {
   } else if (details.pairingKind === 'confirmPin') {
     response.confirmed = window.confirm(`Does PIN ${details.pin} match the PIN shown by ${name}?`)
   } else if (details.pairingKind === 'providePin') {
-    const pin = window.prompt(`Enter the pairing PIN for ${name}:`, '')
+    const pin = await promptDialog(`Enter the pairing PIN for ${name}:`)
     response = { confirmed: pin !== null && pin !== '', pin: pin || null }
   }
   await api.hrBlePairingResponse(response)
@@ -2774,7 +2778,11 @@ if (tonRefBtn) tonRefBtn.addEventListener('click', () => {
 
 api.on('vr:update', s => {
   setPill('vrState', s.available, 'on')
-  setText('vrOut', s.available ? s.devices.map(d => `${d.role}: ${Math.round(d.battery * 100)}%`).join(' · ') : 'No VR devices - needs a VR headset + SteamVR running (does not work on desktop).')
+  const label = { hmd: 'Headset', left: 'Left hand', right: 'Right hand', controller: 'Controller', tracker: 'Tracker' }
+  const gear = (s.devices || []).filter(d => typeof d.battery === 'number')
+  setText('vrOut', !s.available
+    ? `No VR devices - needs a VR headset + SteamVR running. ${s.reason || ''}`
+    : gear.length ? gear.map(d => `${label[d.role] || d.name || 'Device'}: ${Math.round(d.battery * 100)}%${d.charging ? ' ⚡' : ''}`).join(' · ') : 'SteamVR is running, but no device reports a battery.')
 })
 $('enableVr').addEventListener('change', e => { e.target.checked ? api.vrStart() : api.vrStop(); api.saveSetting('vrEnabled', e.target.checked) })
 
@@ -3001,7 +3009,7 @@ if ($('vrSimulateControllers')) {
 // test); the chosen mode runs here, where OCR, translation, chatbox and AI live, and the
 // result card goes back to VR. See modules/vr/handsFrame/.
 ;(() => {
-  const { MODES, normalizeFrameSettings, createFrameModes, prepareForOcr } = require('./modules/vr/handsFrame/frameModes')
+  const { MODES, normalizeFrameSettings, createFrameModes, prepareForOcr, trimForOcr } = require('./modules/vr/handsFrame/frameModes')
   let hf = normalizeFrameSettings(null)
 
   async function decodeQr (dataUrl) {
@@ -3015,11 +3023,12 @@ if ($('vrSimulateControllers')) {
   // Scale small crops up (Tesseract wants text roughly 30 px tall) and clean them up.
   async function ocrImage (dataUrl) {
     const img = new Image(); img.src = dataUrl; await img.decode()
-    const scale = Math.min(3, Math.max(1, 900 / Math.max(img.naturalWidth, 1)))
-    const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * scale); c.height = Math.round(img.naturalHeight * scale)
+    const area = trimForOcr(img.naturalWidth, img.naturalHeight)
+    const scale = Math.min(3, Math.max(1, 900 / Math.max(area.width, 1)))
+    const c = document.createElement('canvas'); c.width = Math.round(area.width * scale); c.height = Math.round(area.height * scale)
     const ctx = c.getContext('2d', { willReadFrequently: true })
     ctx.imageSmoothingQuality = 'high'
-    ctx.drawImage(img, 0, 0, c.width, c.height)
+    ctx.drawImage(img, area.x, area.y, area.width, area.height, 0, 0, c.width, c.height)
     const data = ctx.getImageData(0, 0, c.width, c.height)
     prepareForOcr(data.data)
     ctx.putImageData(data, 0, 0)
@@ -3050,16 +3059,17 @@ if ($('vrSimulateControllers')) {
   const show = () => {
     if (!$('hfEnabled')) return
     $('hfEnabled').checked = hf.enabled; $('hfLeftTopMode').value = hf.leftTopMode; $('hfRightTopMode').value = hf.rightTopMode
+    $('hfLeftColor').value = hf.leftColor; $('hfRightColor').value = hf.rightColor
     $('hfToChatbox').checked = hf.toChatbox; if ($('hfQrOpenLinks')) $('hfQrOpenLinks').checked = hf.qrOpenLinks; $('hfOcrLang').value = hf.ocrLang; $('hfAiQuestion').value = hf.aiQuestion; $('hfWebhook').value = hf.webhook
     $('hfCalScale').value = hf.calibration.scale; $('hfCalX').value = hf.calibration.offsetX; $('hfCalY').value = hf.calibration.offsetY
   }
   const read = () => normalizeFrameSettings({
-    enabled: $('hfEnabled').checked, leftTopMode: $('hfLeftTopMode').value, rightTopMode: $('hfRightTopMode').value,
+    enabled: $('hfEnabled').checked, leftTopMode: $('hfLeftTopMode').value, rightTopMode: $('hfRightTopMode').value, leftColor: $('hfLeftColor').value, rightColor: $('hfRightColor').value,
     toChatbox: $('hfToChatbox').checked, qrOpenLinks: !!$('hfQrOpenLinks')?.checked, ocrLang: $('hfOcrLang').value.trim() || 'eng', aiQuestion: $('hfAiQuestion').value, webhook: $('hfWebhook').value,
     calibration: { scale: $('hfCalScale').value, offsetX: $('hfCalX').value, offsetY: $('hfCalY').value }
   })
   api.getSetting('handsFrame', null).then(saved => { hf = normalizeFrameSettings(saved); show() })
-  for (const id of ['hfEnabled', 'hfLeftTopMode', 'hfRightTopMode', 'hfToChatbox', 'hfQrOpenLinks', 'hfOcrLang', 'hfAiQuestion', 'hfWebhook', 'hfCalScale', 'hfCalX', 'hfCalY']) {
+  for (const id of ['hfEnabled', 'hfLeftTopMode', 'hfRightTopMode', 'hfLeftColor', 'hfRightColor', 'hfToChatbox', 'hfQrOpenLinks', 'hfOcrLang', 'hfAiQuestion', 'hfWebhook', 'hfCalScale', 'hfCalX', 'hfCalY']) {
     if ($(id)) $(id).addEventListener('change', () => { hf = read(); api.saveSetting('handsFrame', hf); show() })
   }
 
@@ -3084,7 +3094,7 @@ if ($('vrSimulateControllers')) {
     try {
       const r = await api.handsFrameTest($('hfTestMode').value)
       if (!r.ok) out({ title: '⚠ Test failed', name: r.error, detail: '' })
-      else if (!r.foundVrchat) out({ title: 'Working… (VRChat window not found, used your main screen)', name: '', detail: '' })
+      else if (r.fallback) out({ title: 'Working… (used your screen instead of VRChat\'s window)', name: `Why: ${r.fallback}.`, detail: '' })
     } finally { $('hfTest').disabled = false }
   })
 })()
@@ -6842,6 +6852,8 @@ async function init () {
   // restore settings
   $('portInput').value = await api.getSetting('oscPort', 9000); setOscPort(getSendPort())
   $('receiverPortInput').value = await api.getSetting('receiverPort', 9001)
+  $('oscReceiveNetwork').value = await api.getSetting('oscReceiveNetwork', 'auto')
+  setOscReceiveNetwork($('oscReceiveNetwork').value)
   const savedExtraOscTargets = await api.getSetting('extraOscTargets', [])
   $('extraOscTargets').value = oscTargetsToText(savedExtraOscTargets)
   await applyExtraOscTargets(savedExtraOscTargets)
@@ -7428,9 +7440,7 @@ const TTS_GENERATED = {
   unrealspeech: { label: 'Unreal Speech (free monthly allowance)', hint: 'Free key at unrealspeech.com. Voices: Sierra, Dan, Will, Scarlett, Liv, Amy, Eric, Brian…', fields: [['apiKey', 'API key', 'password'], ['voice', 'Voice', 'text', 'Sierra']] },
   cartesia: { label: 'Cartesia Sonic (cloud)', hint: 'Voice = a voice id copied from play.cartesia.ai.', fields: [['apiKey', 'API key', 'password'], ['voice', 'Voice id', 'text', ''], ['model', 'Model', 'text', 'sonic-2']] },
   fishaudio: { label: 'Fish Audio (cloud)', hint: 'Voice = a model/reference id from fish.audio (blank = default voice).', fields: [['apiKey', 'API key', 'password'], ['voice', 'Voice (reference id)', 'text', ''], ['model', 'Model (optional)', 'text', '']] },
-  lmnt: { label: 'LMNT (cloud)', hint: 'Voices: leah, lily, ava, daniel, morgan…', fields: [['apiKey', 'API key', 'password'], ['voice', 'Voice', 'text', 'leah']] },
   speechify: { label: 'Speechify (cloud)', hint: 'Voices: george, henry, carly, kristy, oliver…', fields: [['apiKey', 'API key', 'password'], ['voice', 'Voice id', 'text', 'george']] },
-  hume: { label: 'Hume Octave (cloud)', hint: 'Voice = a name from Hume\'s voice library (blank = Octave picks one).', fields: [['apiKey', 'API key', 'password'], ['voice', 'Voice name', 'text', '']] },
   murf: { label: 'Murf AI (cloud)', hint: 'Voice ids look like en-US-natalie, en-UK-hazel…', fields: [['apiKey', 'API key', 'password'], ['voice', 'Voice id', 'text', 'en-US-natalie']] },
   rime: { label: 'Rime (cloud)', hint: 'Key at app.rime.ai. Voices are listed at docs.rime.ai; the language must be one that voice speaks. 1,000 characters at most.', fields: [['apiKey', 'API key', 'password'], ['voice', 'Voice', 'text', 'astra'], ['language', 'Language', 'text', 'en']] },
   inworld: { label: 'Inworld TTS (cloud)', hint: 'Copy the Base64 key from the Inworld Portal exactly as shown. 2,000 characters at most.', fields: [['apiKey', 'API key (Base64)', 'password'], ['voice', 'Voice', 'text', 'Ashley'], ['model', 'Model', 'text', 'inworld-tts-2']] },
@@ -7519,7 +7529,7 @@ const TTS_GENERATED = {
 const TTS_TIERS = [
   ['Free - no key', ['sapi', 'googletranslate', 'gtts', 'tiktok']],
   ['Free tier - free account / key', ['voicerss', 'streamelements', 'geminitts', 'unrealspeech', 'elevenlabs', 'azure', 'google', 'ibmwatson']],
-  ['Free trial / starter credits', ['deepgram', 'polly', 'cartesia', 'fishaudio', 'lmnt', 'hume', 'speechify', 'murf', 'ttsmonster', 'rime', 'inworld', 'sarvam']],
+  ['Free trial / starter credits', ['deepgram', 'polly', 'cartesia', 'fishaudio', 'speechify', 'murf', 'ttsmonster', 'rime', 'inworld', 'sarvam']],
   ['Paid', ['openai', 'voiceforge', 'uberduck', 'minimax']],
   ['Self-hosted - free, on your PC / server', ['openaicompat', 'voicestudio', 'edgetts', 'xtts', 'fishspeech', 'coqui', 'piper', 'pipertts_api', 'marytts', 'selfhosted', 'glados', 'moonbase']]
 ]
@@ -7576,7 +7586,9 @@ function updateTtsRows () {
 }
 async function setupTts () {
   const saved = await api.getSetting('tts', { engine: 'sapi', outputDeviceId: '', values: {} })
-  $('ttsEngine').value = saved.engine || 'sapi'
+  // An engine saved by an older version may be gone (LMNT and Hume closed): use the built-in voice.
+  const engineGone = !!saved.engine && ![...$('ttsEngine').options].some(o => o.value === saved.engine)
+  $('ttsEngine').value = engineGone ? 'sapi' : (saved.engine || 'sapi')
   TTS_ALL_FIELD_IDS.forEach(id => { if (saved.values?.[id] != null) $(id).value = saved.values[id] })
   updateTtsRows()
 
@@ -7605,6 +7617,7 @@ async function setupTts () {
 
   $('ttsEngine').addEventListener('change', async () => { updateTtsRows(); await saveTts() })
   ;[...TTS_ALL_FIELD_IDS, 'ttsOutputDevice'].forEach(id => $(id).addEventListener('change', saveTts))
+  if (engineGone) await saveTts()
 }
 async function refreshTtsOutputDevices () {
   try {

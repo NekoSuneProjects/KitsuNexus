@@ -1,7 +1,7 @@
 // modules/vrchat/tools/pawprints.js
 // Pawprints — local per-world time tracking. Accumulates how long you've spent in
 // each VRChat world (by name) from the world tracker. Fully local, persisted via
-// electron-store. Runs in the MAIN process.
+// the app settings (settings.js). Runs in the MAIN process.
 
 const settings = require('../../../settings')
 

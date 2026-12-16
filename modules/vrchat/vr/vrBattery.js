@@ -1,6 +1,8 @@
 'use strict'
-// SteamVR device monitor. Optional local native helper outputs one JSON object per invocation.
-// No VRChat injection or remote telemetry. A missing helper is reported as unavailable.
+// SteamVR device monitor: headset, controller and tracker batteries, read from SteamVR itself
+// (modules/vr/overlay/openvrApi.js). It never starts SteamVR. KITSUNEXUS_OPENVR_HELPER can
+// name a program that prints the same list as JSON instead (other platforms, testing).
+// No VRChat injection or remote telemetry.
 const fs = require('fs')
 const path = require('path')
 const { execFile } = require('child_process')
@@ -8,12 +10,12 @@ let onUpdate = null
 let pollTimer = null
 let inFlight = false
 let generation = 0
-let last = { available: false, devices: [], at: 0, reason: 'OpenVR helper not installed' }
+let last = { available: false, devices: [], at: 0, reason: 'Not started' }
+let readDevices = () => require('../../vr/overlay/openvrApi').devices()
 const ROLES = new Set(['hmd', 'left', 'right', 'controller', 'tracker', 'base-station', 'other'])
 function helperPath () {
   const configured = process.env.KITSUNEXUS_OPENVR_HELPER
-  if (configured && path.isAbsolute(configured)) return configured
-  return path.join(__dirname, 'native', process.platform === 'win32' ? 'kitsunexus-openvr.exe' : 'kitsunexus-openvr')
+  return configured && path.isAbsolute(configured) ? configured : null
 }
 function sanitize (data) {
   if (!data || typeof data !== 'object' || !Array.isArray(data.devices)) throw new Error('Invalid OpenVR helper response')
@@ -39,8 +41,14 @@ function publish (value) {
 function tick () {
   if (inFlight) return
   const helper = helperPath()
+  if (!helper) {
+    try { publish(sanitize({ available: true, devices: readDevices() })) } catch (err) {
+      publish({ available: false, devices: [], at: Date.now(), reason: String(err.message).slice(0, 160) })
+    }
+    return
+  }
   if (!fs.existsSync(helper)) {
-    publish({ available: false, devices: [], at: Date.now(), reason: 'OpenVR helper not installed' })
+    publish({ available: false, devices: [], at: Date.now(), reason: 'OpenVR helper not found' })
     return
   }
   inFlight = true
@@ -57,11 +65,11 @@ function tick () {
     }
   })
 }
-function startVrBattery (listener, intervalMs = 15000) {
+function startVrBattery (listener, intervalMs = 30000) {
   stopVrBattery()
   onUpdate = typeof listener === 'function' ? listener : null
   tick()
-  pollTimer = setInterval(tick, Math.max(5000, Number(intervalMs) || 15000))
+  pollTimer = setInterval(tick, Math.max(5000, Number(intervalMs) || 30000))
 }
 function stopVrBattery () {
   generation++
@@ -72,4 +80,4 @@ function stopVrBattery () {
 function getVrBattery () {
   return { ...last, devices: last.devices.map(d => ({ ...d })) }
 }
-module.exports = { startVrBattery, stopVrBattery, getVrBattery, sanitize }
+module.exports = { startVrBattery, stopVrBattery, getVrBattery, sanitize, _test: { setReader: fn => { readDevices = fn } } }

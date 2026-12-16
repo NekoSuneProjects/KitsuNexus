@@ -8,20 +8,14 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const settings = require('../settings')
-const plain = v => JSON.parse(JSON.stringify(v)) // conf returns null-prototype objects
 
 function tempDir () { return fs.mkdtempSync(path.join(os.tmpdir(), 'kn-settings-')) }
 
-let Conf = null
-try { Conf = require('conf') } catch (_) {} // electron-store's engine, when still installed
-
-test('reads a config.json written by electron-store/conf, including dot-notation keys', { skip: !Conf && 'conf not installed' }, () => {
+test('reads a config.json written by electron-store/conf, including dot-notation keys', () => {
   const dir = tempDir()
-  const old = new Conf({ cwd: dir, configName: 'config', projectName: 'kn-test' })
-  old.set('cloudSync.baseUrl', 'https://kitsunexus.nekosunevr.co.uk')
-  old.set('joinAlertsEnabled', false)
-  old.set('friendSnapshot', { users: [{ id: 'usr_1', name: 'A' }], at: 5 })
-  old.set('dotted\\.key', 1)
+  // The text conf wrote: nested objects for dotted keys, tab indentation.
+  const stored = { cloudSync: { baseUrl: 'https://kitsunexus.nekosunevr.co.uk' }, joinAlertsEnabled: false, friendSnapshot: { users: [{ id: 'usr_1', name: 'A' }], at: 5 }, 'dotted.key': 1 }
+  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify(stored, undefined, '\t'))
   settings._useFile(path.join(dir, 'config.json'))
   assert.equal(settings.get('cloudSync.baseUrl'), 'https://kitsunexus.nekosunevr.co.uk')
   assert.equal(settings.get('cloudSync.token', 'none'), 'none')
@@ -29,10 +23,10 @@ test('reads a config.json written by electron-store/conf, including dot-notation
   assert.deepEqual(settings.get('friendSnapshot'), { users: [{ id: 'usr_1', name: 'A' }], at: 5 })
   assert.equal(settings.get('dotted\\.key'), 1)
   assert.equal(settings.get('toString', 'default'), 'default', 'inherited names are not settings')
-  assert.deepEqual(settings.all(), plain(old.store))
+  assert.deepEqual(settings.all(), stored)
 })
 
-test('writes the same file conf would, readable by conf', { skip: !Conf && 'conf not installed' }, () => {
+test('writes the same file electron-store/conf would', () => {
   const dir = tempDir()
   const file = path.join(dir, 'config.json')
   settings._useFile(file)
@@ -40,9 +34,8 @@ test('writes the same file conf would, readable by conf', { skip: !Conf && 'conf
   settings.set('cloudSync.historyEnabled', true)
   settings.set({ a: 1, 'b.c': 2 })
   settings.flush()
-  const old = new Conf({ cwd: dir, configName: 'config', projectName: 'kn-test' })
-  assert.deepEqual(plain(old.store), { avatarUpload: { enabled: true, providers: { nsvr: true } }, cloudSync: { historyEnabled: true }, a: 1, b: { c: 2 } })
-  assert.equal(fs.readFileSync(file, 'utf8'), JSON.stringify(old.store, undefined, '\t'))
+  const expected = { avatarUpload: { enabled: true, providers: { nsvr: true } }, cloudSync: { historyEnabled: true }, a: 1, b: { c: 2 } }
+  assert.equal(fs.readFileSync(file, 'utf8'), JSON.stringify(expected, undefined, '\t'))
   assert.deepEqual(fs.readdirSync(dir).filter(f => f.includes('.tmp-')), [], 'no temp files left behind')
 })
 

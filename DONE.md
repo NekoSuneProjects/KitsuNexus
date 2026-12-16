@@ -41,6 +41,14 @@ Finished items moved out of [TODO.md](TODO.md), under the same headings. Partly 
 - [x] Capture a separate VR HUD surface instead of the full main app.
 - [x] Add more local VRChat session and currently playing music data to HUD tiles (instance type + region, player count with joins/leaves/peak, time in world, track position/length/source).
 - [x] Add persistent widget configuration and hotkeys (Overlay → Desktop HUD: pop-out on/off + opacity, editable shortcuts).
+- [x] Translate the new `nav.home/quicklaunch/favorites/feed/ai/facetracking` and `navGroup.*` keys into the other locales: all 101 now have them (81 filled in 1.0.86; 56 single labels whose translation was too uncertain stay in English).
+- [x] Hand frame: "frame colour" setting, one colour for each hand on top.
+- [x] Hand frame: when VRChat's own window can't be captured and the screen is used instead, the reason is logged and shown on the VR card and in the desktop test (window not listed, empty picture, size unknown, not found).
+- [x] Hand frame OCR: 2% is cut off each side before reading text, so stray characters at the frame edge ("Pp", "pr") are dropped.
+- [x] VR overlay: the controller gives a short buzz when the laser pointer clicks (not felt on a real controller yet).
+- [x] VR frames no longer go through PNG files (SetOverlayFromFile): they use a Direct3D 11 texture, or SetOverlayRaw where Direct3D is missing.
+- [x] Jarvis SOS clip upload: a clip over Discord's 10 MB limit is sent as a smaller copy (lower resolution and bitrate; for very long clips only the last minutes). The saved clip stays full quality. Checked with the real ffmpeg and a stand-in for Discord.
+- [x] Bluetooth heart-rate pairing with a PIN: uses the app's own dialog (`promptDialog`), because Electron has no `window.prompt`.
 
 ---
 
@@ -86,6 +94,10 @@ Finished items moved out of [TODO.md](TODO.md), under the same headings. Partly 
 - [x] Just B Club rank tag ("JBC VIP", "JBC Group Supporter", …) on user profiles (1.0.86).
 - [x] Safety alerts: GUI checked in a running app on a separate profile — critical popup colours, Overlay settings card and profile chips (chips with sample data).
 - [x] Main window runs without Node (1.0.86): page modules served by `modules/security/pageModules.js`, Node work in `modules/security/pageHost.js`, script policy in index.html, and renderer.js markup checked for unescaped values.
+- [x] Packaging: the updater's folder (its build tooling, build output and a second copy of updater.exe), the tests, `ton_re` and `unity` were all packed into app.asar. They are excluded now (updater.exe and the Unity tool are still shipped next to it); in a local build app.asar went from 818 MB to 140 MB.
+- [x] VRChat news failed in installed builds (`@xmldom/xmldom` was only present through the build tool). Declared as a dependency; `test/packagedDependencies.test.js` checks every package the app loads.
+- [x] LMNT and Hume TTS: both confirmed shut down on 2026-12-16 (lmnt.com says so; Hume's speech API answers "This API was retired on 2026-11-13") and removed. A saved choice of either goes back to the Windows voice.
+- [x] Avatar uploader: avtr.zip answers over HTTPS with a valid certificate (checked 2026-12-16 without sending an avatar), so the https address tried first is the one used.
 
 ---
 
@@ -96,6 +108,8 @@ Finished items moved out of [TODO.md](TODO.md), under the same headings. Partly 
 - [x] Protect Twitch OAuth callbacks using per-login state and bind desktop OAuth callback servers to IPv4 loopback.
 - [x] Validate external browser URLs with a strict URL parser, encode VRChat card links and prevent Windows installer command expansion.
 - [x] Migrate the Node-enabled Electron renderer to context isolation with a narrowly scoped preload API (1.0.86, see Community Booster).
+- [x] OSC listeners accepted messages from the whole network (0.0.0.0). They now listen on this PC only, unless an extra send target is another device or the user picks "This PC and other devices on my network" (Settings → OSC, "Accept OSC from").
+- [x] Discord desktop login: a session could be injected by any program or page that called the local callback server. That server is gone: the token is read only from the login window's own redirect, so no extra state from the backend is needed.
 
 ---
 
@@ -148,6 +162,8 @@ Finished items moved out of [TODO.md](TODO.md), under the same headings. Partly 
   - [x] Translator settings cached 5s to avoid per-keystroke IPC; Live Typing debounced 800ms
   - [x] Hold-status timer visibility-guarded; VR overlay capture async + minimised-window skip
   - [x] Photo Relay pre-scans existing files on startup to prevent re-upload of old images
+- [x] electron-store removed from package.json (19 packages fewer). The settings file tests now compare with the exact text it wrote.
+- [x] Friends sidebar: rows off screen are no longer laid out (2,000 friends: about 5 ms instead of 108 ms).
 
 ---
 
@@ -197,6 +213,7 @@ category's section below.
 - [x] **VRChat API bursts / "slow down" warnings** — global pacer (2 in flight, 350 ms apart), 429 pause + fail-fast, missing-friend and failed-lookup caching, friend poll every 10 min while the pipeline is connected, API traffic readout on the VRChat tab (`vrchatClient.js`, `test/vrchatPacing.test.js`). Check with VRCX running that the warning is gone.
 - [x] Face tracking vs Echo FT (EchoTheNeko, OSCmooth binary: local `EchoFT/v2/<X>` floats + synced `OSCm/Binary/EchoFT/v2/<X>1/2/4/8/Negative`): KitsuNexus already matches every Lite FT param (128/128) and all Max FT params except `v2/PupilDilation` (webcam can't measure pupils). But Echo uses `EyeTrackingActive` / `LipTrackingActive` as **menu toggles**, and KitsuNexus sends them as VRCFT status flags on every avatar load, so a toggle the user switched off gets switched back on. Add an option to leave the avatar's *TrackingActive toggles alone.
 - [x] `modules/integrations/discord/discordRpc.js` looks like an unused older Rich Presence module (nothing requires it; `discord.js` is the live one) — confirm and remove.
+- [x] OBS overlay `ERR_BLOCKED_BY_RESPONSE`: the server's overlay pages no longer send the headers that blocked them (server commit b552b58, both server repos). Needs that server version deployed.
 
 ### Media
 
@@ -481,6 +498,7 @@ category's section below.
   extracts them to `app.asar.unpacked/` instead; Electron then transparently resolves paths into
   the unpacked location. This only manifests in a **packaged** build, not `npm start` — couldn't
   be caught by this session's dev-mode smoke tests, only surfaced once actually installed.
+- [x] **Routing TTS into VRChat's mic input**: TTS card → "🎙️ Route to VRChat mic" finds an installed virtual cable (VB-CABLE, VoiceMeeter, Hi-Fi Cable, Virtual Audio Cable), selects it and says which mic to pick in VRChat; "Also play on my speakers" lets you hear it. Windows needs such a driver for this, and the user installs it themselves.
 
 ---
 
@@ -783,11 +801,14 @@ category's section below.
   that failure surfaces as a clear, actionable error message instead of a crash. Also confirmed
   the full 64-field `VR_IVROverlay_FnTable` struct definition is valid and correctly sized (512
   bytes) via koffi.
+- [x] **`table.CreateOverlay is not a function` / crash when calling OpenVR through koffi**: solved by the rewrite in `modules/vr/overlay/openvrApi.js` (asks SteamVR for its `FnTable:` C tables instead of C++ objects). Runs against SteamVR's null driver; the first start on a real headset is a separate item in TODO.md.
+- [x] **Follow-ups**: panels can be clicked with the controller laser pointer (`vrPointer.js`), and the battery reading uses SteamVR directly (below).
 
 ### VR / heavy ⚠️ (need native or large deps — can't test in sandbox)
 
 - [x] **VoxBoard** (voice-triggered soundboard) — needs offline speech model (VOSK ~50 MB); add as optional download. — Tools → VoxBoard. Uses the app's existing offline Whisper model (downloaded on first use) instead of adding VOSK; silent clips are skipped. Needs a live mic test.
 - [x] **Avatar Sizer** — done via VRChat's *native* OSC height-scaling API (`/avatar/eyeheight` + `/avatar/eyeheightmin`/`max` + `/avatar/eyeheightscalingallowed`), which works on **any** avatar with no avatar-specific exposed parameters needed. `modules/vrchat/osc/avatarScaling.js` + global hotkeys (Settings → Tools → Avatar Scaling) via a PowerShell `WH_KEYBOARD_LL` hook (`modules/vrchat/osc/keyHookPs.js`), only running while the feature is connected or recording a key.
+- [x] **Neko HUD** (VR overlay): built as the KitsuNexus VR overlay through koffi; no separate helper program was needed.
 
 ---
 
@@ -808,6 +829,8 @@ category's section below.
 - [x] **Lifetime stats from the log** — the log only has the *current session*, so
   all-time rounds/deaths/etc. still need ToNSaveManager or a decoded save code. Session
   counters work from the log; consider deriving lifetime totals from a decoded save. — Lifetime totals now come from the newest save code (stats stored as value×K with 32-bit wraparound, recovered via K's modular inverse) when ToNSaveManager isn't connected.
+- [x] **Catch up historical rounds/saves** from the log on first read: save codes and finished rounds from before the app was opened are added with their log times. Rounds already in the history are skipped, and cleared history stays cleared.
+- [x] Restoring a ToN backup kept none of the original round dates, so restoring twice doubled the history. Rounds now keep their dates.
 
 ---
 

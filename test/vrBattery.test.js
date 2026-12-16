@@ -38,3 +38,16 @@ test('SteamVR monitor can stop and returns a defensive copy', () => {
   first.devices.push({ role: 'fake' })
   assert.equal(getVrBattery().devices.some(d => d.role === 'fake'), false)
 })
+
+test('devices come from SteamVR, and an error becomes a plain reason', () => {
+  const { _test } = require('../modules/vrchat/vr/vrBattery')
+  const seen = []
+  _test.setReader(() => [{ role: 'left', name: 'Index', battery: 0.5, charging: true, connected: true }, { role: 'base-station', battery: null, connected: true }])
+  startVrBattery(s => seen.push(s)); stopVrBattery()
+  _test.setReader(() => { throw new Error('Could not connect to SteamVR') })
+  startVrBattery(s => seen.push(s)); stopVrBattery()
+  assert.equal(seen[0].available, true)
+  assert.deepEqual(seen[0].devices.map(d => [d.role, d.battery, d.charging]), [['left', 0.5, true], ['base-station', null, null]])
+  assert.equal(seen[1].available, false)
+  assert.match(seen[1].reason, /Could not connect/)
+})

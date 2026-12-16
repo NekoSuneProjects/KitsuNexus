@@ -12,7 +12,8 @@ const { createFrameDetector, eyeRectToWindow, pixelRect } = require('./frameGeom
 const { multiply, invertRigid, positionOf, matrixFromPose } = require('../overlay/vrLayout')
 
 const TICK_MS = 33
-const OUTLINE_COLORS = { leftTop: [255, 92, 160], rightTop: [70, 220, 255] } // pink / cyan
+const DEFAULT_COLORS = { leftTop: '#ff5ca0', rightTop: '#46dcff' } // pink / cyan
+const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
 
 // A transparent RGBA image with a coloured border: the frame you see between your hands.
 function outlineImage (width, height, [r, g, b], border = 4) {
@@ -48,7 +49,7 @@ function outlinePose (hmdMatrix, leftMatrix, rightMatrix) {
 function createHandsFrameService ({ api, getSettings, capture, sendShot, onError = () => {}, setIntervalFn = setInterval, clearIntervalFn = clearInterval }) {
   const detector = createFrameDetector()
   let timer = null
-  let outline = null // { handle, shown, slot, aspect }
+  let outline = null // { handle, shown, color, aspect }
   let projection = null
   let busy = false
 
@@ -56,17 +57,18 @@ function createHandsFrameService ({ api, getSettings, capture, sendShot, onError
     if (outline?.shown) { try { api.overlay.hide(outline.handle) } catch (_) {} outline.shown = false }
   }
 
-  function drawOutline (frame, poses) {
+  function drawOutline (frame, poses, settings) {
     if (!outline) {
-      outline = { handle: api.overlay.create('KitsuNexus.handsFrame', 'KitsuNexus Hand Frame'), shown: false, slot: null, aspect: 0 }
+      outline = { handle: api.overlay.create('KitsuNexus.handsFrame', 'KitsuNexus Hand Frame'), shown: false, color: '', aspect: 0 }
       api.overlay.setSortOrder(outline.handle, 5)
     }
     const pose = outlinePose(poses.hmd.matrix, poses.left.matrix, poses.right.matrix)
     const aspect = Math.round(Math.min(4, Math.max(0.25, pose.height / pose.width)) * 20) / 20
-    if (aspect !== outline.aspect || frame.slot !== outline.slot) {
+    const color = (frame.slot === 'rightTop' ? settings.rightColor : settings.leftColor) || DEFAULT_COLORS[frame.slot] || DEFAULT_COLORS.leftTop
+    if (aspect !== outline.aspect || color !== outline.color) {
       const w = 160; const h = Math.max(16, Math.round(w * aspect))
-      api.overlay.setImage(outline.handle, outlineImage(w, h, OUTLINE_COLORS[frame.slot] || OUTLINE_COLORS.leftTop), w, h, 'rgba')
-      outline.aspect = aspect; outline.slot = frame.slot
+      api.overlay.setImage(outline.handle, outlineImage(w, h, rgb(color)), w, h, 'rgba')
+      outline.aspect = aspect; outline.color = color
     }
     api.overlay.setWidth(outline.handle, pose.width)
     api.overlay.setTransformAbsolute(outline.handle, pose.matrix)
@@ -95,7 +97,7 @@ function createHandsFrameService ({ api, getSettings, capture, sendShot, onError
     const poses = { hmd: p[api.HMD_INDEX], left: p[leftIndex], right: p[rightIndex] }
     const triggers = { left: api.system.trigger(leftIndex), right: api.system.trigger(rightIndex) }
     const r = detector.update({ ...poses, triggers, projection })
-    if (r.state === 'framing' && r.rect && poses.left.valid && poses.right.valid && poses.hmd.valid) drawOutline(r, poses)
+    if (r.state === 'framing' && r.rect && poses.left.valid && poses.right.valid && poses.hmd.valid) drawOutline(r, poses, settings)
     else hideOutline()
     if (r.event === 'capture' && !busy) {
       for (const i of [leftIndex, rightIndex]) { try { api.system.haptic(i, 2500) } catch (_) {} }
@@ -124,10 +126,11 @@ function createHandsFrameService ({ api, getSettings, capture, sendShot, onError
 // The VRChat window itself, even when other windows cover it (SteamVR's headset window,
 // KitsuNexus...). Its capture includes the title bar and borders: cut out the game area.
 async function captureVrchatWindow (rect, win, desktopCapturer) {
-  if (!win?.hwnd || !win.frame || !(win.frame.width > 0 && win.frame.height > 0)) return null
+  if (!win.hwnd || !win.frame || !(win.frame.width > 0 && win.frame.height > 0)) throw new Error('its window size is unknown')
   const sources = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: win.frame.width, height: win.frame.height } })
   const source = sources.find(s => String(s.id).startsWith(`window:${win.hwnd}:`))
-  if (!source || source.thumbnail.isEmpty()) return null
+  if (!source) throw new Error('Windows did not list it for capture (minimised, or an exclusive fullscreen game)')
+  if (source.thumbnail.isEmpty()) throw new Error('Windows returned an empty picture of it')
   const shot = source.thumbnail
   const real = shot.getSize()
   // The thumbnail can be a little smaller than the frame (it skips the invisible bottom
@@ -143,12 +146,13 @@ async function captureVrchatWindow (rect, win, desktopCapturer) {
 
 async function captureVrchatRegion (rect, { desktopCapturer, screen, readGameWindow }) {
   const win = readGameWindow() // physical pixels { x, y, width, height, hwnd, frame } or null
+  let fallback = win ? '' : 'the VRChat window was not found'
   if (win) {
     try {
-      const image = await captureVrchatWindow(rect, win, desktopCapturer)
-      if (image) return { image, foundVrchat: true }
-    } catch (_) {} // fall back to the screen below
+      return { image: await captureVrchatWindow(rect, win, desktopCapturer), foundVrchat: true, fallback }
+    } catch (err) { fallback = err.message } // use the screen instead, and say why
   }
+  console.warn(`Hand frame: used the screen instead of VRChat's own window: ${fallback}`)
   const display = win ? screen.getDisplayMatching(screen.screenToDipRect(null, win)) : screen.getPrimaryDisplay()
   const scale = display.scaleFactor || 1
   const size = { width: Math.round(display.bounds.width * scale), height: Math.round(display.bounds.height * scale) }
@@ -171,7 +175,7 @@ async function captureVrchatRegion (rect, { desktopCapturer, screen, readGameWin
   }
   crop.width = Math.max(1, Math.min(crop.width, real.width - crop.x))
   crop.height = Math.max(1, Math.min(crop.height, real.height - crop.y))
-  return { image: shot.crop(crop), foundVrchat: !!win }
+  return { image: shot.crop(crop), foundVrchat: !!win, fallback }
 }
 
 module.exports = { createHandsFrameService, captureVrchatRegion, outlineImage, outlinePose }

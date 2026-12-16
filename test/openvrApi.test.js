@@ -61,3 +61,26 @@ test('binding the same table twice works (Stop then Start again)', () => {
     assert.equal(typeof bound.ShowOverlay, 'function')
   }
 })
+
+test('device list: hands, batteries and names; missing values are null', () => {
+  const gear = {
+    0: { cls: 1, name: 'Vive Pro' }, // wired headset: no battery
+    3: { cls: 2, name: 'Knuckles Left', battery: 0.75, charging: false },
+    4: { cls: 2, name: 'Knuckles Right', battery: 0.4, charging: true },
+    5: { cls: 3, battery: 1 },
+    6: { cls: 4, name: 'Base' }
+  }
+  const prop = (pick, none) => (i, id, e) => { const v = pick(gear[i], id); if (v === undefined) { e[0] = 1; return none } return v }
+  const s = {
+    GetTrackedDeviceIndexForControllerRole: role => role === 1 ? 3 : 4,
+    IsTrackedDeviceConnected: i => !!gear[i],
+    GetTrackedDeviceClass: i => gear[i].cls,
+    GetBoolTrackedDeviceProperty: prop((d, id) => id === 1026 ? d.battery !== undefined : d.charging, false),
+    GetFloatTrackedDeviceProperty: prop(d => d.battery, 0),
+    GetStringTrackedDeviceProperty: (i, id, buf, size, e) => { if (!gear[i].name) { e[0] = 1; return 0 } return buf.write(gear[i].name + '\0') }
+  }
+  assert.deepEqual(api.readDevices(s).map(d => [d.role, d.name, d.battery, d.charging]), [
+    ['hmd', 'Vive Pro', null, null], ['left', 'Knuckles Left', 0.75, false], ['right', 'Knuckles Right', 0.4, true],
+    ['tracker', '', 1, null], ['base-station', 'Base', null, null]
+  ])
+})

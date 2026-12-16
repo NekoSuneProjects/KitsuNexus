@@ -6,6 +6,16 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [1.0.86] - 2026-12-01
 
 ### Added
+- **Terrors of Nowhere: rounds you played before opening KitsuNexus** are now added to the round
+  history, read from VRChat's log with their real times. Rounds already in the history are skipped.
+- **VR gear battery works without an extra program.** Headset, controller and tracker batteries
+  are read from SteamVR, with a ⚡ while charging. It never starts SteamVR. Not checked on a real
+  headset yet.
+- **Hand frame: pick the frame's colour** for each hand on top.
+- **OSC: "Accept OSC from" setting** (this PC only, or your whole network).
+- **Menu names in 81 more languages.** Home, Quick Launch, Favorites, the group headings and others
+  still showed in English. Native speakers haven't checked them; a few uncertain ones stay English.
+- **VR laser pointer: a short buzz when you click.**
 - **Photo gallery: see what's already posted, and upload several photos at once.** Photos show
   *✓ posted* when a destination already has them, from this PC's upload history and Nekumi's
   `/integration/vrchat/v1/check` (only SHA-256 hashes are sent; nothing is posted). *Select
@@ -239,7 +249,33 @@ This project follows [Semantic Versioning](https://semver.org/).
   "Test safety alert" and "Refresh lists". The lists and JBC tags talk only to
   kitsunexus.nekosunevr.co.uk; the device token is never sent to any other server.
 
+### Changed
+- **OSC is received from this PC only by default.** Before, any device on your network could send
+  OSC to the app. If an extra send target is another device (Quest, second PC), the network stays
+  allowed automatically; otherwise choose it under "Accept OSC from".
+- **Much smaller app.** The updater's build tools and other development files are no longer packed
+  into the app (818 MB down to 140 MB for the main package in a local build), and the unused
+  electron-store package is gone.
+- **The friends sidebar is much faster with long friend lists**: friends off screen aren't drawn
+  until you scroll to them.
+
+### Removed
+- **LMNT and Hume voices.** Both services have shut down. If you used one, the app goes back to the
+  Windows voice.
+
 ### Fixed
+- **VRChat news didn't load in the installed app.** The package that reads the feed was missing from
+  installed builds, although it worked during development.
+- **Jarvis SOS: clips too large for Discord are now sent.** Discord refuses files over 10 MB, so a
+  smaller copy is sent (very long clips: only the last minutes). The full clip stays on your PC.
+- **Discord login: another program or web page could log you in to someone else's session** while
+  the login window was open. The login is now read only from that window itself.
+- **Bluetooth heart rate: pairing with a PIN.** The box to type the PIN never appeared.
+- **Hand frame: says why it used the whole screen** when VRChat's window couldn't be captured, and
+  text reading no longer picks up stray letters at the frame's edge.
+- **VR battery: devices without a battery showed "0%".**
+- **Terrors of Nowhere: restoring a backup lost the round dates**, and restoring twice doubled the
+  history.
 - **Photo auto-upload: *Change key* did nothing.** It used `window.prompt`, which Electron doesn't
   support. It now uses the app's own dialog.
 - **Home: the Friends quick button showed an empty box on Windows 10.** Its emoji is missing from

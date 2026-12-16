@@ -248,14 +248,14 @@ function createHandsFrame (api, ctx, settings) {
     api,
     getSettings: () => normalizeFrameSettings(settings.get('handsFrame', null)),
     capture: async rect => {
-      const { image, foundVrchat } = await captureVrchatRegion(rect, { desktopCapturer, screen, readGameWindow })
-      return { dataUrl: image.toDataURL(), foundVrchat }
+      const { image, foundVrchat, fallback } = await captureVrchatRegion(rect, { desktopCapturer, screen, readGameWindow })
+      return { dataUrl: image.toDataURL(), foundVrchat, fallback }
     },
     sendShot: ({ mode, image }) => {
       const win = ctx.getMainWindow()
       if (!win || win.isDestroyed()) return
       win.webContents.send('handsFrame:shot', { mode, dataUrl: image.dataUrl, picturesDir: app.getPath('pictures'), source: 'vr' })
-      ctx.showCard({ title: '📸 Framed', name: 'Working on it…', detail: '' })
+      ctx.showCard({ title: '📸 Framed', name: 'Working on it…', detail: image.fallback ? `Used your screen: ${image.fallback}` : '' })
     },
     onError: ctx.onError
   })

@@ -107,6 +107,8 @@
     .rb-friend .nm { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .rb-friend .lo { color:var(--muted); font-size:.72rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .rb-friend { cursor:pointer; }
+    /* The sidebar lists every friend: rows off screen are not laid out or painted until scrolled to. */
+    #rbFriends .rb-friend { content-visibility:auto; contain-intrinsic-size:auto 32px; }
     .rb-friend .dot { width:8px; height:8px; border-radius:50%; flex:none; }
 
     /* Spoken-language flag badges (friend lists + Friend Den) */
@@ -1583,8 +1585,8 @@
             <div class="muted" style="font-size:.72rem;margin-bottom:8px">In VR, hold up both controllers like a picture frame, hold both triggers, line it up, and let go. The part of VRChat inside your hands is captured. Which hand is on top picks what happens.</div>
             <label class="switch"><input type="checkbox" id="hfEnabled"> Turn on the hand frame</label>
             <div class="row" style="gap:10px;margin-top:10px;flex-wrap:wrap">
-              <label style="flex:1;min-width:180px">🩷 Left hand on top<select id="hfLeftTopMode"></select></label>
-              <label style="flex:1;min-width:180px">🩵 Right hand on top<select id="hfRightTopMode"></select></label>
+              <label style="flex:1;min-width:180px">🩷 Left hand on top<select id="hfLeftTopMode"></select><input type="color" id="hfLeftColor" value="#ff5ca0" title="Colour of the frame" style="margin-top:6px"></label>
+              <label style="flex:1;min-width:180px">🩵 Right hand on top<select id="hfRightTopMode"></select><input type="color" id="hfRightColor" value="#46dcff" title="Colour of the frame" style="margin-top:6px"></label>
             </div>
             <label class="switch" style="margin-top:10px"><input type="checkbox" id="hfToChatbox"> Send translations to the VRChat chatbox</label>
             <label class="switch" style="margin-top:6px" title="QR codes in worlds can point anywhere, including scam pages. Only http(s) links are opened; anything else is just copied."><input type="checkbox" id="hfQrOpenLinks"> Scan QR: open links in my browser (off: links are only copied)</label>
@@ -2562,6 +2564,13 @@
           <label style="margin-top:10px">Extra OSC receive ports <span class="muted" style="font-size:.72rem">(optional, one per line)</span></label>
           <textarea id="extraOscReceivers" rows="2" placeholder="9003"></textarea>
           <div class="muted" id="extraOscReceiversOut" style="font-size:.75rem;margin-top:6px">If a second VRChat client sends OSC back on 9003, add 9003 here so listeners such as KAT can hear it.</div>
+          <label style="margin-top:10px">Accept OSC from</label>
+          <select id="oscReceiveNetwork">
+            <option value="auto">Automatic (this PC, plus your network when an extra send target is another device)</option>
+            <option value="local">This PC only</option>
+            <option value="lan">This PC and other devices on my network</option>
+          </select>
+          <div class="muted" style="font-size:.75rem;margin-top:6px">VRChat on this PC only needs "This PC only". Pick your network if a Quest, a phone or a second PC sends OSC here.</div>
           <label class="switch" style="margin-top:12px"><input type="checkbox" id="enableReceive"> Enable VRChat OSC receive (needed for KAT auto-detect)</label>
         </div>
         <div class="card">

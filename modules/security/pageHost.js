@@ -21,6 +21,7 @@ function createPageHost ({ webFrame, webUtils }) {
       setOscReceiverPort: port => osc.setOscReceiverPort(port),
       setExtraOscTargets: targets => osc.setExtraOscTargets(targets),
       setExtraOscReceiverPorts: ports => osc.setExtraOscReceiverPorts(ports),
+      setOscReceiveNetwork: mode => osc.setOscReceiveNetwork(mode),
       sendOsc: levels => osc.sendOsc(levels),
       sendBeat: value => osc.sendBeat(value),
       sendParam: (address, value, type) => osc.sendParam(address, value, type),

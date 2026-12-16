@@ -12,6 +12,10 @@ let oscIncomingCallback = null
 let extraOscTargets = []
 let extraReceiverPorts = []
 const extraOscReceivers = new Map()
+// Who may send OSC to us: 'local' = this PC, 'lan' = any device on the network, 'auto' = the
+// network only while an extra send target is another device (a Quest or a second PC).
+let receiveNetwork = 'auto'
+let boundHost = null
 
 const OSC_PATHS = {
   low: '/avatar/parameters/VRCOSC/NekoSuneApps/Audiolink/Low',
@@ -44,6 +48,25 @@ function setExtraOscTargets (targets = []) {
   extraOscTargets = (Array.isArray(targets) ? targets : [])
     .map(normalizeOscTarget)
     .filter(Boolean)
+  rebindIfHostChanged()
+}
+
+const isLoopback = host => /^(127\.|localhost$|::1$)/i.test(String(host || '').trim())
+
+function oscReceiveHost () {
+  const lan = receiveNetwork === 'lan' || (receiveNetwork === 'auto' && extraOscTargets.some(t => !isLoopback(t.host)))
+  return lan ? '0.0.0.0' : '127.0.0.1'
+}
+
+function setOscReceiveNetwork (mode) {
+  receiveNetwork = mode === 'lan' || mode === 'local' ? mode : 'auto'
+  rebindIfHostChanged()
+}
+
+function rebindIfHostChanged () {
+  if (!oscReceiver || boundHost === oscReceiveHost()) return
+  closeOscReceiver()
+  ensureOscReceiver()
 }
 
 function getOscTargets () {
@@ -184,7 +207,8 @@ function ensureOscReceiver () {
 
   oscReceiver.on('message', handleOscMessage)
 
-  oscReceiver.bind(receiverPort, '0.0.0.0', () => {
+  boundHost = oscReceiveHost()
+  oscReceiver.bind(receiverPort, boundHost, () => {
     console.log(`OSC receiver listening on port ${receiverPort}`)
     if (typeof oscIncomingCallback === 'function') {
       oscIncomingCallback('/_status', [`Receiver listening on ${receiverPort}`])
@@ -200,7 +224,7 @@ function ensureExtraOscReceivers () {
     const socket = dgram.createSocket('udp4')
     socket.on('error', err => console.error(`OSC Receiver ${port} Error:`, err))
     socket.on('message', handleOscMessage)
-    socket.bind(port, '0.0.0.0', () => {
+    socket.bind(port, oscReceiveHost(), () => {
       console.log(`Extra OSC receiver listening on port ${port}`)
       if (typeof oscIncomingCallback === 'function') {
         oscIncomingCallback('/_status', [`Extra receiver listening on ${port}`])
@@ -340,6 +364,8 @@ module.exports = {
   setExtraOscTargets,
   setOscReceiverPort,
   setExtraOscReceiverPorts,
+  setOscReceiveNetwork,
+  oscReceiveHost,
   sendOsc,
   sendParam,
   sendMessages,

@@ -35,6 +35,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getOscPort: () => ipcRenderer.invoke('getOscPort'),
   updateOscPort: port => ipcRenderer.send('updateOscPort', port),
   updateOscTargets: targets => ipcRenderer.send('updateOscTargets', targets),
+  setOscReceiveNetwork: mode => ipcRenderer.invoke('osc:setReceiveNetwork', mode),
 
   // now playing / overlay (overlay page itself is hosted by kitsunexus-server — see cloudSyncOverlayUrl below)
   getNowPlaying: () => ipcRenderer.invoke('getNowPlaying'),

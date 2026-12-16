@@ -13,6 +13,9 @@
 //   "Hit - <n>"                                 -> damage taken
 //   "[Behaviour] Entering Room: Terrors of Nowhere" / "OnLeftRoom"
 //
+// Rounds that finished before the app was opened are read from the log too and handed over in
+// one batch (onCatchUpRounds); missingRounds() picks the ones the history doesn't have yet.
+//
 // Emits a state object shaped like the ToNSaveManager WS state so the renderer can
 // consume it the same way. Session counters only (the log resets each launch); exact
 // achievement unlocks still come from decoding a save code. Runs in the MAIN process.
@@ -30,7 +33,9 @@ let onUpdate = null
 let onRound = null
 let onSave = null
 let onCatchUpSaves = null
+let onCatchUpRounds = null
 let primedSaves = [] // save codes seen during the initial full-log read: [{ code, at }]
+let primedRounds = [] // finished rounds seen during that read
 let running = false
 let currentFile = null
 let readPos = 0
@@ -70,7 +75,8 @@ const state = {
 
 function emit () { state.at = Date.now(); if (typeof onUpdate === 'function') onUpdate({ ...state }) }
 
-function finalizeRound () {
+// `at`: when the round ended, from the log line.
+function finalizeRound (at) {
   if (!curRound) return
   const result = curRound.died ? 'Died' : 'Survived'
   state.rounds++
@@ -80,11 +86,12 @@ function finalizeRound () {
     terror: curRound.terror || '',
     map: curRound.map || '',
     result,
-    durationSec: Math.max(0, Math.round((Date.now() - curRound.startAt) / 1000)),
-    at: Date.now()
+    durationSec: Math.max(0, Math.round((at - curRound.startAt) / 1000)),
+    at
   }
   state.lastRound = rec
-  if (!priming && typeof onRound === 'function') { try { onRound(rec) } catch (_) {} }
+  if (priming) primedRounds.push(rec)
+  else if (typeof onRound === 'function') { try { onRound(rec) } catch (_) {} }
   curRound = null
   state.roundActive = false
 }
@@ -97,6 +104,7 @@ function lineTime (raw) {
 
 function processLine (raw) {
   const line = stripPrefix(raw)
+  const at = lineTime(raw) || Date.now()
 
   // Save code — wrapped [START]…[END] on one line. The header line ("…DO NOT INCLUDE
   // [START] or [END]") also contains those tokens, so validate the content is a code.
@@ -115,14 +123,14 @@ function processLine (raw) {
   // Round start: location + round type (both are readable names in the log).
   m = line.match(/^This round is taking place at (.+?) \((\d+)\) and the round type is (.+?)\s*$/)
   if (m) {
-    finalizeRound()
+    finalizeRound(at)
     state.map = m[1].trim()
     state.roundType = m[3].trim()
     state.roundActive = true
     state.alive = true
     state.terror = ''
     state.terrorIds = []
-    curRound = { map: state.map, roundType: state.roundType, terror: '', died: false, startAt: Date.now() }
+    curRound = { map: state.map, roundType: state.roundType, terror: '', died: false, startAt: at }
     return true
   }
 
@@ -145,7 +153,7 @@ function processLine (raw) {
   }
 
   // Round finished (ToN prints this at the end; intermission/lobby follows).
-  if (/^Verified Round End/.test(line)) { finalizeRound(); return true }
+  if (/^Verified Round End/.test(line)) { finalizeRound(at); return true }
 
   // Authenticated display name (to attribute "X landed a stun!" to us).
   // Older VRChat: "User Authenticated: Name (usr_…)". Current builds log
@@ -165,7 +173,7 @@ function processLine (raw) {
 
   // Entering / leaving the ToN world.
   if (/Entering Room: Terrors of Nowhere/i.test(line)) { state.connected = true; return true }
-  if (/\[Behaviour\] OnLeftRoom\b/.test(line)) { finalizeRound(); state.connected = false; state.roundActive = false; state.map = ''; state.terror = ''; return true }
+  if (/\[Behaviour\] OnLeftRoom\b/.test(line)) { finalizeRound(at); state.connected = false; state.roundActive = false; state.map = ''; state.terror = ''; return true }
 
   return false
 }
@@ -209,10 +217,14 @@ function poll () {
     readPos = size
     priming = initial
     primedSaves = []
+    primedRounds = []
+    if (initial) curRound = null // a round the previous log never finished
     const changed = consume(buf.toString('utf8'))
     priming = false
     if (initial && primedSaves.length && typeof onCatchUpSaves === 'function') { try { onCatchUpSaves(primedSaves) } catch (_) {} }
+    if (initial && primedRounds.length && typeof onCatchUpRounds === 'function') { try { onCatchUpRounds(primedRounds) } catch (_) {} }
     primedSaves = []
+    primedRounds = []
     if (changed || initial) emit()
   } catch (_) { /* transient */ } finally { if (fd !== undefined) try { fs.closeSync(fd) } catch (_) {} }
 }
@@ -222,6 +234,7 @@ function startTonLog (opts = {}) {
   onRound = typeof opts.onRound === 'function' ? opts.onRound : null
   onSave = typeof opts.onSave === 'function' ? opts.onSave : null
   onCatchUpSaves = typeof opts.onCatchUpSaves === 'function' ? opts.onCatchUpSaves : null
+  onCatchUpRounds = typeof opts.onCatchUpRounds === 'function' ? opts.onCatchUpRounds : null
   stopTonLog()
   running = true
   poll()
@@ -235,6 +248,14 @@ function stopTonLog () {
   if (timer) { clearInterval(timer); timer = null }
 }
 
+// Rounds to add to the history: not already there, and not older than the last time the user
+// cleared it. A round is one that ended at about the same moment (live rounds are stamped a
+// few seconds late, when the log is next read; two rounds never end that close together).
+const SAME_ROUND_MS = 15000
+function missingRounds (found, storedTimes, clearedAt = 0) {
+  return found.filter(r => r.at > clearedAt && !storedTimes.some(ts => Math.abs(ts - r.at) < SAME_ROUND_MS))
+}
+
 function getTonLogState () { return { ...state } }
 
-module.exports = { startTonLog, stopTonLog, getTonLogState, _test: { processLine, lineTime, setPriming: v => { priming = v }, takePrimed: () => primedSaves.splice(0) } }
+module.exports = { startTonLog, stopTonLog, getTonLogState, missingRounds, _test: { processLine, lineTime, setPriming: v => { priming = v }, takePrimed: () => primedSaves.splice(0), takeRounds: () => primedRounds.splice(0) } }

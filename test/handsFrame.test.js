@@ -210,3 +210,25 @@ test('OCR prep: greyscale, stretched, light-on-dark inverted', () => {
   assert.equal(prepareForOcr(light), false, 'already dark on light')
   assert.deepEqual([light[0], light[4]], [255, 0])
 })
+
+test('frame colours: only real colours are accepted; OCR trims the edge of larger pictures', () => {
+  const s = M.normalizeFrameSettings({ leftColor: '#00FF88', rightColor: 'red; }' })
+  assert.equal(s.leftColor, '#00ff88'); assert.equal(s.rightColor, M.DEFAULTS.rightColor)
+  assert.deepEqual(M.trimForOcr(1000, 500), { x: 20, y: 10, width: 960, height: 480 })
+  assert.deepEqual(M.trimForOcr(90, 500), { x: 0, y: 10, width: 90, height: 480 })
+})
+
+test('capture: falling back to the screen says why', async () => {
+  const picture = { isEmpty: () => false, getSize: () => ({ width: 1920, height: 1080 }), crop: r => r }
+  const screen = { getPrimaryDisplay: () => ({ id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 } }), screenToDipRect: (w, r) => r }
+  screen.getDisplayMatching = screen.getPrimaryDisplay
+  const sources = windows => ({ getSources: async ({ types }) => types[0] === 'window' ? windows : [{ display_id: '1', thumbnail: picture }] })
+  const win = { x: 0, y: 0, width: 1920, height: 1080, hwnd: 7, frame: { x: 0, y: 0, width: 1920, height: 1080 } }
+  const rect = { x: 0.25, y: 0.25, w: 0.5, h: 0.5 }
+  const shot = (windows, w) => S.captureVrchatRegion(rect, { desktopCapturer: sources(windows), screen, readGameWindow: () => w })
+  assert.deepEqual(await shot([{ id: 'window:7:0', thumbnail: picture }], win).then(r => [r.foundVrchat, r.fallback]), [true, ''])
+  assert.match((await shot([], win)).fallback, /did not list it/)
+  assert.match((await shot([{ id: 'window:7:0', thumbnail: { isEmpty: () => true } }], win)).fallback, /empty picture/)
+  const none = await shot([], null)
+  assert.equal(none.foundVrchat, false); assert.match(none.fallback, /not found/)
+})

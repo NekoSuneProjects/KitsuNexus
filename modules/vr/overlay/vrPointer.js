@@ -153,6 +153,7 @@ function createVrPointer ({ api, getTargets, onPoint = () => {}, setIntervalFn =
         }
         if (!state.down && trig >= PRESS && !framing) {
           state.down = true
+          try { api.system.haptic(hand === 'left' ? left : right, 900) } catch (_) {} // a short tick you can feel
           send(target, { type: 'mouseDown', x: hit.x, y: hit.y, button: 'left', clickCount: 1 })
         }
         state.target = target.id; state.x = hit.x; state.y = hit.y; state.surface = target

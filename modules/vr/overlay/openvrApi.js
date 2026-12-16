@@ -19,12 +19,16 @@ const path = require('path')
 const { SYSTEM_VERSION, SYSTEM_FIELDS, OVERLAY_VERSION, OVERLAY_FIELDS } = require('./openvrFnTables')
 
 const APP_TYPE_OVERLAY = 2
+const APP_TYPE_BACKGROUND = 3 // only connects when SteamVR is already running; never starts it
 const ORIGIN_STANDING = 1
 const HMD_INDEX = 0
 const INVALID_INDEX = 0xFFFFFFFF
 const MAX_DEVICES = 64
 const ROLE = { left: 1, right: 2 }
 const EYE = { left: 0, right: 1 }
+// ETrackedDeviceClass and the ETrackedDeviceProperty values read by devices().
+const DEVICE_CLASS = { 1: 'hmd', 2: 'controller', 3: 'tracker', 4: 'base-station' }
+const PROP = { modelNumber: 1001, isCharging: 1011, battery: 1012, hasBattery: 1026 }
 const TRIGGER_AXIS = 1 // legacy input: rAxis[1] is the trigger on every SteamVR controller
 
 let koffi = null
@@ -52,7 +56,12 @@ const SYSTEM_SIGS = {
   GetDeviceToAbsoluteTrackingPose: 'void __stdcall GetDeviceToAbsoluteTrackingPoseFn(int eOrigin, float fPredictedSecondsToPhotonsFromNow, void *pTrackedDevicePoseArray, uint32_t unTrackedDevicePoseArrayCount)',
   GetTrackedDeviceIndexForControllerRole: 'uint32_t __stdcall GetTrackedDeviceIndexForControllerRoleFn(int unDeviceType)',
   GetControllerState: 'bool __stdcall GetControllerStateFn(uint32_t unControllerDeviceIndex, void *pControllerState, uint32_t unControllerStateSize)',
-  TriggerHapticPulse: 'void __stdcall TriggerHapticPulseFn(uint32_t unControllerDeviceIndex, uint32_t unAxisId, uint16_t usDurationMicroSec)'
+  TriggerHapticPulse: 'void __stdcall TriggerHapticPulseFn(uint32_t unControllerDeviceIndex, uint32_t unAxisId, uint16_t usDurationMicroSec)',
+  GetTrackedDeviceClass: 'int __stdcall GetTrackedDeviceClassFn(uint32_t unDeviceIndex)',
+  IsTrackedDeviceConnected: 'bool __stdcall IsTrackedDeviceConnectedFn(uint32_t unDeviceIndex)',
+  GetBoolTrackedDeviceProperty: 'bool __stdcall GetBoolTrackedDevicePropertyFn(uint32_t unDeviceIndex, int prop, _Out_ int *pError)',
+  GetFloatTrackedDeviceProperty: 'float __stdcall GetFloatTrackedDevicePropertyFn(uint32_t unDeviceIndex, int prop, _Out_ int *pError)',
+  GetStringTrackedDeviceProperty: 'uint32_t __stdcall GetStringTrackedDevicePropertyFn(uint32_t unDeviceIndex, int prop, void *pchValue, uint32_t unBufferSize, _Out_ int *pError)'
 }
 const OVERLAY_SIGS = {
   CreateOverlay: 'int __stdcall CreateOverlayFn(const char *pchOverlayKey, const char *pchOverlayName, _Out_ uint64_t *pOverlayHandle)',
@@ -144,20 +153,36 @@ function isAvailable () {
   try { loadLibrary(); return !!fn.isRuntimeInstalled() } catch (_) { return false }
 }
 
-function init () {
-  if (sys && ovl) return
+function connect (appType) {
   loadLibrary()
   const err = [0]
-  if (!fn.init(err, APP_TYPE_OVERLAY)) {
+  if (!fn.init(err, appType)) {
     throw new Error(`Could not connect to SteamVR (${fn.initErrorText(err[0]) || `error ${err[0]}`}). Start SteamVR with your headset on first.`)
   }
+}
+function getTable (version, fields, sigs, name) {
+  const e = [0]
+  const address = fn.getInterface(version, e)
+  if (!address) throw new Error(`This SteamVR version does not offer ${version.slice(8)} (error ${e[0]}). Update SteamVR.`)
+  return bindTable(address, fields, sigs, name)
+}
+
+// Run `read` with a connection: the overlay's when it is on, otherwise one that is closed
+// again straight away (so SteamVR can quit without waiting for this app). Synchronous, so the
+// overlay can't start halfway through. Throws when SteamVR isn't running.
+function withConnection (read) {
+  if (sys) return read()
+  connect(APP_TYPE_BACKGROUND)
   try {
-    const getTable = (version, fields, sigs, name) => {
-      const e = [0]
-      const address = fn.getInterface(version, e)
-      if (!address) throw new Error(`This SteamVR version does not offer ${version.slice(8)} (error ${e[0]}). Update SteamVR.`)
-      return bindTable(address, fields, sigs, name)
-    }
+    sys = getTable(SYSTEM_VERSION, SYSTEM_FIELDS, SYSTEM_SIGS, 'IVRSystem')
+    return read()
+  } finally { shutdown() }
+}
+
+function init () {
+  if (sys && ovl) return
+  connect(APP_TYPE_OVERLAY)
+  try {
     sys = getTable(SYSTEM_VERSION, SYSTEM_FIELDS, SYSTEM_SIGS, 'IVRSystem')
     ovl = getTable(OVERLAY_VERSION, OVERLAY_FIELDS, OVERLAY_SIGS, 'IVROverlay')
   } catch (error) {
@@ -272,6 +297,36 @@ const system = {
   haptic: (deviceIndex, micros = 1500) => { need(); sys.TriggerHapticPulse(deviceIndex, 0, Math.min(3999, Math.max(0, micros | 0))) }
 }
 
+// Connected devices with their battery, read through an IVRSystem table (`s`). Anything the
+// device doesn't report is null: a wired headset has no battery, base stations neither.
+function readDevices (s) {
+  const prop = (method, index, id) => {
+    const e = [0]
+    const value = s[method](index, id, e)
+    return e[0] ? null : value
+  }
+  const hands = { [s.GetTrackedDeviceIndexForControllerRole(ROLE.left)]: 'left', [s.GetTrackedDeviceIndexForControllerRole(ROLE.right)]: 'right' }
+  const list = []
+  for (let i = 0; i < MAX_DEVICES; i++) {
+    if (!s.IsTrackedDeviceConnected(i)) continue
+    const role = DEVICE_CLASS[s.GetTrackedDeviceClass(i)]
+    if (!role) continue
+    const buf = Buffer.alloc(256)
+    const e = [0]
+    const length = s.GetStringTrackedDeviceProperty(i, PROP.modelNumber, buf, buf.length, e)
+    const hasBattery = prop('GetBoolTrackedDeviceProperty', i, PROP.hasBattery) === true
+    list.push({
+      role: role === 'controller' ? hands[i] || role : role,
+      name: e[0] || length < 2 ? '' : buf.toString('utf8', 0, Math.min(length, buf.length) - 1),
+      battery: hasBattery ? prop('GetFloatTrackedDeviceProperty', i, PROP.battery) : null,
+      charging: hasBattery ? prop('GetBoolTrackedDeviceProperty', i, PROP.isCharging) : null,
+      connected: true
+    })
+  }
+  return list
+}
+const devices = () => withConnection(() => readDevices(sys))
+
 // Struct sizes, for the tests: they must match the C layout SteamVR writes into.
 function structSizes () {
   const { HmdMatrix34, TrackedDevicePose, ControllerState } = getTypes()
@@ -279,4 +334,4 @@ function structSizes () {
   return { HmdMatrix34: k.sizeof(HmdMatrix34), TrackedDevicePose: k.sizeof(TrackedDevicePose), ControllerState: k.sizeof(ControllerState) }
 }
 
-module.exports = { HMD_INDEX, findOpenVrDll, isAvailable, init, shutdown, isConnected, overlay, system, structSizes, bindTable, SYSTEM_SIGS, OVERLAY_SIGS }
+module.exports = { HMD_INDEX, findOpenVrDll, isAvailable, init, shutdown, isConnected, overlay, system, devices, readDevices, structSizes, bindTable, SYSTEM_SIGS, OVERLAY_SIGS }

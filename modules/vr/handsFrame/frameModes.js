@@ -18,6 +18,8 @@ const DEFAULTS = Object.freeze({
   enabled: false,
   leftTopMode: 'photo',
   rightTopMode: 'translate',
+  leftColor: '#ff5ca0', // the frame's colour with the left / right hand on top
+  rightColor: '#46dcff',
   toChatbox: false,
   qrOpenLinks: false, // off by default: a QR code in a world can point anywhere
   ocrLang: 'eng',
@@ -31,12 +33,15 @@ const CHATBOX_MAX = 144
 function normalizeFrameSettings (raw) {
   const r = raw && typeof raw === 'object' ? raw : {}
   const mode = (v, d) => Object.hasOwn(MODES, v) ? v : d
+  const color = (v, d) => /^#[0-9a-f]{6}$/i.test(String(v || '')) ? String(v).toLowerCase() : d
   const num = (v, d, lo, hi) => Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : d
   const c = r.calibration && typeof r.calibration === 'object' ? r.calibration : {}
   return {
     enabled: r.enabled === true,
     leftTopMode: mode(r.leftTopMode, DEFAULTS.leftTopMode),
     rightTopMode: mode(r.rightTopMode, DEFAULTS.rightTopMode),
+    leftColor: color(r.leftColor, DEFAULTS.leftColor),
+    rightColor: color(r.rightColor, DEFAULTS.rightColor),
     toChatbox: r.toChatbox === true,
     qrOpenLinks: r.qrOpenLinks === true,
     ocrLang: /^[a-z_+]{3,40}$/i.test(String(r.ocrLang || '')) ? r.ocrLang : DEFAULTS.ocrLang,
@@ -44,6 +49,14 @@ function normalizeFrameSettings (raw) {
     aiQuestion: typeof r.aiQuestion === 'string' && r.aiQuestion.trim() ? r.aiQuestion.trim().slice(0, 500) : DEFAULTS.aiQuestion,
     calibration: { scale: num(c.scale, 1, 0.3, 3), offsetX: num(c.offsetX, 0, -0.5, 0.5), offsetY: num(c.offsetY, 0, -0.5, 0.5) }
   }
+}
+
+// Cuts a small border off a framed picture before reading text: your hands, or the edge of a
+// speech bubble, sit there and come out as junk letters. Small crops are kept whole.
+function trimForOcr (width, height, share = 0.02) {
+  const cut = size => size >= 100 ? Math.round(size * share) : 0
+  const x = cut(width); const y = cut(height)
+  return { x, y, width: width - 2 * x, height: height - 2 * y }
 }
 
 // Only real Discord webhook URLs: the picture must not go anywhere else by mistake.
@@ -168,4 +181,4 @@ function createFrameModes ({ fs, path, picturesDir, savePicture = null, now = ()
   }
 }
 
-module.exports = { MODES, DEFAULTS, normalizeFrameSettings, isDiscordWebhook, openableLink, prepareForOcr, createFrameModes, CHATBOX_MAX }
+module.exports = { MODES, DEFAULTS, normalizeFrameSettings, isDiscordWebhook, openableLink, prepareForOcr, trimForOcr, createFrameModes, CHATBOX_MAX }

@@ -32,9 +32,7 @@ const TTS_PROVIDERS = {
   elevenlabs: { label: 'ElevenLabs (cloud, free tier)', needsKey: true },
   cartesia: { label: 'Cartesia Sonic (cloud)', needsKey: true },
   fishaudio: { label: 'Fish Audio (cloud)', needsKey: true },
-  lmnt: { label: 'LMNT (cloud)', needsKey: true },
   speechify: { label: 'Speechify (cloud)', needsKey: true },
-  hume: { label: 'Hume Octave (cloud)', needsKey: true },
   murf: { label: 'Murf AI (cloud)', needsKey: true },
   rime: { label: 'Rime (cloud)', needsKey: true },
   inworld: { label: 'Inworld TTS (cloud)', needsKey: true },
@@ -517,16 +515,6 @@ async function speakFishAudio ({ text, apiKey, voice, model }) {
   return asAudio(res)
 }
 
-async function speakLmnt ({ text, apiKey, voice }) {
-  if (!apiKey) throw new Error('LMNT API key is required')
-  const res = await checkedFetch('LMNT', 'https://api.lmnt.com/v1/ai/speech/bytes', {
-    method: 'POST',
-    headers: { 'X-API-Key': apiKey, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ voice: voice || 'leah', text, format: 'mp3' })
-  })
-  return asAudio(res)
-}
-
 async function speakSpeechify ({ text, apiKey, voice }) {
   if (!apiKey) throw new Error('Speechify API key is required')
   const res = await checkedFetch('Speechify', 'https://api.sws.speechify.com/v1/audio/speech', {
@@ -537,18 +525,6 @@ async function speakSpeechify ({ text, apiKey, voice }) {
   const j = await res.json()
   if (!j.audio_data) throw new Error('Speechify returned no audio')
   return { audio: j.audio_data, mime: 'audio/mpeg' }
-}
-
-async function speakHume ({ text, apiKey, voice }) {
-  if (!apiKey) throw new Error('Hume API key is required')
-  const utterance = { text }
-  if (voice) utterance.voice = { name: voice, provider: 'HUME_AI' }
-  const res = await checkedFetch('Hume', 'https://api.hume.ai/v0/tts/file', {
-    method: 'POST',
-    headers: { 'X-Hume-Api-Key': apiKey, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ utterances: [utterance], format: { type: 'mp3' } })
-  })
-  return asAudio(res)
 }
 
 async function speakMurf ({ text, apiKey, voice }) {
@@ -838,9 +814,7 @@ async function speak (opts = {}) {
     case 'unrealspeech': return speakUnrealSpeech({ ...opts, text: input })
     case 'cartesia': return speakCartesia({ ...opts, text: input })
     case 'fishaudio': return speakFishAudio({ ...opts, text: input })
-    case 'lmnt': return speakLmnt({ ...opts, text: input })
     case 'speechify': return speakSpeechify({ ...opts, text: input })
-    case 'hume': return speakHume({ ...opts, text: input })
     case 'murf': return speakMurf({ ...opts, text: input })
     case 'rime': return speakRime({ ...opts, text: input })
     case 'inworld': return speakInworld({ ...opts, text: input })
