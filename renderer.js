@@ -561,6 +561,7 @@ initLanguage()
 
 /* ---------------- helpers ---------------- */
 function setText (id, v) { const el = $(id); if (el) pageText.setText(el, v) }
+function setName (id, name, fallback) { const el = $(id); if (el) pageText.setName(el, name, fallback) }
 function setPill (id, on, onText, offText) {
   const el = $(id); if (!el) return
   pageText.setText(el, on ? (onText || 'on') : (offText || 'off'))
@@ -730,9 +731,9 @@ function renderNowPlaying (m) {
     : (m.detectionMethod === 'spotify-accessibility' && m.status === 'Unknown'
         ? 'Spotify timeline detected from its player controls; playback state could not be verified.'
         : '')
-  setText('nowPlayingTitle', m.title || tl('Unknown'))
+  setName('nowPlayingTitle', m.title, tl('Unknown'))
   setText('nowPlayingMeta', [m.artist, m.album, m.status === 'Unknown' ? tl('Playback unverified') : m.status].filter(Boolean).join(' · ') || tl('Active'))
-  setText('nowPlayingSource', m.source || 'Windows')
+  setName('nowPlayingSource', m.source, 'Windows')
   const progress = mediaProgressInfo(m)
   setText('nowPlayingTime', progress.time ? `${progress.progress} / ${progress.duration}` : tl('No timeline available'))
   if ($('nowPlayingProgress')) $('nowPlayingProgress').style.width = `${Math.round(progress.pct * 100)}%`
@@ -3105,6 +3106,7 @@ if ($('vrSimulateControllers')) {
     if (!res.ok) throw new Error(`Discord answered ${res.status}`)
   }
   const modes = createFrameModes({
+    tl,
     savePicture: (folder, name, png) => api.handsFrameSave(folder, name, png),
     copyImage: dataUrl => api.clipboardWriteImage(dataUrl),
     copyText: text => api.clipboardWrite(text),
@@ -3153,11 +3155,11 @@ if ($('vrSimulateControllers')) {
   })
   if ($('hfTest')) $('hfTest').addEventListener('click', async () => {
     $('hfTest').disabled = true
-    out({ title: 'Capturing…', name: '', detail: '' })
+    out({ title: tl('Capturing…'), name: '', detail: '' })
     try {
       const r = await api.handsFrameTest($('hfTestMode').value)
-      if (!r.ok) out({ title: '⚠ Test failed', name: r.error, detail: '' })
-      else if (r.fallback) out({ title: 'Working… (used your screen instead of VRChat\'s window)', name: `Why: ${r.fallback}.`, detail: '' })
+      if (!r.ok) out({ title: tl('⚠ Test failed'), name: r.error, detail: '' })
+      else if (r.fallback) out({ title: tl('Working… (used your screen instead of VRChat\'s window)'), name: tl('Why: {why}.', { why: tl(r.fallback) }), detail: '' })
     } finally { $('hfTest').disabled = false }
   })
 })()
@@ -3297,7 +3299,7 @@ function applyWorld (w) {
     const loc = (w.worldId && w.instanceId) ? `${w.worldId}:${w.instanceId}` : ''
     window.__myLocation = loc
     if ($('rbWorld')) {
-      setText('rbWorld', w.inWorld ? (w.worldName || tl('In a world')) : tl('Not in a world'))
+      setName('rbWorld', w.inWorld && w.worldName, w.inWorld ? tl('In a world') : tl('Not in a world'))
       setText('rbInstCount', w.inWorld ? tl('{n} player(s) in instance', { n: (w.players || []).length }) : ' - ')
     }
     // Re-render the friends panel only when our instance actually changes.
@@ -5653,8 +5655,8 @@ async function loadRightbar () {
   if (me && me.ok && me.user) {
     if (myUserId && myUserId !== me.user.id) { favFriendIds = new Set(); favFriendGroups = {}; favGroupNames = {}; rbFriendsCache = { online: [], offline: [] }; rbFriendsLoaded = false; renderHomeFriendsOnline() }
     myUserId = me.user.id || ''
-    setText('rbName', me.user.displayName || ' - ')
-    setText('rbStatus', me.user.statusDescription || me.user.status || '')
+    setName('rbName', me.user.displayName, ' - ')
+    setName('rbStatus', me.user.statusDescription || me.user.status, '')
     const avatarUrl = me.user.userIcon || 'assets/vrchat.png'
     $('rbAvatar').src = safeImageUrl(avatarUrl)
     const sa = $('sidebarAvatar')
@@ -8695,9 +8697,9 @@ async function loadHome () {
     const me = await api.vrchatStatus()
     if (me && me.ok && me.user) {
       const u = me.user
-      setText('homeName', u.displayName || 'KitsuNexus')
+      setName('homeName', u.displayName, 'KitsuNexus')
       const st = [u.status, u.statusDescription].filter(Boolean).join(' · ')
-      setText('homeStatusLine', st || 'Online in VRChat')
+      setName('homeStatusLine', st, tl('Online in VRChat'))
       const ava = $('homeAvatar')
       if (ava && (u.userIcon || u.currentAvatarThumbnailImageUrl)) {
         ava.src = u.userIcon || u.currentAvatarThumbnailImageUrl
@@ -8821,7 +8823,7 @@ api.getSetting('bgConfig', null).then(cfg => {
       document.querySelectorAll('.bg-preset').forEach(b => b.classList.toggle('active', b.dataset.key === cfg.value))
     }
     if (cfg.type === 'custom' && cfg.value) {
-      setText('bgCustomName', cfg.value.split(/[\\/]/).pop())
+      setName('bgCustomName', cfg.value.split(/[\\/]/).pop())
     }
   }
 })
@@ -8867,7 +8869,7 @@ if ($('bgPickFile')) {
       const file = inp.files[0]
       const filePath = file ? window.electronHost.pathForFile(file) : ''
       if (!filePath) return
-      setText('bgCustomName', file.name)
+      setName('bgCustomName', file.name)
       saveBgConfig({ type: 'custom', value: filePath, opacity: parseInt($('bgOpacity').value, 10), blur: parseInt($('bgBlur').value, 10) })
     }
     inp.click()

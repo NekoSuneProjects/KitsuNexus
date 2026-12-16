@@ -53,7 +53,7 @@ test('all languages have the same phrases, none empty', () => {
 
 test('every phrase is still used by the app', () => {
   const html = ['index.html', 'modules/vr/overlay/hud.html', 'modules/vr/overlay/vrWrist.html'].map(f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n').replace(/&amp;/g, '&').replace(/\s+/g, ' ')
-  const code = ['renderer.js', 'modules/vrchat/groups/groupModerationUi.js', 'modules/widgets/widgetPack.js', 'modules/vr/overlay/hud.js', 'modules/i18n/alertText.js', 'modules/vr/overlay/vrWrist.js'].map(f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n')
+  const code = ['renderer.js', 'modules/vrchat/groups/groupModerationUi.js', 'modules/widgets/widgetPack.js', 'modules/vr/overlay/hud.js', 'modules/i18n/alertText.js', 'modules/vr/overlay/vrWrist.js', 'modules/vr/overlay/vrOverlayController.js', 'modules/vr/handsFrame/frameModes.js', 'modules/vr/handsFrame/handsFrameService.js'].map(f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n')
   // A sentence with gaps is in the page as its pieces; code escapes apostrophes and may add an icon or a space.
   const inCode = k => { const at = code.indexOf(k.replace(/'/g, "\\'")); return at > 0 }
   const unused = Object.keys(read('de.json')).filter(k => !k.split(/\{\d+\}/).every(part => html.includes(part)) && !inCode(k))

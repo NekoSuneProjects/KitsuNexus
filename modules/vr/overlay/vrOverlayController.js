@@ -309,7 +309,10 @@ function createHandsFrame (api, ctx, settings) {
       const win = ctx.getMainWindow()
       if (!win || win.isDestroyed()) return
       win.webContents.send('handsFrame:shot', { mode, dataUrl: image.dataUrl, picturesDir: app.getPath('pictures'), source: 'vr' })
-      ctx.showCard({ title: '📸 Framed', name: 'Working on it…', detail: image.fallback ? `Used your screen: ${image.fallback}` : '' })
+      const { translate, fill } = require('../../i18n/pageText')
+      const phrases = require('../../i18n/i18n').getPhrases(settings.get('uiLanguage', 'en'))
+      const tl = (text, values) => fill(translate(phrases, text), values)
+      ctx.showCard({ title: tl('📸 Framed'), name: tl('Working on it…'), detail: image.fallback ? tl('Used your screen: {why}', { why: tl(image.fallback) }) : '' })
     },
     onError: ctx.onError
   })

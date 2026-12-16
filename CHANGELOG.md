@@ -10,6 +10,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **Much more of the app is translated** in German, Spanish, French, Portuguese, Russian, Japanese, Chinese, Korean, Polish, Dutch and Italian: buttons, labels, headings, the main explanations, the setup guides, the questions KitsuNexus asks before it deletes or changes something, group moderation and most status messages ("Invite sent", "Uploading…"). Some longer texts are still English. The translations were not checked by native speakers, so please report odd ones.
 - **The HUD speaks your language too**: the desktop HUD, its separate overlays and the VR panels and wrist bar are translated in the same 11 languages and switch as soon as you change the language in Settings.
 - **Safety and friend alerts in your language**: IP grabber warnings, staff and blocked-player alerts, lobby crash warnings and friend alerts.
+- **Hand frame results in your language**: the cards you see in VR after framing a photo, a translation or a QR code.
 - **Playspace Shift** (Overlay → VR Overlay): press the grip twice, hold it and pull yourself through the world. SteamVR's boundary walls stay where your real walls are. Experimental and not yet tried on a headset; off by default.
 - **SteamVR controller bindings** for the VR overlay: pick your own buttons in SteamVR. Experimental; off by default.
 - **Custom widgets** (HUD page): put your own or someone else's small HTML window on your desktop, showing your world, players, music, heart rate or FPS. Each widget is locked away: no internet, no files, no microphone or camera, and it only sees what you allow. Change its files and KitsuNexus asks again. There is an example to start from.
@@ -307,6 +308,7 @@ This project follows [Semantic Versioning](https://semver.org/).
   Windows voice.
 
 ### Fixed
+- **Names are no longer translated.** With the app in another language, a song called "Settings" or a friend called "Music" could show up translated on the Home, Music and friends panels.
 - KitsuNexus could crash while closing if a camera had just been used. It now waits a moment for the camera to close.
 - Cloud Sync failed for big favourite lists and long world histories. They are now sent in small pieces.
 - **Avatar search showed an error by default**, because avtrdb had moved to a new address.

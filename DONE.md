@@ -48,6 +48,8 @@ Finished items moved out of [TODO.md](TODO.md), under the same headings. Partly 
 - [x] Interface translation: every pop-up question, group moderation and about 130 more status texts, in the 11 bigger languages (1.0.86). `tl('Delete {name}?', { name })` fills named gaps; `test/pageText.test.js` fails on an untranslated question or a missing value.
 - [x] HUD translation: the desktop HUD, its separate overlays and the same panels in VR follow the app's language, also while open (1.0.86). `hud.html` loads `pageText.js` itself; texts from the main process are only translated if they are in the `STATES` or `FIXED` list in `hud.js`, so player, world and song names stay untouched. The VR panels were not checked on a headset.
 - [x] Safety, join, mass-leave and friend alerts (desktop pop-up, its copy in VR, HUD and Windows notification) and the VR wrist panel follow the app's language (1.0.86). Alerts are still raised in English; `modules/i18n/alertText.js` translates the known wordings just before they are shown. A new alert wording has to be added there.
+- [x] Hand frame result cards in VR follow the app's language, and 60 more long explanations are translated (1.0.86). Checked by tests and in the real app, not on a headset.
+- [x] Names stay as they are in a translated interface (1.0.86): a song, world, user name or status that happens to match a button text was translated. Use `setName(id, name, fallback)` in `renderer.js` for anything that comes from elsewhere, and `setText` for fixed wording.
 - [x] Hand frame: "frame colour" setting, one colour for each hand on top.
 - [x] Hand frame: when VRChat's own window can't be captured and the screen is used instead, the reason is logged and shown on the VR card and in the desktop test (window not listed, empty picture, size unknown, not found).
 - [x] Hand frame OCR: 2% is cut off each side before reading text, so stray characters at the frame edge ("Pp", "pr") are dropped.
@@ -1024,7 +1026,7 @@ category's section below.
 
 ## 🌐 Localization
 
-- [x] Most of the interface is translated in German, Spanish, French, Portuguese, Russian, Japanese, Chinese, Korean, Polish, Dutch and Italian (1.0.86): about 1,200 phrases per language in `modules/i18n/phrases/`, matched by their English wording (`pageText.js`), so no tags are needed. Includes sentences with bold text, links or code in them (the pieces move to where the language needs them) and the status messages set by code (`tl()`), which follow a language change. Sidebar and tagged parts still cover all 100+ languages.
+- [x] Most of the interface is translated in German, Spanish, French, Portuguese, Russian, Japanese, Chinese, Korean, Polish, Dutch and Italian (1.0.86): about 1,710 phrases per language in `modules/i18n/phrases/`, matched by their English wording (`pageText.js`), so no tags are needed. Includes sentences with bold text, links or code in them (the pieces move to where the language needs them) and the status messages set by code (`tl()`), which follow a language change. Sidebar and tagged parts still cover all 100+ languages.
 - [x] **i18n foundation** — `modules/i18n/i18n.js` (main) + IPC (`i18n:languages`/`i18n:strings`)
   + renderer `t()`/`applyLanguage()` sweep (`[data-i18n]` text, `[data-i18n-ph]` placeholders,
   nav labels via `data-tab`). First-run language picker modal (shown once, if `uiLanguage`

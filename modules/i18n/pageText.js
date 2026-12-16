@@ -120,6 +120,13 @@ function createPageText (root) {
       if (said.size > 500) said.delete(said.keys().next().value) // counters and progress make many
       return shown
     },
+    // For names that come from elsewhere (a song, a world, a person): written as they are, even
+    // when they happen to be a known phrase. Without one, the fallback is fixed wording.
+    setName (element, name, fallback) {
+      if (!name) return this.setText(element, fallback)
+      status.delete(element)
+      element.textContent = name
+    },
     setText (element, value) {
       const entry = byElement.get(element)
       const known = said.get(value)

@@ -113,7 +113,7 @@ test('QR: text copied, links never opened; AI and errors become readable cards',
   const bad = await modes({ askAi: async () => ({ ok: false, error: 'model has no vision' }) }).m.handle('ai', SHOT, {})
   assert.match(bad.title, /could not answer/)
   const crash = await modes({ ocr: async () => { throw new Error('OCR engine missing') } }).m.handle('translate', SHOT, {})
-  assert.match(crash.title, /Translate failed/); assert.equal(crash.name, 'OCR engine missing')
+  assert.match(crash.title, /Could not finish: Translate/); assert.equal(crash.name, 'OCR engine missing')
 })
 
 test('Discord: only real webhook URLs receive the picture', async () => {

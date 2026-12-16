@@ -107,7 +107,8 @@ function openableLink (text) {
   } catch (_) { return null }
 }
 
-function createFrameModes ({ fs, path, picturesDir, savePicture = null, now = () => new Date(), copyImage, copyText, ocr, translate, sendChatbox, askAi, decodeQr, postForm, openLink = null }) {
+function createFrameModes ({ fs, path, picturesDir, savePicture = null, now = () => new Date(), copyImage, copyText, ocr, translate, sendChatbox, askAi, decodeQr, postForm, openLink = null, tl = text => text }) {
+  // tl: the page's translation of the fixed texts on a result card (modules/i18n/pageText.js).
   const monthOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 
   // folder: 'frames' or 'vrchat'. The page passes savePicture (the main process decides
@@ -132,42 +133,42 @@ function createFrameModes ({ fs, path, picturesDir, savePicture = null, now = ()
       const name = await save('frames', shot.png)
       let copied = false
       try { copied = await copyImage(shot.dataUrl) !== false } catch (_) {}
-      return { title: '📸 Photo saved', name, detail: copied ? 'Also copied to your clipboard.' : 'It could not be copied to your clipboard.' }
+      return { title: tl('📸 Photo saved'), name, detail: copied ? tl('Also copied to your clipboard.') : tl('It could not be copied to your clipboard.') }
     },
     async vrchatPhotos (shot) {
       const name = await save('vrchat', shot.png)
-      return { title: '📁 Saved to VRChat photos', name, detail: `Pictures\\VRChat\\${monthOf(now())}` }
+      return { title: tl('📁 Saved to VRChat photos'), name, detail: `Pictures\\VRChat\\${monthOf(now())}` }
     },
     async translate (shot, settings) {
       const text = await readText(shot, settings)
-      if (!text) return { title: '🔤 No text found', name: 'Nothing to translate', detail: 'Frame the text more tightly and try again.' }
+      if (!text) return { title: tl('🔤 No text found'), name: tl('Nothing to translate'), detail: tl('Frame the text more tightly and try again.') }
       const translated = String(await translate(text) || '').trim() || text
       let sent = false
       if (settings.toChatbox) { sendChatbox(short(translated, CHATBOX_MAX)); sent = true }
-      return { title: sent ? '🔤 Translated · sent to chatbox' : '🔤 Translated', name: short(translated, 500), detail: short(text, 300) }
+      return { title: sent ? tl('🔤 Translated · sent to chatbox') : tl('🔤 Translated'), name: short(translated, 500), detail: short(text, 300) }
     },
     async qr (shot, settings = {}) {
       const data = await decodeQr(shot.dataUrl)
-      if (!data) return { title: '▦ No QR code found', name: 'Nothing to read', detail: 'Fill the frame with the code and try again.' }
+      if (!data) return { title: tl('▦ No QR code found'), name: tl('Nothing to read'), detail: tl('Fill the frame with the code and try again.') }
       try { await copyText(data) } catch (_) {}
       // Links are only opened when you turned that on (Settings), and only http(s).
       const link = openableLink(data)
       if (link && settings.qrOpenLinks && typeof openLink === 'function') {
         let opened = false
         try { opened = await openLink(link) !== false } catch (_) {}
-        if (opened) return { title: '▦ QR link opened', name: short(link, 220), detail: 'Opened in your browser and copied.' }
+        if (opened) return { title: tl('▦ QR link opened'), name: short(link, 220), detail: tl('Opened in your browser and copied.') }
       }
-      return { title: '▦ QR code · copied', name: short(data, 220), detail: link ? 'Link copied. It was not opened.' : 'Text copied to your clipboard.' }
+      return { title: tl('▦ QR code · copied'), name: short(data, 220), detail: link ? tl('Link copied. It was not opened.') : tl('Text copied to your clipboard.') }
     },
     async ai (shot, settings) {
       const r = await askAi(shot.dataUrl, settings.aiQuestion)
-      if (!r || !r.ok) return { title: '🤖 AI could not answer', name: short(r?.error || 'No answer', 200), detail: 'Check Settings → AI, and use a model that can see images.' }
-      return { title: '🤖 AI', name: short(r.text, 500), detail: short(settings.aiQuestion, 120) }
+      if (!r || !r.ok) return { title: tl('🤖 AI could not answer'), name: short(r?.error || tl('No answer'), 200), detail: tl('Check Settings → AI, and use a model that can see images.') }
+      return { title: tl('🤖 AI'), name: short(r.text, 500), detail: short(settings.aiQuestion, 120) }
     },
     async discord (shot, settings) {
-      if (!isDiscordWebhook(settings.webhook)) return { title: '💬 Discord webhook not set', name: 'Nothing was sent', detail: 'Add a Discord webhook URL in Settings → Hand frame.' }
+      if (!isDiscordWebhook(settings.webhook)) return { title: tl('💬 Discord webhook not set'), name: tl('Nothing was sent'), detail: tl('Add a Discord webhook URL in Settings → Hand frame.') }
       await postForm(settings.webhook, shot.png, `KitsuNexus_Frame_${stamp(now())}.png`, 'Framed in VR with KitsuNexus')
-      return { title: '💬 Shared to Discord', name: 'Picture sent to your webhook', detail: '' }
+      return { title: tl('💬 Shared to Discord'), name: tl('Picture sent to your webhook'), detail: '' }
     }
   }
 
@@ -175,8 +176,8 @@ function createFrameModes ({ fs, path, picturesDir, savePicture = null, now = ()
     async handle (mode, shot, rawSettings) {
       const settings = normalizeFrameSettings(rawSettings)
       const fn = run[mode]
-      if (!fn) return { title: 'Unknown frame mode', name: String(mode), detail: '' }
-      try { return await fn(shot, settings) } catch (err) { return { title: `⚠ ${MODES[mode]} failed`, name: short(err.message, 200), detail: '' } }
+      if (!fn) return { title: tl('Unknown frame mode'), name: String(mode), detail: '' }
+      try { return await fn(shot, settings) } catch (err) { return { title: `${tl('⚠ Could not finish')}: ${tl(MODES[mode])}`, name: short(err.message, 200), detail: '' } }
     }
   }
 }
