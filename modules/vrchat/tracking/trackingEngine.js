@@ -17,6 +17,7 @@ const { findAvatarConfig, findNewestAvatarConfig } = require('./avatarConfig')
 
 const DEFAULTS = {
   face: true, eyes: true, head: true, hands: true,
+  tongue: true, // only does something once the tongue model is downloaded
   mirror: false, // camera image already mirrored (most webcams aren't)
   intensity: 1, // expression gain
   minCutoff: 1.5, beta: 0.3, // One Euro (FoxyFace-like defaults)
@@ -185,7 +186,7 @@ function createTrackingEngine ({ send, onStatus, loadSettings, saveSettings, now
       EyeOpenLeft: d.eye.left.openness, EyeOpenRight: d.eye.right.openness,
       BrowUp: (UE.simple(d, 'BrowUpLeft') + UE.simple(d, 'BrowUpRight')) / 2, BrowDown: (UE.simple(d, 'BrowDownLeft') + UE.simple(d, 'BrowDownRight')) / 2,
       Pucker: s.LipPuckerUpperLeft, CheekPuff: s.CheekPuffLeft, EyeX: (d.eye.left.x + d.eye.right.x) / 2, EyeY: (d.eye.left.y + d.eye.right.y) / 2,
-      HeadYaw: d.head.yaw, HeadPitch: d.head.pitch
+      TongueOut: s.TongueOut, HeadYaw: d.head.yaw, HeadPitch: d.head.pitch
     }
   }
 
@@ -199,7 +200,7 @@ function createTrackingEngine ({ send, onStatus, loadSettings, saveSettings, now
     for (const [k, sum] of Object.entries(calibrating.sums)) {
       const mean = sum / n
       const c = UE.CENTERED[k]
-      if (c) { if (c.noCalibration) continue; const half = (c.pos - c.neg) / 2; next[k] = { neg: mean - half, neutral: mean, pos: mean + half } } else if (mean < 0.9) next[k] = { neutral: mean, max: 1 }
+      if (c) { if (c.noCalibration) continue; const half = (c.pos - c.neg) / 2; next[k] = { neg: mean - half, neutral: mean, pos: mean + half } } else if (mean < 0.9) next[k] = { neutral: Math.max(mean, UE.rangeOf(k).neutral), max: Math.max(UE.rangeOf(k).max, mean + 0.1) }
     }
     calibration = next
     if (saveSettings) saveSettings('calibration', calibration)
@@ -215,13 +216,13 @@ function createTrackingEngine ({ send, onStatus, loadSettings, saveSettings, now
   function shapes () {
     const lit = UE.calibrate(lastRaw, calibration)
     return Object.keys(lastRaw).filter(k => !UE.CENTERED[k]).sort().map(name => {
-      const c = calibration[name] || {}
-      return { name, raw: lastRaw[name], value: lit[name], neutral: Number.isFinite(c.neutral) ? c.neutral : 0, max: Number.isFinite(c.max) ? c.max : 1, custom: !!calibration[name] }
+      const c = { ...UE.rangeOf(name), ...(calibration[name] || {}) }
+      return { name, raw: lastRaw[name], value: lit[name], neutral: c.neutral, max: c.max, custom: !!calibration[name] }
     })
   }
   function calibrateShape (name, what) {
     if (!Object.hasOwn(lastRaw, name) || UE.CENTERED[name]) return { ok: false, error: 'Show your face to the camera first.' }
-    const c = { neutral: 0, max: 1, ...(calibration[name] || {}) }
+    const c = { ...UE.rangeOf(name), ...(calibration[name] || {}) }
     if (what === 'neutral') c.neutral = lastRaw[name]
     else if (what === 'max') c.max = lastRaw[name]
     else if (what !== 'reset') return { ok: false, error: 'Unknown calibration step.' }
@@ -235,7 +236,7 @@ function createTrackingEngine ({ send, onStatus, loadSettings, saveSettings, now
 
   function setConfig (patch = {}) {
     const next = { ...cfg }
-    for (const k of ['face', 'eyes', 'head', 'hands', 'mirror', 'sendAll', 'nativeEyes', 'leaveStatusToggles', 'body', 'bodyTrackers', 'bodyParams', 'jump', 'kinectSeated']) if (typeof patch[k] === 'boolean') next[k] = patch[k]
+    for (const k of ['face', 'eyes', 'head', 'hands', 'tongue', 'mirror', 'sendAll', 'nativeEyes', 'leaveStatusToggles', 'body', 'bodyTrackers', 'bodyParams', 'jump', 'kinectSeated']) if (typeof patch[k] === 'boolean') next[k] = patch[k]
     if (['low', 'medium', 'high'].includes(patch.jumpSensitivity)) next.jumpSensitivity = patch.jumpSensitivity
     if (['camera', 'kinect'].includes(patch.bodySource)) next.bodySource = patch.bodySource
     if (Number.isFinite(patch.height)) next.height = Math.min(2.5, Math.max(1, patch.height))

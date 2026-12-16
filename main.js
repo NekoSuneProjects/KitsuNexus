@@ -134,7 +134,7 @@ const { createAutoLauncher } = require('./modules/vrchat/launcher/autoLaunch')
 const { createServerStatus } = require('./modules/vrchat/status/serverStatus')
 const { createTrackingEngine } = require('./modules/vrchat/tracking/trackingEngine')
 const { createKinect } = require('./modules/vrchat/tracking/kinect')
-const { createModelStore } = require('./modules/vrchat/tracking/models')
+const { createModelStore, MODELS: TRACKING_MODELS } = require('./modules/vrchat/tracking/models')
 const { createTrackerWindow } = require('./modules/vrchat/tracking/trackerWindow')
 const { startWeather, stopWeather, getWeather } = require('./modules/weather/weatherModule')
 const {
@@ -2479,6 +2479,13 @@ async function startTracking () {
     // Kinect as the body source: no webcam pose model needed
     if (cfg.body && cfg.bodySource !== 'kinect') models.pose = store.load('pose')
   } catch (err) { return { ok: false, error: err.code === 'ENOENT' ? 'Download the tracking models first' : err.message, needModels: true } }
+  // The tongue model is an extra: without it, or if it can't be read, the rest still runs.
+  if (cfg.face && cfg.tongue && store.status().tongue.ready) {
+    try {
+      models.tongue = store.load('tongue')
+      models.ortWasm = await fs.promises.readFile(path.join(__dirname, 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm'))
+    } catch (err) { delete models.tongue; console.warn('tongue tracking:', err.message) }
+  }
   const kinectBody = !!(cfg.body && cfg.bodySource === 'kinect')
   if (!models.face && !models.hand && !models.pose && !kinectBody) return { ok: false, error: 'Turn on face, hand or body tracking first' }
   osc.setOscPort(settings.get('oscPort', 9000))
@@ -2511,7 +2518,7 @@ function stopTracking (opts = {}) {
 ipcMain.handle('tracking:status', () => trackingStatus())
 ipcMain.handle('tracking:start', () => startTracking())
 ipcMain.handle('tracking:stop', () => stopTracking())
-const neededModels = c => [(c.face || c.eyes || c.head) && 'face', c.hands && 'hand', c.body && (c.bodySource === 'kinect' ? (c.kinectSeated ? 'kinect-seated' : 'kinect') : 'pose')].filter(Boolean).join(',')
+const neededModels = c => [(c.face || c.eyes || c.head) && 'face', c.face && c.tongue && 'tongue', c.hands && 'hand', c.body && (c.bodySource === 'kinect' ? (c.kinectSeated ? 'kinect-seated' : 'kinect') : 'pose')].filter(Boolean).join(',')
 ipcMain.handle('tracking:config', async (e, patch = {}) => {
   const before = neededModels(trackingEngine.getConfig())
   const cfg = trackingEngine.setConfig(patch || {})
@@ -2574,14 +2581,15 @@ ipcMain.handle('tracking:openUnityTool', async () => {
   return err ? { ok: false, error: err } : { ok: true, path: dir }
 })
 ipcMain.handle('tracking:downloadModel', async (e, kind) => {
-  if (!['face', 'hand', 'pose'].includes(kind)) return { ok: false, error: 'Unknown model' }
+  if (!Object.hasOwn(TRACKING_MODELS, kind)) return { ok: false, error: 'Unknown model' }
   const r = await getTrackingModels().download(kind, p => push('tracking:modelProgress', { kind, progress: p }))
+  if (r.ok && kind === 'tongue' && trackingRunning) await startTracking() // pick it up right away
   pushTrackingStatus()
   return r
 })
 ipcMain.handle('tracking:importModel', async (e, kind) => {
-  if (!['face', 'hand', 'pose'].includes(kind)) return { ok: false, error: 'Unknown model' }
-  const r = await dialog.showOpenDialog(mainWindow, { title: `Choose ${{ face: 'face_landmarker', hand: 'hand_landmarker', pose: 'pose_landmarker_full' }[kind]}.task`, properties: ['openFile'], filters: [{ name: 'MediaPipe model', extensions: ['task'] }] })
+  if (!Object.hasOwn(TRACKING_MODELS, kind)) return { ok: false, error: 'Unknown model' }
+  const r = await dialog.showOpenDialog(mainWindow, { title: `Choose ${{ face: 'face_landmarker.task', hand: 'hand_landmarker.task', pose: 'pose_landmarker_full.task', tongue: 'tongue_detector.onnx' }[kind]}`, properties: ['openFile'], filters: [{ name: 'Tracking model', extensions: [kind === 'tongue' ? 'onnx' : 'task'] }] })
   if (r.canceled || !r.filePaths[0]) return { ok: false, error: 'cancelled' }
   const res = getTrackingModels().importFile(kind, r.filePaths[0])
   pushTrackingStatus()

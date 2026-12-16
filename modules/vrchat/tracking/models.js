@@ -1,6 +1,7 @@
 // modules/vrchat/tracking/models.js
-// MediaPipe model files for webcam tracking (Google, Apache-2.0). Downloaded
-// once from Google's official MediaPipe model storage into
+// Model files for webcam tracking: MediaPipe's (Google, Apache-2.0) and FoxyFace's
+// tongue model (Jeka8833, Apache-2.0). Downloaded once from Google's official
+// MediaPipe model storage / a fixed commit of FoxyFace's repository into
 // <userData>/tracking-models, or picked from disk, and checked before use:
 // size range, the .task bundle's expected inner files, and (face model) the
 // SHA-256 of Google's published file. MAIN process.
@@ -35,6 +36,15 @@ const MODELS = {
     minBytes: 3_000_000,
     maxBytes: 30_000_000,
     entries: ['pose_landmarks_detector.tflite', 'pose_detector.tflite']
+  },
+  tongue: {
+    file: 'tongue_detector.onnx',
+    url: 'https://raw.githubusercontent.com/Jeka8833/FoxyFace/fdf62b433c505311ec4e4410a9b5872eb8af614d/FoxyFace/src/foxyface/assets/tongue_detector.onnx',
+    sha256: 'b594913c35697a9dd26acb447082a9810d8a4f06141d9435c05852067cbe67f6',
+    minBytes: 2_000_000,
+    maxBytes: 2_100_000,
+    entries: null, // not a .task bundle; the SHA-256 says it all
+    source: "FoxyFace's"
   }
 }
 
@@ -57,15 +67,17 @@ function verify (kind, buf) {
   const m = MODELS[kind]
   if (!m) return { ok: false, error: 'Unknown model' }
   if (!Buffer.isBuffer(buf) || buf.length < m.minBytes || buf.length > m.maxBytes) return { ok: false, error: `Unexpected file size for ${m.file}` }
-  // zip "end of central directory" record within the last 64 KB (.task files may have leading padding)
-  const tail = buf.subarray(Math.max(0, buf.length - 65557))
-  if (tail.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06])) === -1) return { ok: false, error: `${m.file} isn't a MediaPipe .task bundle` }
-  const names = zipEntryNames(buf)
-  const missing = m.entries.filter(e => !names.includes(e))
-  if (missing.length) return { ok: false, error: `${m.file} is missing ${missing.join(', ')}` }
+  if (m.entries) {
+    // zip "end of central directory" record within the last 64 KB (.task files may have leading padding)
+    const tail = buf.subarray(Math.max(0, buf.length - 65557))
+    if (tail.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06])) === -1) return { ok: false, error: `${m.file} isn't a MediaPipe .task bundle` }
+    const names = zipEntryNames(buf)
+    const missing = m.entries.filter(e => !names.includes(e))
+    if (missing.length) return { ok: false, error: `${m.file} is missing ${missing.join(', ')}` }
+  }
   if (m.sha256) {
     const h = crypto.createHash('sha256').update(buf).digest('hex')
-    if (h !== m.sha256) return { ok: false, error: `${m.file} doesn't match Google's published model (SHA-256)` }
+    if (h !== m.sha256) return { ok: false, error: `${m.file} doesn't match ${m.source || "Google's"} published model (SHA-256)` }
   }
   return { ok: true }
 }

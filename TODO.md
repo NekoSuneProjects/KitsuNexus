@@ -17,7 +17,7 @@ are tracked in the category sections below, not listed separately.
 
 ## Independent KitsuNexus HUD work
 
-- [ ] Interface translation: have native speakers check the 11 phrase files in `modules/i18n/phrases/` (about 911 phrases each, written without one), and translate what is still English: the rarer long explanations, sentences broken up by links or code, texts filled in by code, and the 90 smaller languages, which only have the sidebar and tagged labels.
+- [ ] Interface translation: have native speakers check the 11 phrase files in `modules/i18n/phrases/` (about 1,200 phrases each, written without one), and translate what is still English: the rarer long explanations, status texts with numbers or names in them ("Updated 3 files"), pop-up questions and lists built by code, and the 90 smaller languages, which only have the sidebar and tagged labels.
 - [ ] Verify mass-departure detection against a live VRChat incident; departures alone cannot confirm the cause.
 
 - [ ] Verify staff/block-list join alerts with a live signed-in VRChat session (including blocked-player log visibility); desktop notifications do not appear inside a VR headset.
@@ -92,7 +92,7 @@ Moved here from [docs/VRCHAT_FEATURE_ROADMAP.md](docs/VRCHAT_FEATURE_ROADMAP.md)
 - [~] Body tracking: avatar animator for the `BT/…` desktop parameters — `unity/KitsuNexusTracking/` Editor tool + Live Preview. Passes the Unity end-to-end test (`unity/tests/KNTest.cs`, 101/101 on a procedural humanoid). Still needs an in-VRChat check on a real avatar, mainly: that VRChat applies the Action first-layer mask so fingers/head show through, and how lean/crouch look while walking.
 - [~] Unity tool: VCC / VPM listing — `scripts/build-vpm.py` + release step attach the package zip and `vpm.json` to each release (listing URL `…/releases/latest/download/vpm.json`). Live only after the next release; check VCC adds the repository and installs it.
 - [ ] Body tracking: VRChat may add desktop OSC full-body later (feedback.vrchat.com "Fullbody tracking in desktop mode with osc") — if it does, the trackers already work there.
-- [ ] Face & Hands: tongue tracking (FoxyFace has an extra ONNX tongue model). The avatar setup for the `HT/` hand parameters (`unity/KitsuNexusTracking/`) needs an in-game test.
+- [ ] Face & Hands: try the new tongue tracking with a real webcam and a VRCFT avatar in VRChat (download the tongue model in the tab, stick your tongue out; if the avatar's tongue moves too little or too much, set "tongueOut" under "Adjust single expressions" and note the values). So far only tested with two photos with a tongue out and two without. The avatar setup for the `HT/` hand parameters (`unity/KitsuNexusTracking/`) also needs an in-game test.
 - [~] Kinect v1 body source (`kinect.js` + `kinect/KinectBridge.cs`, compiled locally with csc.exe) — bridge verified on a real Xbox 360 Kinect (skeleton frames ~22 fps); still to check with a person in view in VRChat (desktop BT params + VR FBT trackers + seated mode). Kinect v2 (Xbox One) would need the v2 SDK and a second bridge.
 - Note: Face & Hands stays on MediaPipe 0.10.x (pinned 0.10.35), because 1.x sends usage metrics to Google. Keep the tracker session's network block if that ever changes.
 

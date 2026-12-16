@@ -48,6 +48,49 @@ function frameSource () {
 const ms = { face: 0, hands: 0, pose: 0, frame: 0 }
 const timeIt = (k, fn) => { const t = performance.now(); const r = fn(); const d = performance.now() - t; ms[k] = ms[k] ? ms[k] * 0.8 + d * 0.2 : d; return r }
 
+/* ---- tongue: a small extra model on the face MediaPipe found, in its own worker ---- */
+const TONGUE_EVERY_MS = 80
+let tongue = null // { worker, ready, busy, value, at, askedAt }
+const tongueCanvas = document.createElement('canvas'); tongueCanvas.width = tongueCanvas.height = window.KnTongueCrop.SIZE
+const tongueCtx = tongueCanvas.getContext('2d', { willReadFrequently: true })
+
+function startTongue ({ tongue: model, ortWasm }) {
+  stopTongue()
+  if (!model || !ortWasm) return
+  const own = tongue = { worker: new Worker(new URL('tongueWorker.js', import.meta.url), { type: 'module' }), ready: false, busy: false, value: null, at: 0, askedAt: 0 }
+  // Without the tongue model everything else keeps working, so a failure is only a note.
+  const fail = msg => { if (tongue !== own) return; stopTongue(); status({ tongueError: String(msg || 'could not start') }) }
+  own.worker.onerror = e => { e.preventDefault(); fail(e.message) }
+  own.worker.onmessage = ({ data }) => {
+    if (data.error) return fail(data.error)
+    if (data.ready) { own.ready = true; return }
+    own.busy = false; own.value = data.value; own.at = performance.now()
+    ms.tongue = ms.tongue ? ms.tongue * 0.8 + data.ms * 0.2 : data.ms
+  }
+  own.worker.postMessage({ model: new Uint8Array(model), wasm: new Uint8Array(ortWasm) })
+}
+function stopTongue () { if (tongue) tongue.worker.terminate(); tongue = null; ms.tongue = 0 }
+
+// Asks for a new value now and then, returns the newest one (null = none yet).
+function readTongue (src, landmarks) {
+  if (!tongue || cfg.tongue === false) return null
+  const now = performance.now()
+  if (tongue.ready && !tongue.busy && now - tongue.askedAt >= TONGUE_EVERY_MS) {
+    const w = src === video ? video.videoWidth : src.width; const h = src === video ? video.videoHeight : src.height
+    const t = window.KnTongueCrop.tongueCrop(landmarks, w, h)
+    if (t) {
+      tongue.busy = true; tongue.askedAt = now
+      tongueCtx.setTransform(1, 0, 0, 1, 0, 0)
+      tongueCtx.fillRect(0, 0, tongueCanvas.width, tongueCanvas.height)
+      tongueCtx.setTransform(t.a, t.b, t.c, t.d, t.e, t.f)
+      tongueCtx.drawImage(src, 0, 0)
+      const rgba = tongueCtx.getImageData(0, 0, tongueCanvas.width, tongueCanvas.height).data
+      tongue.worker.postMessage({ rgba }, [rgba.buffer])
+    }
+  }
+  return now - tongue.at < 1000 ? tongue.value : null
+}
+
 const status = s => window.knTracker.status({ at: Date.now(), ...s })
 
 const FACE_OPTS = { numFaces: 1, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true }
@@ -91,6 +134,7 @@ async function start (c) {
     fileset = await FilesetResolver.forVisionTasks(WASM_BASE)
     if (c.gpu !== false) { try { await createTasks(true) } catch (_) { closeTasks(); await createTasks(false) } } else await createTasks(false)
   } catch (e) { status({ state: 'error', error: 'Model: ' + (e && e.message ? e.message : e) }); await stop(); return }
+  startTongue(c.models)
   const track = stream.getVideoTracks()[0]
   const st = track ? track.getSettings() : {}
   let caps = null
@@ -104,7 +148,7 @@ async function stop () {
   if (timer) { clearTimeout(timer); timer = null }
   if (stream) { for (const t of stream.getTracks()) t.stop(); stream = null }
   video.srcObject = null
-  closeTasks(); lastHands = null; lastPose = null
+  closeTasks(); stopTongue(); lastHands = null; lastPose = null
 }
 
 function tick () {
@@ -130,6 +174,7 @@ function processFrame () {
     if (faceRes.faceBlendshapes && faceRes.faceBlendshapes.length) {
       frame.face = {
         blendshapes: faceRes.faceBlendshapes[0].categories.map(c => ({ categoryName: c.categoryName, score: c.score })),
+        tongueOut: faceRes.faceLandmarks[0] ? readTongue(src, faceRes.faceLandmarks[0]) : null,
         matrix: faceRes.facialTransformationMatrixes && faceRes.facialTransformationMatrixes[0] ? Array.from(faceRes.facialTransformationMatrixes[0].data) : null,
         chin: faceRes.faceLandmarks[0] && faceRes.faceLandmarks[0][152] ? { x: faceRes.faceLandmarks[0][152].x, y: faceRes.faceLandmarks[0][152].y } : null
       }
@@ -165,7 +210,7 @@ function processFrame () {
   const now = performance.now()
   ms.frame = ms.frame ? ms.frame * 0.8 + (now - tFrame) * 0.2 : now - tFrame
   fpsTimes.push(now); while (fpsTimes.length && fpsTimes[0] < now - 1000) fpsTimes.shift()
-  if (now - lastStatus > 1000) { lastStatus = now; status({ state: 'running', fps: fpsTimes.length, faceSeen: !!frame.face, handsSeen: (lastHands || []).length, poseSeen: !!lastPose, gpu: usingGpu, workWidth: src === video ? video.videoWidth : work.width, ms: { face: Math.round(ms.face), hands: Math.round(ms.hands), pose: Math.round(ms.pose), frame: Math.round(ms.frame) } }) }
+  if (now - lastStatus > 1000) { lastStatus = now; status({ state: 'running', fps: fpsTimes.length, faceSeen: !!frame.face, handsSeen: (lastHands || []).length, poseSeen: !!lastPose, gpu: usingGpu, workWidth: src === video ? video.videoWidth : work.width, ms: { face: Math.round(ms.face), hands: Math.round(ms.hands), pose: Math.round(ms.pose), tongue: Math.round(ms.tongue || 0), frame: Math.round(ms.frame) } }) }
   if (cfg.preview && now - lastPreview > 200) { lastPreview = now; drawPreview(faceRes, lastHands, lastPose) }
 }
 

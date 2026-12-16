@@ -32,8 +32,22 @@ test('all languages have the same phrases, none empty', () => {
 test('every phrase is still used by the app', () => {
   const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8').replace(/&amp;/g, '&').replace(/\s+/g, ' ')
   const code = fs.readFileSync(path.join(__dirname, '../renderer.js'), 'utf8')
-  const unused = Object.keys(read('de.json')).filter(k => !html.includes(k) && !code.includes(`'${k}'`))
+  // A sentence with gaps is in the page as its pieces; code escapes apostrophes and may add an icon or a space.
+  const inCode = k => { const at = code.indexOf(k.replace(/'/g, "\\'")); return at > 0 }
+  const unused = Object.keys(read('de.json')).filter(k => !k.split(/\{\d+\}/).every(part => html.includes(part)) && !inCode(k))
   assert.deepEqual(unused, [])
+})
+
+test('a translated sentence keeps every gap exactly once', () => {
+  const gaps = s => (s.match(/\{\d+\}/g) || []).sort().join()
+  let sentences = 0
+  for (const f of files) {
+    for (const [k, v] of Object.entries(read(f))) {
+      if (gaps(k)) sentences++
+      assert.equal(gaps(v), gaps(k), `${f}: ${k}`)
+    }
+  }
+  assert.ok(sentences > 400)
 })
 
 test('an unknown language gives no phrases and no file outside the folder', () => {

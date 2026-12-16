@@ -206,6 +206,7 @@ category's section below.
 
 ### Discord
 
+- [x] Face & Hands: tongue tracking (1.0.86). FoxyFace's 2 MB ONNX model, downloaded on request from a fixed commit and checked by SHA-256, runs in a worker of the tracker window (`tongueWorker.js`, about 12 times a second) and drives `v2/TongueOut`. Tested in the real app with photos as the webcam.
 - [x] Discord Rich Presence (world + HR + song; buttons auto-drop over IPC)
 - [x] **Pinned Discord Rich Presence Application ID to `1536095795667795998`**, no longer
   user-editable — disabled the Discord Application ID field in the Discord tab and force the
@@ -1019,7 +1020,7 @@ category's section below.
 
 ## 🌐 Localization
 
-- [x] Most of the interface is translated in German, Spanish, French, Portuguese, Russian, Japanese, Chinese, Korean, Polish, Dutch and Italian (1.0.86): about 911 phrases per language in `modules/i18n/phrases/`, matched by their English wording (`pageText.js`), so no tags are needed. Sidebar and tagged parts still cover all 100+ languages.
+- [x] Most of the interface is translated in German, Spanish, French, Portuguese, Russian, Japanese, Chinese, Korean, Polish, Dutch and Italian (1.0.86): about 1,200 phrases per language in `modules/i18n/phrases/`, matched by their English wording (`pageText.js`), so no tags are needed. Includes sentences with bold text, links or code in them (the pieces move to where the language needs them) and the status messages set by code (`tl()`), which follow a language change. Sidebar and tagged parts still cover all 100+ languages.
 - [x] **i18n foundation** — `modules/i18n/i18n.js` (main) + IPC (`i18n:languages`/`i18n:strings`)
   + renderer `t()`/`applyLanguage()` sweep (`[data-i18n]` text, `[data-i18n-ph]` placeholders,
   nav labels via `data-tab`). First-run language picker modal (shown once, if `uiLanguage`

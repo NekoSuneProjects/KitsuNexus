@@ -6,7 +6,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [1.0.86] - 2026-12-01
 
 ### Added
-- **Much more of the app is translated** in German, Spanish, French, Portuguese, Russian, Japanese, Chinese, Korean, Polish, Dutch and Italian: buttons, labels, headings, common messages and the main explanations. Some longer texts are still English. The translations were not checked by native speakers, so please report odd ones.
+- **Tongue tracking with your webcam** (Face, Hands & Body tab): download the small tongue model there once, and avatars made for face tracking stick their tongue out when you do. It needs a tongue that is clearly out; just the tip is not enough. Nothing leaves your PC.
+- **Much more of the app is translated** in German, Spanish, French, Portuguese, Russian, Japanese, Chinese, Korean, Polish, Dutch and Italian: buttons, labels, headings, the main explanations, the setup guides and most status messages ("Invite sent", "Uploading…"). Some longer texts are still English. The translations were not checked by native speakers, so please report odd ones.
 - **Playspace Shift** (Overlay → VR Overlay): press the grip twice, hold it and pull yourself through the world. SteamVR's boundary walls stay where your real walls are. Experimental and not yet tried on a headset; off by default.
 - **SteamVR controller bindings** for the VR overlay: pick your own buttons in SteamVR. Experimental; off by default.
 - **Custom widgets** (HUD page): put your own or someone else's small HTML window on your desktop, showing your world, players, music, heart rate or FPS. Each widget is locked away: no internet, no files, no microphone or camera, and it only sees what you allow. Change its files and KitsuNexus asks again. There is an example to start from.

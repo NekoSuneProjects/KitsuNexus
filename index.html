@@ -1874,6 +1874,7 @@
             <h3>⚙️ What to track</h3>
             <div style="display:flex;flex-direction:column;gap:6px">
               <label class="switch"><input type="checkbox" id="ftFace" checked> Face expressions (mouth, brows, cheeks…)</label>
+              <label class="switch" title="Needs the small tongue model (2 MB) from the list below. It sees a tongue that is clearly out, not just the tip."><input type="checkbox" id="ftTongue" checked> Tongue out</label>
               <label class="switch"><input type="checkbox" id="ftEyes" checked> Eyes (gaze + blinking)</label>
               <label class="switch"><input type="checkbox" id="ftHead" checked> Head rotation / position parameters</label>
               <label class="switch"><input type="checkbox" id="ftHands" checked> Hands (finger curls + gestures)</label>
@@ -1941,7 +1942,7 @@
             <h3>🧍 Avatar &amp; models</h3>
             <div id="ftAvatar" class="muted" style="font-size:.8rem">No avatar yet - change or reset your avatar in VRChat (with OSC on).</div>
             <div class="row" style="margin-top:6px"><button class="btn ghost" id="ftReloadAvatar">Re-read avatar</button></div>
-            <div class="um-sec" style="margin-top:10px">Tracking models (Google MediaPipe, downloaded once)</div>
+            <div class="um-sec" style="margin-top:10px">Tracking models (downloaded once)</div>
             <div id="ftModels" style="font-size:.8rem"></div>
           </div>
         </div>
