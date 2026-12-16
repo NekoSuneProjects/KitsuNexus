@@ -140,6 +140,28 @@ async function unlinkTwitch () {
 const toRemote = f => ({ type: f.type, vrchatId: f.vrchat_id, displayName: f.display_name, imageUrl: f.image_url, note: f.note, collection: f.collection, updatedAt: f.updated_at, deletedAt: f.deleted_at || null })
 const toLocal = f => ({ type: f.type, vrchat_id: f.vrchatId, display_name: f.displayName, image_url: f.imageUrl, note: f.note, collection: f.collection, updated_at: f.updatedAt, deleted_at: f.deletedAt || null })
 
+// Sends a list in pieces under 80 KB: servers (and the proxies in front of them) refuse big
+// requests. Every piece can safely be sent again, so a failed sync just starts over next time.
+async function pushInParts (url, headers, name, items) {
+  const parts = [[]]; let size = 0
+  for (const item of items) {
+    const bytes = Buffer.byteLength(JSON.stringify(item)) + 1
+    if (size + bytes > 80e3 && parts.at(-1).length) { parts.push([]); size = 0 }
+    parts.at(-1).push(item); size += bytes
+  }
+  let res
+  for (const part of parts) {
+    for (let tries = 0; ; tries++) {
+      res = await fetch(url, { method: 'POST', headers, body: JSON.stringify({ [name]: part }) })
+      if (res.status !== 429 || tries >= 3) break // 429: too many requests this minute
+      const seconds = Math.min(60, Math.max(1, parseInt(res.headers.get('retry-after'), 10) || 60))
+      await new Promise(resolve => setTimeout(resolve, seconds * 1000))
+    }
+    if (!res.ok) break
+  }
+  return res
+}
+
 let syncing = false
 async function syncNow () {
   const c = cfg()
@@ -151,7 +173,7 @@ async function syncNow () {
     const headers = { Authorization: `Bearer ${c.token}`, 'Content-Type': 'application/json' }
     const changed = localFavoritesDb.listChangedSince(c.lastSyncAt).map(toRemote)
     if (changed.length) {
-      const pushRes = await fetch(`${c.baseUrl}/api/favorites/sync`, { method: 'POST', headers, body: JSON.stringify({ favorites: changed }) })
+      const pushRes = await pushInParts(`${c.baseUrl}/api/favorites/sync`, headers, 'favorites', changed)
       if (pushRes.status === 401) { disconnect(); return { ok: false, error: 'Device was disconnected on the server - pair again.' } }
       if (!pushRes.ok) return { ok: false, error: `Push failed (${pushRes.status})` }
     }
@@ -179,7 +201,7 @@ async function syncWorldHistory () {
     const headers = { Authorization: `Bearer ${c.token}`, 'Content-Type': 'application/json' }
     const changed = gamelog.listWorldVisitsSince(c.historyLastSyncAt).map(e => ({ worldId: e.world_id, worldName: e.name, visitedAt: e.ts }))
     if (changed.length) {
-      const pushRes = await fetch(`${c.baseUrl}/api/history/worlds/sync`, { method: 'POST', headers, body: JSON.stringify({ visits: changed }) })
+      const pushRes = await pushInParts(`${c.baseUrl}/api/history/worlds/sync`, headers, 'visits', changed)
       if (pushRes.status === 401) { disconnect(); return { ok: false, error: 'Device was disconnected on the server - pair again.' } }
       if (!pushRes.ok) return { ok: false, error: `Push failed (${pushRes.status})` }
     }
@@ -268,4 +290,4 @@ async function getLeaderboard (limit) {
   } catch (err) { return { ok: false, error: 'Could not reach server: ' + err.message } }
 }
 
-module.exports = { status, startPairing, pollPairing, disconnect, pairingKey, setEnabled, setHistoryEnabled, syncNow, syncWorldHistory, isPaired, refreshMe, isOwner, pushOverlay, getOverlayUrl, pushRank, getLeaderboard, twitchCredentials, unlinkTwitch, relayConfig }
+module.exports = { pushInParts, status, startPairing, pollPairing, disconnect, pairingKey, setEnabled, setHistoryEnabled, syncNow, syncWorldHistory, isPaired, refreshMe, isOwner, pushOverlay, getOverlayUrl, pushRank, getLeaderboard, twitchCredentials, unlinkTwitch, relayConfig }

@@ -7,6 +7,7 @@ const LISTS = {
   members: { label: 'Members', actions: ['kick', 'ban', 'addRole', 'removeRole'] },
   requests: { label: 'Join requests', actions: ['accept', 'reject', 'block'] },
   bans: { label: 'Bans', actions: ['unban'] },
+  instances: { label: 'Open instances', actions: ['closeInstance'] },
   audit: { label: 'Audit log', actions: [] }
 }
 // action: [button, question before the names, question before the group name]
@@ -17,6 +18,7 @@ const ACTIONS = {
   accept: ['Accept', 'Accept', 'into'],
   reject: ['Reject', 'Reject the join request of', 'for'],
   block: ['Reject & block', 'Reject and block further join requests from', 'for'],
+  closeInstance: ['Close instance', 'Close to new people (those inside stay):', 'of'],
   addRole: ['Give role', 'Give the role', 'in'],
   removeRole: ['Take role', 'Take the role', 'in']
 }
@@ -25,7 +27,7 @@ const isRoleAction = a => /Role$/.test(a)
 
 function question (action, people, groupName, roleName) {
   const [, verb, word] = ACTIONS[action]
-  const who = people.length === 1 ? people[0].name : `these ${people.length} people`
+  const who = people.length === 1 ? people[0].name : `these ${people.length} ${action === 'closeInstance' ? 'instances' : 'people'}`
   const role = isRoleAction(action) ? ` "${roleName}" ${action === 'addRole' ? 'to' : 'from'}` : ''
   return `${verb}${role} ${who} ${word} ${groupName}?${people.length > 1 ? ` ${people.map(p => p.name).join(', ')}` : ''}`
 }
@@ -79,13 +81,13 @@ function createGroupModerationUi ({ api, confirmDialog, formatTime }) {
     function personRow (x) {
       const box = el('input', { type: 'checkbox', checked: selected.has(x.id), disabled: busy })
       box.addEventListener('change', () => {
-        if (box.checked && selected.size >= MAX) { box.checked = false; out.textContent = `At most ${MAX} people at once.`; return }
+        if (box.checked && selected.size >= MAX) { box.checked = false; out.textContent = `At most ${MAX} at once.`; return }
         if (box.checked) selected.add(x.id); else selected.delete(x.id)
         out.textContent = selected.size ? `${selected.size} selected` : ''
         updateButtons()
       })
       const roleNames = roles ? x.roleIds.map(id => (roles.find(r => r.id === id) || {}).name).filter(Boolean).join(', ') : ''
-      return el('label', { className: 'rb-friend' }, box, el('div', { className: 'meta grow' }, el('div', { className: 'nm', textContent: x.name }), el('div', { className: 'lo', textContent: roleNames })))
+      return el('label', { className: 'rb-friend' }, box, el('div', { className: 'meta grow' }, el('div', { className: 'nm', textContent: x.name }), el('div', { className: 'lo', textContent: x.players === undefined ? roleNames : `${x.players} inside` })))
     }
     function draw () {
       const q = filter.value.trim().toLowerCase()

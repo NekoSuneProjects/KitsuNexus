@@ -138,6 +138,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   vrOverlayStart: () => ipcRenderer.invoke('vrOverlay:start'),
   vrOverlayStop: () => ipcRenderer.invoke('vrOverlay:stop'),
   vrOverlayLayout: request => ipcRenderer.invoke('vrOverlay:layout', request),
+  vrOverlayResetPlayspace: () => ipcRenderer.invoke('vrOverlay:resetPlayspace'),
   vrOverlayIsRunning: () => ipcRenderer.invoke('vrOverlay:isRunning'),
   appVersion: () => ipcRenderer.invoke('app:version'),
   // Windows' own current UTC offset (see modules/time/clockSync.js)
@@ -190,6 +191,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   aiTiers: () => ipcRenderer.invoke('ai:tiers'),
 
   // avatar scaling hotkeys (global keyboard hook lives in main)
+  pttSetKey: vk => ipcRenderer.invoke('ptt:setKey', vk),
   avatarScalingRecordKey: () => ipcRenderer.invoke('avatarScaling:recordKey'),
   avatarScalingSetHotkeys: keys => ipcRenderer.invoke('avatarScaling:setHotkeys', keys),
   avatarScalingClearHotkeys: () => ipcRenderer.invoke('avatarScaling:clearHotkeys'),
@@ -214,6 +216,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // i18n
   i18nLanguages: () => ipcRenderer.invoke('i18n:languages'),
   i18nStrings: lang => ipcRenderer.invoke('i18n:strings', lang),
+  i18nPhrases: lang => ipcRenderer.invoke('i18n:phrases', lang),
 
   // text-to-speech
   ttsSpeak: opts => ipcRenderer.invoke('tts:speak', opts),
@@ -312,7 +315,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   localFavIsFavorited: (type, vrchatId) => ipcRenderer.invoke('localfav:isFavorited', { type, vrchatId }),
   localFavGetPath: () => ipcRenderer.invoke('localfav:getPath'),
   localFavExport: () => ipcRenderer.invoke('localfav:export'),
-  localFavImportIds: (text, collection) => ipcRenderer.invoke('localfav:importIds', { text, collection }),
+  localFavImportIds: (text, collection, avatars) => ipcRenderer.invoke('localfav:importIds', { text, collection, avatars }),
   localFavCheck: remove => ipcRenderer.invoke('localfav:check', remove),
   localFavImport: () => ipcRenderer.invoke('localfav:import'),
   localFavImportVrcx: () => ipcRenderer.invoke('localfav:importVrcx'),
@@ -351,14 +354,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
   vrchatInventory: tag => ipcRenderer.invoke('vrchat:inventory', tag),
   vrchatPrints: () => ipcRenderer.invoke('vrchat:prints'),
   vrchatImage: url => ipcRenderer.invoke('vrchat:image', url),
-  avatarsSearch: (url, query, page) => ipcRenderer.invoke('avatars:search', { url, query, page }),
-  avatarsDefaultProviders: () => ipcRenderer.invoke('avatars:defaultProviders'),
+  avatarsSearch: (sources, query, page) => ipcRenderer.invoke('avatars:search', { sources, query, page }),
+  avatarsSources: () => ipcRenderer.invoke('avatars:sources'),
+  avatarsAddSource: url => ipcRenderer.invoke('avatars:addSource', url),
+  avatarsRemoveSource: id => ipcRenderer.invoke('avatars:removeSource', id),
   setAutoRejoin: on => ipcRenderer.invoke('app:setAutoRejoin', on),
   pawprintsList: () => ipcRenderer.invoke('pawprints:list'),
   pawprintsClear: () => ipcRenderer.invoke('pawprints:clear'),
 
   // history / game-log
   historyList: opts => ipcRenderer.invoke('history:list', opts),
+  historyKeepDays: days => ipcRenderer.invoke('history:keepDays', days),
   historyClear: () => ipcRenderer.invoke('history:clear'),
   historyLog: ev => ipcRenderer.invoke('history:log', ev),
   historyImportVrcx: p => ipcRenderer.invoke('history:importVrcx', p),
@@ -396,6 +402,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // instance history / players met
   instancesList: opts => ipcRenderer.invoke('instances:list', opts),
   instanceTimeline: id => ipcRenderer.invoke('instances:timeline', id),
+  historyUserId: (name, at) => ipcRenderer.invoke('history:userIdForName', name, at),
   playersMet: opts => ipcRenderer.invoke('instances:playersMet', opts),
 
   // notifications (cached)
@@ -446,6 +453,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
   quickLaunchLaunchAll: (profiles, instanceInfo) => ipcRenderer.invoke('quickLaunch:launchAll', { profiles, instanceInfo }),
   quickLaunchTile: () => ipcRenderer.invoke('quickLaunch:tile'),
   quickLaunchDisplays: () => ipcRenderer.invoke('quickLaunch:displays'),
+  widgetsList: () => ipcRenderer.invoke('widgets:list'),
+  widgetsSet: opts => ipcRenderer.invoke('widgets:set', opts),
+  widgetsAddExample: () => ipcRenderer.invoke('widgets:addExample'),
+  widgetsOpenFolder: () => ipcRenderer.invoke('widgets:openFolder'),
+  packKinds: () => ipcRenderer.invoke('pack:kinds'),
+  packExport: opts => ipcRenderer.invoke('pack:export', opts),
+  packOpen: () => ipcRenderer.invoke('pack:open'),
+  packApply: opts => ipcRenderer.invoke('pack:apply', opts),
   dataExport: opts => ipcRenderer.invoke('data:export', opts),
   dataImportApply: () => ipcRenderer.invoke('data:importApply'),
   dataUndoInfo: () => ipcRenderer.invoke('data:undoInfo'),

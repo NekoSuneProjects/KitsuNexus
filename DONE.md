@@ -9,6 +9,9 @@ Finished items moved out of [TODO.md](TODO.md), under the same headings. Partly 
 
 ## Independent KitsuNexus HUD work
 
+- [x] GPU frames for the VR overlay (1.0.86). Electron hands out an NT handle, which SteamVR does not take, so our own D3D11 device opens it and copies it on the graphics card into the texture SteamVR already uses. Pixels, transparency, partial repaints and resizing checked on a real graphics card; main-process time for a 760×520 panel at 10 frames/s went from 282 ms to 16 ms per 5 s. Only with hardware acceleration on; falls back to images. Headset check is open in TODO.
+- [x] VR overlay phase 5: SteamVR action manifest and default bindings for Index, Touch, Vive, WMR and Reverb G2 (`vrBindings.js`, `useBindings()` in `openvrApi.js`), behind a switch that is off by default. Function tables generated from Valve's header; not tried on a headset.
+- [x] Hand frame and pointer can use SteamVR action bindings (same switch as phase 5 below).
 - [x] Fix Nightly packaging's tar/node-gyp API mismatch by removing only Discord RPC's unused optional native protocol helper before rebuilding; retain tar 8 security fixes, the 1.0.86 base version, and advance the nightly attempt suffix after failed runs.
 - [x] Make the ToN lifetime-stat regression test independent of the ignored local research folder by tracking a synthetic fixture.
 - [x] Add a priority 20-second possible-lobby-crash overlay for more than five distinct players leaving in one second, with disconnect audio, cooldown, replay/own-exit suppression and Overlay controls.
@@ -81,6 +84,7 @@ Finished items moved out of [TODO.md](TODO.md), under the same headings. Partly 
 
 ## Security
 
+- [x] API keys are write-only for the app's page (1.0.86): `modules/security/secretSettings.js` shows it a stand-in ("kn-saved-key:ai.key"), and only the calls on its list get the real key, in key-named fields. Twitch, Discord and Pulsoid tokens are saved in the main process. The page can't change the server pairing. A hijacked page could still make a listed call use a key with an address it picks; it can't read the key.
 - [x] glob GHSA-c6wh-w8c3-cv3g (1.0.86): build-only glob 7.2.3 removed by overriding glob to ≥ 14.0.6 under `@electron/asar` and electron-winstaller (app + updater). Don't override `@electron/asar` to 4.x: it corrupts app.asar with electron-builder 26.18.1. Drop these overrides once electron-builder ships a newer asar itself.
 - [x] KitsuNexus safety alerts (1.0.86): IP-grabber detection in video players and world string/image downloads (local check, built-in + server domain list), child-safety and crasher list alerts for players, avatars and groups, centre-screen popup + VR HUD feed. Lists and Just B Club tags only from kitsunexus.nekosunevr.co.uk.
 - [x] Photo auto-upload to Discord (1.0.86): port of VRCHAT_AUTO_UPLOAD_DISCORD (Nekumi community / own server / webhook / custom destinations, rules acceptance, VRCX rename handling, retries, persistent history, encrypted keys, gallery upload button). Replaces Photo Relay.
@@ -578,6 +582,8 @@ category's section below.
 
 ## ☁️ Cloud backend (kitsunexus-server)
 
+- [x] Four server bugs, both repos (`test/serverFixes.test.js`): the overlay page only takes web or embedded pictures and escapes them; favourites/world-history sync accepts 10 MB from a paired device (everything else stays at 100 KB), and the app sends in pieces under 80 KB, so older servers work too; SSO login checks bans by email and by SSO identity (stored with new bans); rank roles also reach the official and booster guilds.
+- [x] Versioned database migrations in both server repos (`src/db/migrate.js`, files in `src/db/migrations/`): each runs once in a transaction, after a full copy of the database (newest 3 kept). A database from a newer server is refused. New tables and columns still come from the models. `sync({ alter: true })` was already gone.
 - [x] **Homepage** — Express + EJS, styled to match the app's logo/banner (dark, purple→cyan),
   hero banner + feature cards for Favorites sync/device pairing/Discord (marked "coming soon").
 - [x] **Device-code pairing flow** — desktop app calls `POST /api/pairing/start`, shows the
@@ -820,6 +826,7 @@ category's section below.
 
 ### VR / heavy ⚠️ (need native or large deps — can't test in sandbox)
 
+- [x] **Playspace Shift** (1.0.86): press the grip twice, hold it and move your hand. `modules/vr/playspaceShift.js`; moves SteamVR's standing zero and moves the boundary walls back by the same amount. Preview only, never saved to disk. The maths is tested; not tried on a headset.
 - [x] **VoxBoard** (voice-triggered soundboard) — needs offline speech model (VOSK ~50 MB); add as optional download. — Tools → VoxBoard. Uses the app's existing offline Whisper model (downloaded on first use) instead of adding VOSK; silent clips are skipped. Needs a live mic test.
 - [x] **Avatar Sizer** — done via VRChat's *native* OSC height-scaling API (`/avatar/eyeheight` + `/avatar/eyeheightmin`/`max` + `/avatar/eyeheightscalingallowed`), which works on **any** avatar with no avatar-specific exposed parameters needed. `modules/vrchat/osc/avatarScaling.js` + global hotkeys (Settings → Tools → Avatar Scaling) via a PowerShell `WH_KEYBOARD_LL` hook (`modules/vrchat/osc/keyHookPs.js`), only running while the feature is connected or recording a key.
 - [x] **Neko HUD** (VR overlay): built as the KitsuNexus VR overlay through koffi; no separate helper program was needed.
@@ -1012,6 +1019,7 @@ category's section below.
 
 ## 🌐 Localization
 
+- [x] Most of the interface is translated in German, Spanish, French, Portuguese, Russian, Japanese, Chinese, Korean, Polish, Dutch and Italian (1.0.86): about 911 phrases per language in `modules/i18n/phrases/`, matched by their English wording (`pageText.js`), so no tags are needed. Sidebar and tagged parts still cover all 100+ languages.
 - [x] **i18n foundation** — `modules/i18n/i18n.js` (main) + IPC (`i18n:languages`/`i18n:strings`)
   + renderer `t()`/`applyLanguage()` sweep (`[data-i18n]` text, `[data-i18n-ph]` placeholders,
   nav labels via `data-tab`). First-run language picker modal (shown once, if `uiLanguage`
@@ -1155,6 +1163,9 @@ Finished items from [docs/VRCHAT_FEATURE_ROADMAP.md](docs/VRCHAT_FEATURE_ROADMAP
 
 ### HUD / Quick Actions
 
+- [x] HUD FPS tile (1.0.86): VRChat's frame rate read from RivaTuner Statistics Server (comes with MSI Afterburner) by `modules/stats/rtssFps.js`. The tile hides when RivaTuner isn't running. Checked with stand-in shared memory.
+- [x] Custom widgets in an isolated, permission-controlled sandbox (1.0.86): `modules/widgets/` (`widgetPack.js` checks the folder, `widgetWindows.js` opens it, `example/`). Own process and in-memory storage, no Node, internet, WebRTC, pop-ups, downloads or devices; only its own files and the data the user allowed. Approval is tied to a hash of the files. A hostile test widget in the real app reached nothing.
+- [x] Push-to-talk voice translation (1.0.86): hold a key, speak, and the translation goes to the chatbox and/or is read aloud. `modules/vrchat/chatbox/pushToTalk.js`, card on the Translation tab. Consent is asked per destination (this PC, or each cloud service by name); the microphone is open only while the key is held, 30 seconds at most. Checked with a stand-in microphone and services.
 - [x] Live HUD, player, music and heart feed controls; the HUD's own music and lyrics lookups stop when off
 - [x] Language selector next to Live Typing, and up to three translation languages at once ("Hello / Bonjour / Hallo")
 - [x] In-window draggable layout plus resizable pop-out windows; saved game-relative positions restored across restarts
@@ -1178,6 +1189,9 @@ Finished items from [docs/VRCHAT_FEATURE_ROADMAP.md](docs/VRCHAT_FEATURE_ROADMAP
 
 ### Worlds, players and history
 
+- [x] History names open the right person by ID, also after a rename or when a name was reused; "Players met" has one entry per person
+- [x] Player notes, previous names, and a setting for how long history is kept
+- [x] A world's page lists its open instances with player counts and an "Invite me" button
 - [x] Save recent instances, visited worlds, player encounters and visit timestamps locally
 - [x] Search worlds through the VRChat API
 - [x] Local history browser with CSV export and a retention setting
@@ -1186,6 +1200,8 @@ Finished items from [docs/VRCHAT_FEATURE_ROADMAP.md](docs/VRCHAT_FEATURE_ROADMAP
 
 ### Avatar library and OSC
 
+- [x] Copy your VRChat avatar and world favourites to Local Favorites without removing them; lists over 100 favourites load completely
+- [x] Chatbox typing bubble while you use Live Typing, and while Speech-to-Text translates something for the chatbox
 - [x] Import local VRCX favourites (default database, or a file you choose)
 - [x] Favourites with collections and notes, check for repeated and impossible IDs, CSV and JSON export
 - [x] Avatar parameter viewer (OSC Log tab): live values, reloads with your avatar, and only sets parameters the avatar has, with a value of the right type
@@ -1193,6 +1209,8 @@ Finished items from [docs/VRCHAT_FEATURE_ROADMAP.md](docs/VRCHAT_FEATURE_ROADMAP
 
 ### Data portability
 
+- [x] Signed share packs (1.0.86): `modules/backup/sharePack.js`, Ed25519 signature and a strict list of what a pack may hold (chatbox lines, statuses, theme, worlds, avatars). Scripts and anything unknown are refused; nothing is applied before the user has seen and ticked it.
+- [x] Visit history is restored from a backup, without doubles, and the backup holds all of it
 - [x] Settings backup and restore with schema version, including Local Favorites and their collections
 - [x] JSON and CSV exports (world snapshot, history, favourites) and import of pasted ID lists
 - [x] VRCX favourites and history import, and settings from older versions move over on start
@@ -1249,3 +1267,13 @@ Finished items from [docs/VRCHAT_FEATURE_ROADMAP.md](docs/VRCHAT_FEATURE_ROADMAP
 - [x] Player overlay search/pins, synchronized preferences/pins/pause across windows, independent native notice idle hiding, and reduced duplicate content in the main HUD.
 - [x] Disabled HUD-specific music queries when off/closed, with stale-result suppression. Shared world/player/heart collectors remain needed by other app features; complete upstream opt-out requires consumer ownership tracking.
 - [x] 82 automated tests pass, including simulated close/reopen restoration of music/heart geometry, persisted feed-disable state and independent notification visibility.
+
+### VRChat account, groups and moderation
+
+- [x] No cross-account leakage (1.0.86): notifications, remembered friends, open pages and Event Scout groups are separate per VRChat account, and late answers for the previous account are dropped. History stays shared on purpose. No telemetry: `test/accountSwitch.test.js` fails when code gains a web address that isn't in `test/fixtures/known-hosts.json`.
+- [x] Group moderation: list the group's open instances and close them to new people (needs "Manage group instances"; 1.0.86, live check pending).
+
+### Avatars and OSC
+
+- [x] Avatar search across several public databases at once: one entry per avatar with author, description, platforms, rating and sources (1.0.86, checked live with avtrdb and VRCDB).
+- [x] Avatar sources as plug-ins that are only data (a URL template), opt-in per source, with request spacing and back-off per site (1.0.86). Licences can't be checked automatically, so each source links to its site.

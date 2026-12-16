@@ -17,6 +17,7 @@ are tracked in the category sections below, not listed separately.
 
 ## Independent KitsuNexus HUD work
 
+- [ ] Interface translation: have native speakers check the 11 phrase files in `modules/i18n/phrases/` (about 911 phrases each, written without one), and translate what is still English: the rarer long explanations, sentences broken up by links or code, texts filled in by code, and the 90 smaller languages, which only have the sidebar and tagged labels.
 - [ ] Verify mass-departure detection against a live VRChat incident; departures alone cannot confirm the cause.
 
 - [ ] Verify staff/block-list join alerts with a live signed-in VRChat session (including blocked-player log visibility); desktop notifications do not appear inside a VR headset.
@@ -25,11 +26,10 @@ are tracked in the category sections below, not listed separately.
 
 - [ ] Menu translations: the 81 smaller languages were filled in 1.0.86 without native speakers. Ask speakers to check them, and fill the 56 labels left in English on purpose (mostly "Feed", "Quick Launch" and "Integrations" in bo, haw, hmn, qu, rn, ti, to and other African languages; run a script that compares each file with en.json to list them).
 - [~] Check the snow's CPU cost on a low-end PC with hardware acceleration off (it animates two full-window layers with transforms; Settings → Theme can switch it off). Measured ~1–2% on a mid-range PC; Low-end PC mode now removes it entirely. Still untested on a real low-end PC.
-- [ ] Zero-copy GPU frames (Electron offscreen useSharedTexture → SetOverlayTexture with a DXGI shared handle). Frames now go through our own D3D11 texture (CPU upload); zero-copy still open. Not done: Electron hands out NT handles, OpenVR's DXGISharedHandle type expects legacy shared handles; needs a headset to try.
+- [ ] Headset: with "Use graphics card for tracking" (Face, Hands & Body tab) on, check that the VR panels show up and stay smooth. They then go to SteamVR without the CPU (`copyShared` in `d3dTextures.js`); if that fails, `[VR overlay] GPU frames are off` is logged and the old way is used.
 - [ ] Headset: first real start of the new overlay. Check every panel appears, wrist attaches, alerts pop up, colours look right (Electron bitmaps are premultiplied alpha; SetOverlayRaw may expect straight alpha, so watch for dark edges).
 - [ ] Hand frame on a headset: check the projection convention (OpenVR raw top/bottom), trigger thresholds, outline position/size, and calibrate VRChat's mirror crop; consider defaulting calibration per headset.
-- [ ] Hand frame: optional SteamVR action bindings instead of legacy GetControllerState (phase 5).
-- [ ] VR overlay phase 5: SteamVR action manifest + bindings.
+- [ ] Headset: switch on "Use SteamVR's controller bindings" and check that the pointer, hand frame and Playspace Shift react, and that KitsuNexus shows up under SteamVR → Settings → Controllers.
 - [ ] Headset checks: wrist offset/angle, alert distance/size, text readability, panel sizes, and how grabbing and moving a panel feels.
 - [ ] Verify on a real headset: SteamVR frame timing (Advanced Frame Timing) with the HUD overlay on, before/after; and that the overlay still updates when the HUD changes.
 - [ ] Desktop HUD is a transparent always-on-top window over VRChat; on some GPUs that can stop the game using independent flip and add latency. Measure in desktop mode with PresentMon.
@@ -45,8 +45,6 @@ Moved here from [docs/VRCHAT_FEATURE_ROADMAP.md](docs/VRCHAT_FEATURE_ROADMAP.md)
 
 ### HUD & overlays
 
-- [ ] Push-to-talk / voice translation with microphone consent
-- [ ] Script-created windows in an isolated, permission-controlled sandbox
 - [ ] In-headset input only after proper native OpenVR interaction testing
 - [ ] Verify desktop HUD windows, saved geometry, history and opt-out behavior on Windows; no SteamVR hardware required for desktop testing.
 - [ ] Exclusive fullscreen, mixed-DPI monitor movement and restart persistence need further runtime coverage. Use windowed/borderless VRChat for this desktop overlay.
@@ -59,27 +57,7 @@ Moved here from [docs/VRCHAT_FEATURE_ROADMAP.md](docs/VRCHAT_FEATURE_ROADMAP.md)
 - [~] Login, TOTP/email verification and sign-out reviewed in code; a live check is pending
 - [~] Recovery-code support, encrypted multi-account profiles, safe account switching (1.0.86; live check pending)
 - [~] Group details, membership, posts and join requests (1.0.86; live check pending); write actions only when the API permits
-- [~] Group ban/unban, roles and audit logs with explicit permissions and confirmation (1.0.86; live check pending). Instance moderation is not started
-- [ ] No cross-account leakage; no external telemetry or unexpected network destinations
-
-### Worlds and players
-
-- [~] Player notes and previous names done; alias-safe IDs, name matching and data retention controls
-- [ ] List the open instances of a found world
-
-### Avatars and OSC
-
-- [ ] Import and sync own favourite avatars using permitted API operations
-- [ ] Provider plug-in interface with explicit opt-in, licence checks and per-provider throttling
-- [ ] Search metadata across user-authorised public avatar sources
-- [ ] Chatbox typing indicator and optional voice activity
-
-### Backup and sharing
-
-- [ ] Restore the visit history from a backup (it is saved in the file but not read back)
-- [ ] Signed share packs with manifest validation; reject executable scripts by default
-
----
+- [~] Group ban/unban, roles, audit logs and closing group instances, with explicit permissions and confirmation (1.0.86; live check pending)
 
 ## Security
 
@@ -92,7 +70,6 @@ Moved here from [docs/VRCHAT_FEATURE_ROADMAP.md](docs/VRCHAT_FEATURE_ROADMAP.md)
 - [~] Safety lists: avatar ids other players wear. VRChat's log does not include them; amplitude.cache (VRChat's analytics queue) now supplies avatarId + targetUserId for the events that carry them (e.g. Moderation_ShowUserAvatar / ResetShowUserAvatarToDefault). Confirm against a real populated cache which other event types include avatar ids — the cache is emptied on each upload, so it was empty when this was written. A 90-minute watch of the cache during 1.0.86 work caught nothing, so this is still open.
 - Still open from: Main window runs without Node (1.0.86): page modules served by `modules/security/pageModules.js`, Node work in `modules/security/pageHost.js`, script policy in index.html, and renderer.js markup checked for unescaped values.
   - [ ] Check in a packaged build with real hardware: Bluetooth heart rate, microphone/screen capture, KAT text and avatar scaling in VRChat.
-  - [ ] `saveSetting`/`getSetting` still accept almost any key from the page (only VRChat logins are blocked), so API keys stay readable there. Give secrets their own write-only calls.
 
 ---
 
@@ -121,7 +98,8 @@ Moved here from [docs/VRCHAT_FEATURE_ROADMAP.md](docs/VRCHAT_FEATURE_ROADMAP.md)
 
 ### System & settings
 
-- [ ] New cloud TTS engines (Gemini TTS, Unreal Speech, Cartesia, Fish Audio, LMNT, Speechify, Hume, Murf) follow each vendor's documented REST API and are unit-tested for clear no-key errors, but none was exercised with a real key — confirm each with a key before relying on it. Same for the self-hosted TTS presets' default ports/voices (Orpheus 5005, Chatterbox 4123, AllTalk 7851).
+- [ ] Crash on quit inside Electron 42.11 (`VideoCaptureManager::DisconnectClient`, null pointer) when a real camera was opened shortly before, for example by the Face & Hands tab reading its modes. Seen about 1 time in 3 in test runs, never with a fake camera. `will-quit` in main.js now waits 0.4 s for captures to end; confirm with a real webcam by opening that tab and quitting a few times.
+- [ ] New cloud TTS engines (Gemini TTS, Unreal Speech, Cartesia, Fish Audio, Speechify, Murf) follow each vendor's documented REST API and are unit-tested for clear no-key errors, but none was exercised with a real key — confirm each with a key before relying on it. Same for the self-hosted TTS presets' default ports/voices (Orpheus 5005, Chatterbox 4123, AllTalk 7851).
 - Note: not added (checked live): Pollinations TTS (402, now paid), LLM7 keyless (now needs a free key, added as free-key instead).
 - [ ] StreamElements TTS: speech now needs the account JWT (sent as `Authorization: Bearer`). Confirm with a real token that Bearer is the accepted form; if StreamElements rejects it, check their current API docs for the key format.
 - [ ] Lens overlay: verify live with VRChat running (window capture → GetWindowRect mapping, multi-monitor, DPI scaling other than 100%). Checked so far with real screenshots fed through the pipeline + the overlay window on the primary display.
@@ -184,6 +162,7 @@ all feed into.
 
 ## ☁️ Cloud backend (kitsunexus-server)
 
+
 New sibling project at `NekoSuneAPPS/kitsunexus-server/` (own repo, not part of this one) — a
 website + backend for accounts, device pairing, cloud-synced Favorites, and (eventually) the
 NekoSuneAPPS Discord bot merged in. Electron app stays fully functional offline; all of this is
@@ -195,9 +174,6 @@ opt-in cloud sync on top, not a replacement for local-first Favorites.
   `NekoSuneAPPS/server` project (its Discord bot is fully absorbed) and remove its
   `feature/discord-backend-server` CI — don't delete `server/` until the merged version has run
   for real with a live Discord app configured.
-- [ ] `sequelize.sync({ alter: true })` is used instead of real migrations while the schema is
-  still moving fast — fine for a single self-hosted instance now, but switch to migrations
-  before this ever holds other people's data (register system).
 
 ---
 
@@ -213,7 +189,7 @@ opt-in cloud sync on top, not a replacement for local-first Favorites.
 
 ### VR / heavy ⚠️ (need native or large deps — can't test in sandbox)
 
-- [ ] **Playspace Shift** — ⚠️ needs native VR input (grip/stick) — same OpenVR helper.
+- [ ] Headset: try **Playspace Shift** (Overlay → VR Overlay → "Playspace Shift and buttons"). Check that the world follows your hand, the boundary walls stay on the real walls, "Put me back" works, and that closing KitsuNexus while shifted puts you back.
 - [~] **VR gear battery**: batteries, low-battery warnings, base stations, tracked/connected state and "headset on your head" are read from SteamVR itself (`openvrApi.devices()`, never starts SteamVR). Tested with stand-in devices and with SteamVR closed; check the values with a real headset on.
 
 ---
@@ -229,18 +205,6 @@ opt-in cloud sync on top, not a replacement for local-first Favorites.
   free-text custom params, Instance info (Create/Join/Local/None, Create shares one instance
   across every profile launched together), Launch / Launch-all (2s stagger). Auto-detects the
   VRChat exe via the registered `vrchat://` protocol handler, with a manual Browse override.
-
----
-
-## 🌐 Localization
-
-- [~] **Coverage is partial by design** — this pass only tags the sidebar nav, common
-  buttons, and the newly-added Avatar Scaling / Translator / Live Typing / language-picker UI.
-  The rest of the app (300–500+ static strings in `index.html`, 400+ dynamic
-  `setText`/template-literal call sites in `renderer.js`) is still hardcoded English. Sweeping
-  it incrementally (tag more `data-i18n`, wrap more dynamic strings in `t()`) is ongoing work —
-  add more locales here too as requested (a handful more beyond the initial 7 were flagged as
-  wanted).
 
 ---
 
@@ -261,4 +225,3 @@ opt-in cloud sync on top, not a replacement for local-first Favorites.
 
 - Note: no alerts for portals placed by other players. VRChat writes no placement line to its log (a live partner test showed only inventory lookups and portal-destroy events), so they can't be detected reliably.
 
-- [ ] HUD FPS tile: needs a reliable FPS source (VRChat does not write it to its log).

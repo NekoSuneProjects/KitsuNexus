@@ -507,9 +507,12 @@ function openWidgets (names) {
 }
 // The SteamVR overlay's panels (vrPanelManager) also need music/lyrics collected,
 // even when the desktop HUD is closed. Set via setExternalDemand().
+// Custom widgets do the same under their own name, so one can't switch off the other.
 let externalDemand = { music: false, lyrics: false }
-function setExternalDemand (demand = {}) {
-  const next = { music: !!demand.music, lyrics: !!demand.lyrics }
+const demands = new Map()
+function setExternalDemand (demand = {}, source = 'vr') {
+  demands.set(source, { music: !!demand.music, lyrics: !!demand.lyrics })
+  const next = { music: [...demands.values()].some(d => d.music), lyrics: [...demands.values()].some(d => d.lyrics) }
   if (next.music !== externalDemand.music || next.lyrics !== externalDemand.lyrics) { externalDemand = next; feedRevision++ }
 }
 // Other receivers of HUD data (the SteamVR overlay), called with the merged data.
@@ -541,4 +544,4 @@ function moveToDisplay (index) {
   return { ok: true, display: index }
 }
 
-module.exports = { setHotkeys, widgetList, setWidget, setExternalDemand, onBroadcast, moveToDisplay, openWidgets, collectionState, openEditor: () => inputMode(true), ownsSender, showDesktop, configureDesktop, hideDesktop, getVrSurface, closeVrSurface, broadcast, state, setBoundsCallback, setOptionsCallback }
+module.exports = { lastData: () => lastData, setHotkeys, widgetList, setWidget, setExternalDemand, onBroadcast, moveToDisplay, openWidgets, collectionState, openEditor: () => inputMode(true), ownsSender, showDesktop, configureDesktop, hideDesktop, getVrSurface, closeVrSurface, broadcast, state, setBoundsCallback, setOptionsCallback }

@@ -59,6 +59,11 @@ function readFavorites (rows) {
   }))
 }
 
+function readHistory (rows) {
+  const text = v => typeof v === 'string' ? v.slice(0, 1000) : ''
+  return (Array.isArray(rows) ? rows : []).filter(r => isObject(r) && Number.isFinite(r.ts) && r.ts > 0 && typeof r.type === 'string' && r.type).map(r => ({ ts: r.ts, type: r.type.slice(0, 40), name: text(r.name), detail: text(r.detail), world: text(r.world), world_id: text(r.world_id), group_id: text(r.group_id) }))
+}
+
 // Throws with a readable message when the file isn't a usable backup.
 function readBackup (text) {
   let data
@@ -67,7 +72,7 @@ function readBackup (text) {
   // Files from before version 2 have no format or version.
   if (Number(data.version) > VERSION) throw new Error('This backup was made by a newer KitsuNexus. Update the app first.')
   const settings = Object.fromEntries(Object.entries(data.settings).filter(([k]) => !NEVER.has(k) && !UNSAFE.has(k)))
-  return { settings, favorites: readFavorites(data.favorites), createdAt: typeof data.createdAt === 'string' ? data.createdAt : '' }
+  return { settings, favorites: readFavorites(data.favorites), history: readHistory(data.history), createdAt: typeof data.createdAt === 'string' ? data.createdAt : '' }
 }
 
 // Backup values win, but a secret the backup doesn't have keeps its value from this PC.

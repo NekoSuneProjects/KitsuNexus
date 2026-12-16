@@ -9,7 +9,7 @@ const crypto = require('node:crypto')
 
 const source = fs.readFileSync(path.join(__dirname, '../modules/favorites/cloudSync.js'), 'utf8')
 
-function createClient (request) {
+function createClient (request, extra = {}) {
   const values = {
     'cloudSync.baseUrl': 'https://first.example', 'cloudSync.token': 'first-token',
     'cloudSync.deviceId': 'first-device', 'cloudSync.enabled': true,
@@ -31,6 +31,7 @@ function createClient (request) {
     AbortSignal,
     URLSearchParams,
     console,
+    ...extra,
   }, { filename: 'cloudSync.js' })
   return { client: mod.exports, values }
 }
@@ -87,4 +88,16 @@ test('unlink uses authenticated POST and ignores stale responses', async () => {
   const result = await pending
   assert.equal(result.ok, false)
   assert.equal(values['cloudSync.token'], 'new-token')
+})
+
+test('a big sync goes out in small pieces and waits when the server says "too many"', async () => {
+  const sent = []; let busy = true
+  const { client } = createClient(async (url, options) => {
+    if (sent.length === 1 && busy) { busy = false; return { status: 429, ok: false, headers: new Headers({ 'retry-after': '1' }) } }
+    sent.push(options.body); return { status: 200, ok: true, headers: new Headers() }
+  }, { Buffer, setTimeout: fn => fn() })
+  const items = Array.from({ length: 1000 }, (_, i) => ({ worldId: 'wrld_' + i, worldName: 'é'.repeat(100) }))
+  assert.equal((await client.pushInParts('https://x', {}, 'visits', items)).ok, true)
+  assert.ok(sent.length > 1 && sent.every(body => Buffer.byteLength(body) < 100e3))
+  assert.deepEqual(sent.flatMap(body => JSON.parse(body).visits), items)
 })

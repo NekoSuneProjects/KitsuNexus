@@ -7,7 +7,8 @@
 //   setWidth(handle, meters)                setTransform(handle, anchor, matrix12)
 //   show(handle)                            hide(handle)
 //   setFrame(handle, image)                 (image: Electron NativeImage from 'paint')
-// Off-screen pages come from `createSurface(panel)`; the default makes an
+//   setSharedFrame(handle, textureInfo)     (optional; a GPU texture from 'paint')
+// Off-screen pages come from `createSurface(panel, shared)`; the default makes an
 // offscreen BrowserWindow. Tests pass fakes for both.
 
 const path = require('path')
@@ -19,8 +20,16 @@ const SURFACE_FPS = 10
 // Fit-to-content: a panel's page keeps its width, its height follows the content
 // within these bounds (the manifest's resHeight is the maximum).
 const MIN_PANEL_HEIGHT = 80
+// How long a painted GPU texture is kept after the copy was started.
+const SHARED_HOLD_MS = 50
 
-function defaultCreateSurface (panel) {
+// Pages can only be painted into GPU textures while Chromium itself draws with the graphics
+// card ("Use graphics card for tracking", off by default).
+function canShareTextures () {
+  try { return process.platform === 'win32' && /^enabled/.test(require('electron').app.getGPUFeatureStatus().gpu_compositing) } catch (_) { return false }
+}
+
+function defaultCreateSurface (panel, shared) {
   const { BrowserWindow } = require('electron')
   const win = new BrowserWindow({
     width: panel.resWidth,
@@ -30,7 +39,7 @@ function defaultCreateSurface (panel) {
     transparent: true,
     backgroundColor: '#00000000',
     webPreferences: {
-      offscreen: true,
+      offscreen: shared ? { useSharedTexture: true } : true,
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: false,
@@ -48,10 +57,11 @@ function defaultCreateSurface (panel) {
   return win
 }
 
-function createVrPanelManager ({ backend, createSurface = defaultCreateSurface, loadStore = () => null, saveStore = () => {}, onStatus = () => {}, setIntervalFn = setInterval, clearIntervalFn = clearInterval } = {}) {
+function createVrPanelManager ({ backend, createSurface = defaultCreateSurface, shareTextures = canShareTextures, loadStore = () => null, saveStore = () => {}, onStatus = () => {}, setIntervalFn = setInterval, clearIntervalFn = clearInterval } = {}) {
   if (!backend) throw new Error('VR panel manager needs a backend.')
   let store = layoutLib.normalizeStore(loadStore())
   let running = false
+  let shared = false // pages painted into GPU textures
   let timer = null
   let lastData = {}
   // id -> { panel, surface, handle, dirty, frame }
@@ -103,15 +113,44 @@ function createVrPanelManager ({ backend, createSurface = defaultCreateSurface, 
   function makeEntry (panel) {
     const handle = backend.createOverlay(`KitsuNexus.${panel.id}`, `KitsuNexus ${panel.title}`)
     let surface
-    try { surface = createSurface(panel) } catch (err) { backend.destroyOverlay(handle); throw err }
+    try { surface = createSurface(panel, shared) } catch (err) { backend.destroyOverlay(handle); throw err }
     const entry = { panel, surface, handle, dirty: false, frame: null, height: panel.resHeight }
-    surface.webContents.on('paint', (_event, _dirtyRect, image) => { entry.frame = image; entry.dirty = true })
+    surface.webContents.on('paint', (event, _dirtyRect, image) => {
+      if (event?.texture) return sharedFrame(entry, event.texture)
+      entry.frame = image; entry.dirty = true
+    })
     return entry
+  }
+
+  function sharedFrame (entry, texture) {
+    const release = () => { try { texture.release() } catch (_) {} }
+    // A page being closed or replaced may still paint once; pop-ups (select lists) are separate.
+    const current = live.get(entry.panel.id) === entry || alertEntry === entry
+    if (!shared || !current || texture.textureInfo.widgetType === 'popup') return release()
+    try {
+      backend.setSharedFrame(entry.handle, texture.textureInfo)
+      setTimeout(release, SHARED_HOLD_MS)
+    } catch (err) {
+      release()
+      // For example two graphics cards: go back to normal images for every panel.
+      shared = false
+      console.warn('[VR overlay] GPU frames are off:', err.message)
+      setImmediate(reopen)
+    }
+  }
+
+  function reopen () {
+    if (!running) return
+    for (const id of [...live.keys()]) closeLive(id)
+    if (lastAlert && alertEntry) showAlert(lastAlert)
+    try { sync() } catch (err) { status({ error: err.message }) }
   }
 
   // Mirror of the desktop join-alert window: payload shows it, null hides it.
   // One page per alert, like the desktop window (its preload listens once).
+  let lastAlert = null
   function showAlert (alert) {
+    lastAlert = alert
     if (alertEntry) { destroyEntry(alertEntry); alertEntry = null }
     if (!running || !alert) return
     const entry = alertEntry = makeEntry(ALERT_PANEL)
@@ -157,6 +196,7 @@ function createVrPanelManager ({ backend, createSurface = defaultCreateSurface, 
   function start () {
     if (running) return
     running = true
+    shared = !!backend.setSharedFrame && shareTextures()
     try { sync() } catch (err) { stop(); throw err }
     timer = setIntervalFn(pushFrames, FRAME_INTERVAL_MS)
   }

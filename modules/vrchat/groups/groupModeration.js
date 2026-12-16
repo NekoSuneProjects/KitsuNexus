@@ -1,5 +1,6 @@
 // modules/vrchat/groups/groupModeration.js
-// Group moderation through VRChat's own API: bans, kicks, join requests, roles, audit log.
+// Group moderation through VRChat's own API: bans, kicks, join requests, roles, open
+// instances, audit log.
 // Rules (docs/VRCHAT_FEATURE_ROADMAP.md): every action re-checks your permission with
 // VRChat first, batches are capped, spaced out, stoppable and end at the first rate limit,
 // and the window asks before anything is sent. MAIN process.
@@ -9,11 +10,12 @@ const PERMISSIONS = {
   kick: 'group-members-remove',
   requests: 'group-invites-manage', accept: 'group-invites-manage', reject: 'group-invites-manage', block: 'group-invites-manage',
   addRole: 'group-roles-assign', removeRole: 'group-roles-assign',
+  instances: 'group-instance-manage', closeInstance: 'group-instance-manage',
   audit: 'group-audit-view'
 }
 const PERMISSION_LABELS = {
   'group-bans-manage': 'Manage group bans', 'group-members-remove': 'Remove group members',
-  'group-invites-manage': 'Manage group invites', 'group-roles-assign': 'Assign group roles', 'group-audit-view': 'View audit log'
+  'group-invites-manage': 'Manage group invites', 'group-roles-assign': 'Assign group roles', 'group-audit-view': 'View audit log', 'group-instance-manage': 'Manage group instances'
 }
 const MAX_BATCH = 25
 const GAP_MS = 1500
@@ -21,6 +23,9 @@ const PAGE = 50
 const isId = (value, prefix) => new RegExp(`^${prefix}_[0-9a-zA-Z-]{8,}$`).test(String(value || ''))
 // Very old accounts have short ids without a prefix.
 const isUser = value => isId(value, 'usr') || /^[0-9a-zA-Z]{10}$/.test(String(value || ''))
+
+// "wrld_…:12345~group(grp_…)~…", and only of this group.
+const isInstanceOf = (groupId, value) => /^wrld_[0-9a-zA-Z-]{8,}:[\w~().@+-]+$/.test(String(value || '')) && String(value).includes(`~group(${groupId})`)
 
 const can = (permissions, action) => permissions.includes('*') || permissions.includes(PERMISSIONS[action])
 
@@ -54,6 +59,17 @@ function createGroupModeration ({ core, onProgress = () => {}, sleep = ms => new
   })
   const PATHS = { members: 'members', bans: 'bans', requests: 'requests', audit: 'auditLogs' }
   async function list (groupId, what, offset = 0) {
+    if (what === 'instances' && isId(groupId, 'grp')) {
+      const r = await core.request('GET', `${groupUrl(groupId)}/instances`, undefined, undefined, 'Could not load the open instances')
+      if (!r.ok) return r.status === 403 ? denied(what) : { ok: false, error: r.error }
+      const rows = (Array.isArray(r.data) ? r.data : []).filter(x => x && isInstanceOf(groupId, x.location))
+      return {
+        ok: true,
+        more: false,
+        next: rows.length,
+        items: rows.map(x => ({ id: x.location, name: `${(x.world && x.world.name) || 'World'} #${String(x.location).split(':')[1].split('~')[0]}`, players: Number(x.memberCount) || 0, icon: '', roleIds: [] }))
+      }
+    }
     if (!isId(groupId, 'grp') || !PATHS[what]) return { ok: false, error: 'Nothing to list' }
     const start = Math.max(0, Math.floor(Number(offset) || 0))
     const r = await core.request('GET', `${groupUrl(groupId)}/${PATHS[what]}`, { n: PAGE, offset: start }, undefined, `Could not load ${what}`)
@@ -80,6 +96,8 @@ function createGroupModeration ({ core, onProgress = () => {}, sleep = ms => new
       case 'accept': return core.request('PUT', `${g}/requests/${u}`, undefined, { action: 'accept' }, 'Accept failed')
       case 'reject': return core.request('PUT', `${g}/requests/${u}`, undefined, { action: 'reject' }, 'Reject failed')
       case 'block': return core.request('PUT', `${g}/requests/${u}`, undefined, { action: 'reject', block: true }, 'Block failed')
+      // Without hardClose: nobody new can join, the people inside are not thrown out.
+      case 'closeInstance': return core.request('DELETE', `/instances/${u}`, undefined, undefined, 'Closing the instance failed')
       case 'addRole': return core.request('PUT', `${g}/members/${u}/roles/${encodeURIComponent(roleId)}`, undefined, undefined, 'Adding the role failed')
       case 'removeRole': return core.request('DELETE', `${g}/members/${u}/roles/${encodeURIComponent(roleId)}`, undefined, undefined, 'Removing the role failed')
     }
@@ -87,11 +105,13 @@ function createGroupModeration ({ core, onProgress = () => {}, sleep = ms => new
 
   async function act ({ groupId, action, userIds, roleId } = {}) {
     if (job) return { ok: false, error: 'Another group action is still running' }
-    if (!PERMISSIONS[action] || ['bans', 'requests', 'audit'].includes(action)) return { ok: false, error: 'Unknown action' }
+    if (!PERMISSIONS[action] || ['bans', 'requests', 'instances', 'audit'].includes(action)) return { ok: false, error: 'Unknown action' }
     const ids = [...new Set((Array.isArray(userIds) ? userIds : []).map(String))]
-    if (!ids.length) return { ok: false, error: 'Pick at least one person' }
-    if (ids.length > MAX_BATCH) return { ok: false, error: `At most ${MAX_BATCH} people at once` }
-    if (ids.some(id => !isUser(id))) return { ok: false, error: 'One of those is not a user ID' }
+    if (!ids.length) return { ok: false, error: 'Pick at least one entry' }
+    if (ids.length > MAX_BATCH) return { ok: false, error: `At most ${MAX_BATCH} at once` }
+    if (action === 'closeInstance') {
+      if (ids.some(id => !isInstanceOf(groupId, id))) return { ok: false, error: 'One of those is not an instance of this group' }
+    } else if (ids.some(id => !isUser(id))) return { ok: false, error: 'One of those is not a user ID' }
     if (/Role$/.test(action) && !isId(roleId, 'grol')) return { ok: false, error: 'Pick a role first' }
     const current = job = { stop: false }
     const done = []; const failed = []

@@ -567,6 +567,7 @@
           <div class="muted" style="margin-top:6px;font-size:.72rem" data-i18n="liveTyping.previewLabel">Preview (what VRChat will show):</div>
           <pre id="liveTypingPreview" style="background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:8px; white-space:pre-wrap; min-height:24px; font-size:.85rem"></pre>
           <label class="switch" style="margin-top:8px"><input type="checkbox" id="liveTypingTranslate"> <span data-i18n="liveTyping.translateLabel">Translate before sending (uses Translator settings)</span></label>
+          <label class="switch" style="margin-top:6px"><input type="checkbox" id="liveTypingBubble" checked> <span>Show the typing bubble above your head while you type</span></label>
           <div class="row" style="margin-top:6px"><label for="liveTypingLang" style="margin:0">Translate to</label><select id="liveTypingLang" style="flex:1"></select></div>
         </div>
 
@@ -855,7 +856,7 @@
                 <option value="10">10 minutes</option>
               </select>
             </div>
-            <div><label>SOS webhook URL <span class="muted" style="font-size:.7rem">(Discord, optional - sends the replay clip)</span></label><input type="text" id="assistantSosWebhook" placeholder="https://discord.com/api/webhooks/..." /></div>
+            <div><label>SOS webhook URL <span class="muted" style="font-size:.7rem">(Discord, optional - sends the replay clip)</span></label><input type="password" autocomplete="off" id="assistantSosWebhook" placeholder="https://discord.com/api/webhooks/..." /></div>
           </div>
           <div class="row" style="margin-top:10px;gap:8px">
             <button class="btn" id="assistantToggle">Start listening</button>
@@ -1101,6 +1102,25 @@
           <div class="row" style="margin-top:10px"><button class="btn" id="sttToggle">Start listening</button></div>
           <div class="muted" id="sttStatus" style="margin-top:8px;font-size:.78rem">Stopped</div>
           <div class="muted" id="sttLastText" style="margin-top:4px;font-size:.78rem"></div>
+        </div>
+
+        <div class="card" id="pttCard">
+          <h3>🎙 Push-to-talk translation</h3>
+          <div class="muted" style="font-size:.75rem;margin-bottom:8px">Hold a key, speak, let go: your words are translated and sent. Uses the speech engine chosen above and your Translator settings.</div>
+          <label class="switch"><input type="checkbox" id="pttEnabled"> Push-to-talk on</label>
+          <label class="switch" style="margin-top:8px"><input type="checkbox" id="pttConsent"> <span id="pttConsentText">I allow KitsuNexus to use my microphone while I hold the key</span></label>
+          <div class="row" style="margin-top:8px"><button class="btn ghost" id="pttRecord">Choose key</button><span id="pttKey" class="muted">No key chosen</span></div>
+          <div class="grid cols-2" style="margin-top:8px">
+            <div><label>Microphone</label><select id="pttMic"><option value="">System default</option></select></div>
+            <div><label>I speak</label><select id="pttLanguage"><option value="auto">Auto-detect</option></select></div>
+            <div><label>Translate into</label><select id="pttTarget"></select></div>
+          </div>
+          <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:14px">
+            <label class="switch" style="margin:0"><input type="checkbox" id="pttToChatbox" checked> Send to chatbox</label>
+            <label class="switch" style="margin:0"><input type="checkbox" id="pttSpeak"> Read the translation aloud (TTS settings)</label>
+          </div>
+          <div class="muted" id="pttStatus" style="margin-top:8px;font-size:.78rem"></div>
+          <div class="muted" id="pttLast" style="margin-top:4px;font-size:.78rem"></div>
         </div>
 
         <div class="card">
@@ -1560,7 +1580,7 @@
           </div>
           <div class="card">
             <h3>KitsuNexus Desktop HUD <span class="pill" id="desktopHudState">off</span></h3>
-            <div class="muted" style="font-size:.72rem;margin-bottom:8px">Game-attached HUD for windowed or borderless VRChat. Follows the game and hides when you switch away.</div>
+            <div class="muted" style="font-size:.72rem;margin-bottom:8px">Game-attached HUD for windowed or borderless VRChat. Follows the game and hides when you switch away. The FPS tile appears when RivaTuner Statistics Server (comes with MSI Afterburner) is running and measuring VRChat.</div>
             <button class="btn" id="desktopHudEdit">Open HUD controls</button><button class="btn" id="desktopHudToggle">Start desktop HUD</button>
             <label style="display:block;margin-top:8px"><input type="checkbox" id="desktopHudClickThrough"> Click-through (disable to move or resize)</label>
             <div style="margin-top:8px"><button class="btn" id="hudExportJson">Export world JSON</button> <button class="btn" id="hudExportCsv">Export world CSV</button></div>
@@ -1576,6 +1596,13 @@
               <div class="muted" id="hudHotkeyOut" style="margin-top:6px;font-size:.76rem" role="status"></div>
             </details>
             <div id="desktopHudOut" class="muted" style="margin-top:8px">Stopped</div>
+          </div>
+          <div class="card" id="widgetsCard">
+            <h3>🧩 Custom widgets</h3>
+            <div class="muted" style="font-size:.72rem;margin-bottom:6px">Small always-on-top windows made by you or someone else with HTML. Each one runs locked away from your computer: no internet, no files, no camera or microphone, and it only sees the data you allow. If its files change, KitsuNexus asks you again.</div>
+            <div class="row" style="gap:8px;flex-wrap:wrap"><button id="widgetsFolder" class="btn ghost">📂 Open widgets folder</button><button id="widgetsExample" class="btn ghost">➕ Add the example</button><button id="widgetsRefresh" class="btn ghost">🔄 Refresh</button></div>
+            <div id="widgetsList" style="margin-top:8px"></div>
+            <div id="widgetsOut" class="muted" style="margin-top:6px"></div>
           </div>
           <div class="card">
             <h3>🥽 VR Overlay <span class="pill" id="vrOverlayState">off</span> <span class="muted" style="font-size:.68rem">(experimental)</span></h3>
@@ -1595,6 +1622,14 @@
               <label class="switch" style="margin-top:8px"><input type="checkbox" id="vrLayoutFavorite"> Start VR with this layout</label>
               <div id="vrLayoutPanels" style="display:grid;gap:6px;margin-top:8px"></div>
               <div id="vrLayoutOut" class="muted" role="status" style="margin-top:6px;font-size:.76rem"></div>
+            </details>
+            <details style="margin-top:10px"><summary style="cursor:pointer">Playspace Shift and buttons</summary>
+              <label class="switch" style="margin-top:8px"><input type="checkbox" id="vrShiftEnable"> Playspace Shift: pull yourself through the world</label>
+              <div class="muted" style="font-size:.72rem;margin-top:4px">Press the grip button twice (Index: the A button), keep holding it and move your hand. SteamVR's boundary walls stay on your real walls. Not yet tested on a headset, so clear some space around you the first time.</div>
+              <label class="switch" style="margin-top:8px"><input type="checkbox" id="vrShiftVertical" checked> Also up and down</label>
+              <button class="btn ghost" id="vrShiftReset">Put me back</button>
+              <label class="switch" style="margin-top:8px"><input type="checkbox" id="vrSteamBindings"> Use SteamVR's controller bindings</label>
+              <div class="muted" style="font-size:.72rem;margin-top:4px">Lets you pick other buttons in SteamVR → Settings → Controllers. Takes effect the next time the overlay starts. Turn it off if the pointer stops clicking.</div>
             </details>
             <div id="vrOverlayOut" class="muted" style="margin-top:10px">Stopped</div>
           </div>
@@ -2188,15 +2223,22 @@
       <!-- AVATARS BROWSE -->
       <section id="avatars" class="tabpanel">
         <div class="card">
-          <h3>🧍 Avatar Search <span class="muted" style="font-size:.72rem">(avtrdb + custom providers)</span></h3>
+          <h3>🧍 Avatar Search <span class="muted" style="font-size:.72rem">(public avatar databases)</span></h3>
           <div class="row">
-            <select id="avProvider" style="max-width:170px"></select>
             <input type="text" id="avQuery" placeholder="Search avatars…" />
             <button class="btn" id="avSearch">Search</button>
           </div>
-          <label style="margin-top:8px">Add custom provider <span class="muted" style="font-size:.7rem">(URL with {query} and {page})</span></label>
+          <label style="margin-top:8px">Search in <span class="muted" style="font-size:.7rem">(your search words are sent to each site you tick; these sites are not run by VRChat)</span></label>
+          <div class="row" id="avSources" style="flex-wrap:wrap;gap:12px"></div>
+          <div class="grid cols-2" style="margin-top:8px">
+            <div><label>Works on</label><select id="avPlatform"><option value="">Any platform</option><option value="pc">PC</option><option value="android">Quest / Android</option><option value="ios">iOS</option></select></div>
+            <div><label>Filter the results</label><input type="text" id="avFilter" placeholder="Name, author or description…" /></div>
+          </div>
+          <label style="margin-top:8px">Add your own source <span class="muted" style="font-size:.7rem">(URL with {query} and, if it has pages, {page})</span></label>
           <div class="row"><input type="text" id="avCustomUrl" placeholder="https://your-server/search/{query}?page={page}" /><button class="btn ghost" id="avAddProvider">Add</button></div>
+          <div id="avOut" class="muted" style="margin-top:8px;font-size:.78rem"></div>
           <div id="avResults" style="margin-top:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px"><div class="muted">Search an avatar database. Click a result to view, wear, or favourite.</div></div>
+          <button class="btn ghost" id="avMore" style="margin-top:10px;display:none">Show more</button>
         </div>
       </section>
 
@@ -2225,6 +2267,7 @@
           <div class="fav-toolbar" id="favToolbar" style="display:none">
             <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="favSelectAll" /> Select all</label>
             <span class="muted grow" id="favSelectedCount">0 selected</span>
+            <button class="btn ghost" id="favCopyAll" style="padding:5px 12px;font-size:.75rem;display:none" title="Adds what isn't there yet. Nothing is removed from VRChat.">⬇ Copy these to Local</button>
             <button class="btn ghost" id="favBulkMoveCloud" style="padding:5px 12px;font-size:.75rem;display:none">☁ Move selected to Cloud</button>
             <button class="btn ghost" id="favBulkRestore" style="padding:5px 12px;font-size:.75rem;display:none">🎮 Restore selected to VRChat</button>
             <button class="btn danger" id="favBulkRemove" style="padding:5px 12px;font-size:.75rem">Remove selected</button>
@@ -2316,6 +2359,8 @@
             <button class="btn" id="histRefresh">Refresh</button>
             <button class="btn ghost" id="histImport" title="Import history from an existing VRCX install">Import VRCX</button>
             <button class="btn danger" id="histClear">Clear</button>
+            <label for="histKeep" style="margin:0">Keep</label>
+            <select id="histKeep" style="max-width:150px"><option value="0">Everything</option><option value="365">1 year</option><option value="180">6 months</option><option value="90">3 months</option><option value="30">1 month</option></select>
           </div>
           <div id="histHeatmap" style="margin:12px 0"></div>
           <div id="histList" class="muted" style="margin-top:10px;max-height:520px;overflow:auto;font-size:.82rem">Loading…</div>
@@ -2768,10 +2813,22 @@
           <div id="modList" class="muted" style="margin-top:8px">Log in on the VRChat tab.</div>
         </div>
         <div class="card">
+          <h3>🎁 Share packs</h3>
+          <div class="muted" style="font-size:.75rem;margin-bottom:8px">Share parts of your setup as a file, or use someone else's. Packs hold only the parts below: never keys, logins, notes, scripts or programs.</div>
+          <div id="packKinds" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6px"></div>
+          <div class="grid cols-2" style="margin-top:8px">
+            <div><label>Pack name</label><input type="text" id="packTitle" maxlength="80" placeholder="My chatbox setup" /></div>
+            <div><label>Your name in the pack <span class="muted" style="font-size:.7rem">(optional)</span></label><input type="text" id="packAuthor" maxlength="60" /></div>
+          </div>
+          <div class="row" style="margin-top:8px"><button class="btn" id="packExport">Save a pack</button><button class="btn ghost" id="packOpen">Open a pack…</button></div>
+          <div id="packPreview" style="margin-top:8px"></div>
+          <div class="muted" id="packOut" style="margin-top:6px;font-size:.78rem"></div>
+        </div>
+        <div class="card">
           <h3>💾 Backup &amp; data</h3>
           <div class="row"><button class="btn" id="dataExport">Export data</button><button class="btn ghost" id="dataImport">Import data</button></div>
           <label class="switch" style="margin-top:8px"><input type="checkbox" id="dataSecrets"> Include API keys and passwords in the export</label>
-          <div class="muted" id="dataOut" style="margin-top:6px;font-size:.78rem">Export your settings and history to a JSON file. Importing restores the settings only. Logins are never exported.</div>
+          <div class="muted" id="dataOut" style="margin-top:6px;font-size:.78rem">Export your settings, history and Local Favorites to a JSON file. Importing brings them back. Logins are never exported.</div>
           <button class="btn ghost" id="dataUndo" style="display:none;margin-top:6px">Undo last import</button>
           <div class="row" style="margin-top:8px"><button class="btn ghost" id="favExport">Export favorites</button><button class="btn ghost" id="favImport">Import favorites</button></div>
           <div class="muted" id="favOut" style="margin-top:4px;font-size:.75rem">Backup your favorite worlds &amp; friends to JSON, or restore from a backup.</div>

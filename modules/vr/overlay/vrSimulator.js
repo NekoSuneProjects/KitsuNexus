@@ -151,6 +151,7 @@ function withSimulatedControllers (api, sim) {
       }
       return out
     },
+    grip: index => (handOf(index) ? false : api.system.grip(index)),
     trigger: index => (handOf(index) ? sim.trigger(handOf(index)) : api.system.trigger(index)),
     haptic: (index, micros) => (handOf(index) ? sim.buzz(handOf(index), micros) : api.system.haptic(index, micros))
   }

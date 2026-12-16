@@ -12,7 +12,8 @@ const { OVERLAY_FIELDS, SYSTEM_FIELDS } = require('../modules/vr/overlay/openvrF
 test('struct sizes match the Windows C layout SteamVR writes into', () => {
   // HmdMatrix34_t float[3][4]; TrackedDevicePose_t 48+12+12+4+1+1 -> 80;
   // VRControllerState_t uint32 + pad + 2x uint64 + 5x {float,float} -> 64.
-  assert.deepEqual(api.structSizes(), { HmdMatrix34: 48, TrackedDevicePose: 80, ControllerState: 64 })
+  const { HmdMatrix34, TrackedDevicePose, ControllerState } = api.structSizes()
+  assert.deepEqual([HmdMatrix34, TrackedDevicePose, ControllerState], [48, 80, 64])
 })
 
 test('generated tables: the methods we call exist, in the header order', () => {

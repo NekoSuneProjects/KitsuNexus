@@ -48,6 +48,10 @@ and CHANGELOG for code, TODO-ICONS for icons), and say what you could not check.
      (use today's actual date), leaving `## Unreleased` empty above it for the next round.
    - Then commit and push as instructed.
 
+**New text in the interface:** add a new label or button text in `index.html` to all 11 files in
+`modules/i18n/phrases/` (key: the exact English text, without a leading icon). Text that is missing there just
+stays English.
+
 **On a release branch that isn't merged yet** (e.g. `release/1.0.86`), everything stays in that version:
 write changelog entries straight into its `## [x.y.z]` section instead of `## Unreleased`, and don't bump
 the version.

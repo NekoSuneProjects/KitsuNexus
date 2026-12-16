@@ -70,8 +70,9 @@ function buildScript (root, entry) {
 }
 
 // Before app 'ready'.
-function registerScheme (protocol) {
-  protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true } }])
+// Electron takes this list only once, so other modules' schemes come along.
+function registerScheme (protocol, others = []) {
+  protocol.registerSchemesAsPrivileged([SCHEME, ...others].map(scheme => ({ scheme, privileges: { standard: true, secure: true } })))
 }
 // After app 'ready'.
 function serve (protocol, root) {

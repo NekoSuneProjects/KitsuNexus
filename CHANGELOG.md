@@ -6,6 +6,22 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [1.0.86] - 2026-12-01
 
 ### Added
+- **Much more of the app is translated** in German, Spanish, French, Portuguese, Russian, Japanese, Chinese, Korean, Polish, Dutch and Italian: buttons, labels, headings, common messages and the main explanations. Some longer texts are still English. The translations were not checked by native speakers, so please report odd ones.
+- **Playspace Shift** (Overlay → VR Overlay): press the grip twice, hold it and pull yourself through the world. SteamVR's boundary walls stay where your real walls are. Experimental and not yet tried on a headset; off by default.
+- **SteamVR controller bindings** for the VR overlay: pick your own buttons in SteamVR. Experimental; off by default.
+- **Custom widgets** (HUD page): put your own or someone else's small HTML window on your desktop, showing your world, players, music, heart rate or FPS. Each widget is locked away: no internet, no files, no microphone or camera, and it only sees what you allow. Change its files and KitsuNexus asks again. There is an example to start from.
+- **Push-to-talk voice translation** (Translation tab): hold a key, speak, and your words are translated for the chatbox or read aloud. KitsuNexus asks before it uses your microphone and tells you where the recording goes. It only listens while you hold the key.
+- **Share packs** (Backup card): share chatbox lines, statuses, your theme, worlds and avatars as one signed file. You see what is inside and who signed it before anything is added. Packs can't contain scripts.
+- **FPS on the HUD**: shows VRChat's frame rate if RivaTuner (comes with MSI Afterburner) is running.
+- **Avatar search across several databases at once**, with platform and text filters, ratings and the
+  source of each result. You choose which sites get your search words, and can remove your own sources.
+- **Group moderation: close your group's open instances** to new people. Not tried on a live group yet.
+- **Choose how long history is kept** (History tab → Keep): everything, or the last 1 to 12 months.
+- **Open instances on a world's page**, with player counts and an "Invite me" button.
+- **Typing bubble**: VRChat shows the "…" above your head while you use Live Typing (you can turn it off)
+  and while Speech-to-Text translates for the chatbox.
+- **Copy your VRChat favourites to Local Favorites** without removing them from VRChat.
+- **Restoring a backup brings your history back too.**
 - **VR overlay: move panels with your controller.** Press "Move" on the wrist bar, hold the trigger
   on a panel and carry it where you want it. Not checked on a real headset yet.
 - **VR overlay: saved layouts.** Save, switch, resize and delete panel layouts under
@@ -264,6 +280,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   kitsunexus.nekosunevr.co.uk; the device token is never sent to any other server.
 
 ### Changed
+- **The VR overlay uses much less CPU** when "Use graphics card for tracking" is on (Face, Hands & Body tab): panels are copied on the graphics card instead of going through the processor. If your PC can't do that, it quietly uses the old way.
+- **Saved API keys are hidden from the app's own page.** A key box shows dots for a saved key; type to
+  replace it, or delete to remove it. Your saved keys keep working.
 - **Current default AI models.** Several providers had switched off the model KitsuNexus used (Gemini,
   Groq, Cerebras, NVIDIA, SambaNova, Novita). Saved settings that still use one move to a current
   model and keep your key.
@@ -278,12 +297,25 @@ This project follows [Semantic Versioning](https://semver.org/).
   until you scroll to them.
 
 ### Removed
+- **Two avatar databases**: avtr.zip's old address is gone and WorldBalancer refuses apps like this one.
 - **GitHub Models** as an AI provider, because GitHub closed it. If you used it, the app switches to
   the free Pollinations provider.
 - **LMNT and Hume voices.** Both services have shut down. If you used one, the app goes back to the
   Windows voice.
 
 ### Fixed
+- KitsuNexus could crash while closing if a camera had just been used. It now waits a moment for the camera to close.
+- Cloud Sync failed for big favourite lists and long world histories. They are now sent in small pieces.
+- **Avatar search showed an error by default**, because avtrdb had moved to a new address.
+- **After switching VRChat accounts**, notifications, groups and open pages of the first account could
+  still show, and the second account asked VRChat about the first one's groups.
+- **A page opened while another app had focus could stay blank.**
+- **Clicking a name in your history could open a stranger's profile** when that player had renamed, or
+  someone else had used the name. The exact person is now found by ID.
+- **"Players met"** now lists each person once, even after a rename.
+- **The History heatmap** only counted the newest 1,000 entries.
+- **Favourite worlds and avatars past the first 100** were not shown.
+- **Backups held only the newest 1,000 history entries.** They now hold all of them.
 - **Friends missing from long lists.** When VRChat left out more than 60 friends, the rest never
   appeared. They are now added over the next refreshes.
 - **VRChat news didn't load in the installed app.** The package that reads the feed was missing from

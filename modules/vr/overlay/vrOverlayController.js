@@ -25,6 +25,8 @@ function createVrOverlayController ({
   createBackend = a => require('./vrOverlayBackend').createOpenVrBackend(a),
   // Extra features that run while the overlay is on (the hand frame): (api, ctx) -> { start, stop }
   createServices = () => [],
+  // SteamVR's own button bindings (vrBindings.js), when the user wants them.
+  setUpInput = () => {},
   // Laser pointer (vrPointer.js): aim at a panel, pull the trigger to click it.
   createPointer = (a, opts) => require('./vrPointer').createVrPointer({ api: a, ...opts }),
   // Simulated controllers (vrSimulator.js) for testing without hardware.
@@ -82,6 +84,8 @@ function createVrOverlayController ({
     try {
       api.init()
       vrApi = api
+      let inputError = ''
+      try { setUpInput(api) } catch (err) { inputError = `${err.message}. Using the standard buttons.` }
       if (simulate()) {
         sim = createSimulator()
         vrApi = wrapApi(api, sim)
@@ -112,7 +116,7 @@ function createVrOverlayController ({
       for (const svc of services) svc.start()
       timer = setIntervalFn(() => { try { backend?.refreshAnchors() } catch (err) { onStatus({ running: true, error: err.message }) } }, ANCHOR_REFRESH_MS)
       if (sim && openSimWindow) simWindow = openSimWindow()
-      onStatus({ running: true, simulated: !!sim })
+      onStatus({ running: true, simulated: !!sim, ...(inputError && { error: inputError }) })
     } catch (err) {
       teardown()
       throw err
@@ -268,6 +272,7 @@ function createVrOverlayController ({
   return {
     init (win, statusCb) { mainWindow = win || null; if (typeof statusCb === 'function') onStatus = statusCb },
     showCard,
+    resetPlayspace () { for (const svc of services) svc.resetPlayspace?.() },
     layout,
     handleSim,
     isSimulated: () => !!sim,
@@ -310,6 +315,15 @@ function createHandsFrame (api, ctx, settings) {
   })
 }
 
+function createPlayspace (api, ctx, settings) {
+  const shift = require('../playspaceShift').createPlayspaceShift({
+    api,
+    getSettings: () => ({ enabled: settings.get('playspaceShift.enabled', false) === true, vertical: settings.get('playspaceShift.vertical', true) !== false }),
+    onError: ctx.onError
+  })
+  return { start: () => shift.start(), stop: () => shift.stop(), resetPlayspace: () => shift.reset() }
+}
+
 // The desktop window for simulated controllers (vrSimulator.html).
 function openSimWindow () {
   const path = require('path')
@@ -339,7 +353,12 @@ function createDefault () {
     joinAlerts: require('./joinAlertWindow'),
     loadStore: () => settings.get(STORE_KEY, null),
     saveStore: store => settings.set(STORE_KEY, store),
-    createServices: (api, ctx) => [createHandsFrame(api, ctx, settings)],
+    createServices: (api, ctx) => [createHandsFrame(api, ctx, settings), createPlayspace(api, ctx, settings)],
+    setUpInput: api => {
+      if (settings.get('vrOverlay.steamvrBindings', false) !== true) return
+      const bindings = require('./vrBindings')
+      api.useBindings(bindings.writeManifest(require('path').join(require('electron').app.getPath('userData'), 'steamvr-input')), bindings)
+    },
     simulate: () => !!settings.get(SIM_KEY, false),
     openSimWindow
   })
@@ -359,6 +378,7 @@ module.exports = {
   handlePanelSize: (...a) => get().handlePanelSize(...a),
   showCard: card => get().showCard(card),
   layout: request => get().layout(request),
+  resetPlayspace: () => get().resetPlayspace(),
   handleSim: (...a) => get().handleSim(...a),
   getState: () => get().getState()
 }

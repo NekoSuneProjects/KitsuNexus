@@ -9,6 +9,8 @@ html.app-hidden *::after,
 html.app-unfocused *,
 html.app-unfocused *::before,
 html.app-unfocused *::after { animation-play-state:paused !important; }
+/* A page opened while another app has focus must not stay stuck at the start of its fade-in. */
+html.app-unfocused .tabpanel.active { animation:none !important; }
 html.app-hidden .xmas-snow { display:none !important; }
 
 /* ---- Reduce motion: nothing moves, nothing falls ---- */

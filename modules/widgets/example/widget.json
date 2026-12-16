@@ -1,0 +1,9 @@
+{
+  "name": "Example widget",
+  "version": "1.0.0",
+  "author": "KitsuNexus",
+  "description": "Shows your world and the current song. Copy this folder to start your own.",
+  "width": 320,
+  "height": 170,
+  "permissions": ["world", "music"]
+}

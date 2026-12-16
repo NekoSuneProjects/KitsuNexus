@@ -10,7 +10,7 @@ const { blobToBase64 } = require('../../../ui/bytes')
 // the RENDERER process (needs the DOM/Web Audio APIs for capture+decode).
 
 class DesktopSttController {
-  constructor ({ transcribeCloud, transcribeLocal, translate, sendChatboxMessage, speakText, onUpdate = () => {}, getDisplayMedia } = {}) {
+  constructor ({ transcribeCloud, transcribeLocal, translate, sendChatboxMessage, setTyping, speakText, onUpdate = () => {}, getDisplayMedia } = {}) {
     if (typeof transcribeCloud !== 'function' || typeof transcribeLocal !== 'function') {
       throw new TypeError('DesktopSttController requires transcribeCloud and transcribeLocal callbacks')
     }
@@ -18,6 +18,7 @@ class DesktopSttController {
     this.transcribeLocal = transcribeLocal
     this.translate = typeof translate === 'function' ? translate : null
     this.sendChatboxMessage = typeof sendChatboxMessage === 'function' ? sendChatboxMessage : null
+    this.setTyping = typeof setTyping === 'function' ? setTyping : () => {}
     this.speakText = typeof speakText === 'function' ? speakText : null
     this.onUpdate = onUpdate
     this.getDisplayMedia = getDisplayMedia || (constraints => navigator.mediaDevices.getDisplayMedia(constraints))
@@ -113,6 +114,23 @@ class DesktopSttController {
     return rendered.getChannelData(0)
   }
 
+  // Any recording, with the engine chosen here (push-to-talk uses this for your own voice).
+  async transcribeBlob (blob, language = 'auto') {
+    let result
+    if (this.config.engine === 'local') {
+      const samples = await this.decodeTo16kMono(blob)
+      result = await this.transcribeLocal({ samples, model: this.config.localModel, language })
+    } else {
+      const audioBase64 = await blobToBase64(blob)
+      result = await this.transcribeCloud({
+        audioBase64, mimeType: blob.type,
+        provider: this.config.cloudProvider, baseUrl: this.config.cloudBaseUrl, apiKey: this.config.cloudApiKey, model: this.config.cloudModel,
+        language
+      })
+    }
+    return String(result?.text || '').trim()
+  }
+
   async transcribeNow () {
     if (this.busy) return this.getState()
     this.busy = true
@@ -125,22 +143,7 @@ class DesktopSttController {
       this.status = 'Transcribing…'
       this.emit('transcribing')
 
-      let text = ''
-      if (this.config.engine === 'local') {
-        const samples = await this.decodeTo16kMono(blob)
-        const result = await this.transcribeLocal({ samples, model: this.config.localModel, language: this.config.sourceLang })
-        text = result?.text || ''
-      } else {
-        const audioBase64 = await blobToBase64(blob)
-        const result = await this.transcribeCloud({
-          audioBase64, mimeType: blob.type,
-          provider: this.config.cloudProvider, baseUrl: this.config.cloudBaseUrl, apiKey: this.config.cloudApiKey, model: this.config.cloudModel,
-          language: this.config.sourceLang
-        })
-        text = result?.text || ''
-      }
-
-      text = String(text || '').trim()
+      const text = await this.transcribeBlob(blob, this.config.sourceLang)
       if (!text) {
         this.status = 'Heard nothing'
         this.emit('no-speech')
@@ -151,7 +154,9 @@ class DesktopSttController {
       this.status = `Heard: ${text.slice(0, 80)}`
       let translated = ''
       if (this.translate) {
-        try { translated = await this.translate(text) } catch (_) { translated = '' }
+        // VRChat's typing bubble: something was heard and its translation is on the way.
+        if (this.config.toChatbox) this.setTyping(true)
+        try { translated = await this.translate(text) } catch (_) { translated = '' } finally { if (this.config.toChatbox) this.setTyping(false) }
       }
       this.lastTranslated = translated
 

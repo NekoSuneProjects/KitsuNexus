@@ -16,11 +16,12 @@
 
 const fs = require('fs')
 const path = require('path')
-const { SYSTEM_VERSION, SYSTEM_FIELDS, OVERLAY_VERSION, OVERLAY_FIELDS } = require('./openvrFnTables')
+const { SYSTEM_VERSION, SYSTEM_FIELDS, OVERLAY_VERSION, OVERLAY_FIELDS, CHAPERONE_VERSION, CHAPERONE_FIELDS, INPUT_VERSION, INPUT_FIELDS } = require('./openvrFnTables')
 
 const APP_TYPE_OVERLAY = 2
 const APP_TYPE_BACKGROUND = 3 // only connects when SteamVR is already running; never starts it
 const ORIGIN_STANDING = 1
+const ORIGIN_RAW = 2 // the real room, whatever the standing zero is set to
 const HMD_INDEX = 0
 const INVALID_INDEX = 0xFFFFFFFF
 const MAX_DEVICES = 64
@@ -29,6 +30,7 @@ const EYE = { left: 0, right: 1 }
 // ETrackedDeviceClass and the ETrackedDeviceProperty values read by devices().
 const DEVICE_CLASS = { 1: 'hmd', 2: 'controller', 3: 'tracker', 4: 'base-station' }
 const PROP = { modelNumber: 1001, isCharging: 1011, battery: 1012, hasBattery: 1026 }
+const GRIP_BIT = 1n << 2n // k_EButton_Grip; on Index controllers this is the A button
 const TRIGGER_AXIS = 1 // legacy input: rAxis[1] is the trigger on every SteamVR controller
 
 let koffi = null
@@ -79,6 +81,25 @@ const OVERLAY_SIGS = {
   SetOverlayTexture: 'int __stdcall SetOverlayTextureFn(uint64_t ulOverlayHandle, void *pTexture)'
 }
 
+const CHAPERONE_SIGS = {
+  RevertWorkingCopy: 'void __stdcall RevertWorkingCopyFn()',
+  GetWorkingCollisionBoundsInfo: 'bool __stdcall GetWorkingCollisionBoundsInfoFn(void *pQuadsBuffer, _Inout_ uint32_t *punQuadsCount)',
+  GetWorkingStandingZeroPoseToRawTrackingPose: 'bool __stdcall GetWorkingStandingZeroPoseToRawTrackingPoseFn(void *pmat)',
+  SetWorkingCollisionBoundsInfo: 'void __stdcall SetWorkingCollisionBoundsInfoFn(void *pQuadsBuffer, uint32_t unQuadsCount)',
+  SetWorkingStandingZeroPoseToRawTrackingPose: 'void __stdcall SetWorkingStandingZeroPoseToRawTrackingPoseFn(void *pMat)',
+  ShowWorkingSetPreview: 'void __stdcall ShowWorkingSetPreviewFn()',
+  HideWorkingSetPreview: 'void __stdcall HideWorkingSetPreviewFn()'
+}
+const INPUT_SIGS = {
+  SetActionManifestPath: 'int __stdcall SetActionManifestPathFn(const char *pchActionManifestPath)',
+  GetActionSetHandle: 'int __stdcall GetActionSetHandleFn(const char *pchActionSetName, _Out_ uint64_t *pHandle)',
+  GetActionHandle: 'int __stdcall GetActionHandleFn(const char *pchActionName, _Out_ uint64_t *pHandle)',
+  GetInputSourceHandle: 'int __stdcall GetInputSourceHandleFn(const char *pchInputSourcePath, _Out_ uint64_t *pHandle)',
+  UpdateActionState: 'int __stdcall UpdateActionStateFn(void *pSets, uint32_t unSizeOfVRSelectedActionSet_t, uint32_t unSetCount)',
+  GetDigitalActionData: 'int __stdcall GetDigitalActionDataFn(uint64_t action, void *pActionData, uint32_t unActionDataSize, uint64_t ulRestrictToDevice)',
+  GetAnalogActionData: 'int __stdcall GetAnalogActionDataFn(uint64_t action, void *pActionData, uint32_t unActionDataSize, uint64_t ulRestrictToDevice)'
+}
+
 let types = null
 function getTypes () {
   if (types) return types
@@ -94,7 +115,14 @@ function getTypes () {
   const ControllerState = k.struct('VRControllerState_t', {
     unPacketNum: 'uint32_t', ulButtonPressed: 'uint64_t', ulButtonTouched: 'uint64_t', rAxis: k.array(ControllerAxis, 5)
   })
-  types = { HmdMatrix34, TrackedDevicePose, ControllerState }
+  const AnalogAction = k.struct('InputAnalogActionData_t', {
+    bActive: 'bool', activeOrigin: 'uint64_t', x: 'float', y: 'float', z: 'float', deltaX: 'float', deltaY: 'float', deltaZ: 'float', fUpdateTime: 'float'
+  })
+  const DigitalAction = k.struct('InputDigitalActionData_t', { bActive: 'bool', activeOrigin: 'uint64_t', bState: 'bool', bChanged: 'bool', fUpdateTime: 'float' })
+  const ActiveActionSet = k.struct('VRActiveActionSet_t', {
+    ulActionSet: 'uint64_t', ulRestrictedToDevice: 'uint64_t', ulSecondaryActionSet: 'uint64_t', unPadding: 'uint32_t', nPriority: 'int32_t'
+  })
+  types = { HmdMatrix34, TrackedDevicePose, ControllerState, AnalogAction, DigitalAction, ActiveActionSet }
   return types
 }
 
@@ -199,7 +227,7 @@ let texturesFailed = false
 function shutdown () {
   if (textures) { try { textures.dispose() } catch (_) {} textures = null }
   texturesFailed = false
-  sys = null; ovl = null
+  sys = null; ovl = null; chaperone = null; actions = null
   if (fn) { try { fn.shutdown() } catch (_) {} }
 }
 
@@ -249,6 +277,12 @@ const overlay = {
     const rgba = format === 'bgra' ? swapRedBlue(Buffer.from(pixels)) : pixels
     check(ovl.SetOverlayRaw(handle, rgba, width, height, 4), 'SetOverlayRaw')
     return 'raw'
+  },
+  // A page Electron painted on the graphics card: copied there, without the CPU.
+  setShared (handle, ntHandle, width, height, format = 'bgra') {
+    need()
+    textures ||= require('./d3dTextures').createTexturePool({ koffi: getKoffi })
+    check(ovl.SetOverlayTexture(handle, textures.copyShared(handle, ntHandle, width, height, format)), 'SetOverlayTexture')
   }
 }
 
@@ -257,19 +291,95 @@ function swapRedBlue (buf) {
   return buf
 }
 
-function readPoses (s, indices) {
+function readPoses (s, indices, origin = ORIGIN_STANDING) {
   const { TrackedDevicePose } = getTypes()
   const k = getKoffi()
   const size = k.sizeof(TrackedDevicePose)
   const count = Math.max(...indices) + 1
   const buf = Buffer.alloc(size * count)
-  s.GetDeviceToAbsoluteTrackingPose(ORIGIN_STANDING, 0, buf, count)
+  s.GetDeviceToAbsoluteTrackingPose(origin, 0, buf, count)
   const out = {}
   for (const i of indices) {
     const p = k.decode(buf, i * size, TrackedDevicePose)
     out[i] = { valid: !!p.bPoseIsValid, connected: !!p.bDeviceIsConnected, matrix: Array.from(p.mDeviceToAbsoluteTracking.m) }
   }
   return out
+}
+
+function controllerState (deviceIndex) {
+  const { ControllerState } = getTypes()
+  const k = getKoffi()
+  const size = k.sizeof(ControllerState)
+  const buf = Buffer.alloc(size)
+  return sys.GetControllerState(deviceIndex, buf, size) ? k.decode(buf, ControllerState) : null
+}
+
+// SteamVR action bindings (vrBindings.js), only when the user turned them on. Once an app sets
+// a manifest, GetControllerState stops working for it, so it's one or the other.
+let actions = null // { table, names: { point, shift }, hands: { left, right }, set }
+function useBindings (manifest, { SET, ACTIONS }) {
+  need()
+  const table = getTable(INPUT_VERSION, INPUT_FIELDS, INPUT_SIGS, 'IVRInput')
+  const ask = (method, name) => {
+    const out = [0n]
+    const code = table[method](name, out)
+    if (code) throw new Error(`SteamVR input: ${name} failed (error ${code})`)
+    return out[0]
+  }
+  const code = table.SetActionManifestPath(manifest)
+  if (code) throw new Error(`SteamVR did not accept the controller bindings (error ${code})`)
+  const { ActiveActionSet } = getTypes()
+  const k = getKoffi()
+  const set = Buffer.alloc(k.sizeof(ActiveActionSet))
+  k.encode(set, ActiveActionSet, { ulActionSet: ask('GetActionSetHandle', SET), ulRestrictedToDevice: 0n, ulSecondaryActionSet: 0n, unPadding: 0, nPriority: 0 })
+  actions = {
+    table,
+    set,
+    names: { point: ask('GetActionHandle', ACTIONS.point), shift: ask('GetActionHandle', ACTIONS.shift) },
+    hands: { left: ask('GetInputSourceHandle', '/user/hand/left'), right: ask('GetInputSourceHandle', '/user/hand/right') }
+  }
+}
+function readAction (name, deviceIndex) {
+  const hand = ['left', 'right'].find(h => sys.GetTrackedDeviceIndexForControllerRole(ROLE[h]) === deviceIndex)
+  if (!hand) return null
+  const { table, set, names, hands } = actions
+  if (table.UpdateActionState(set, set.length, 1)) return null
+  const type = name === 'point' ? getTypes().AnalogAction : getTypes().DigitalAction
+  const buf = Buffer.alloc(getKoffi().sizeof(type))
+  const code = table[name === 'point' ? 'GetAnalogActionData' : 'GetDigitalActionData'](names[name], buf, buf.length, hands[hand])
+  const data = code ? null : getKoffi().decode(buf, type)
+  return data?.bActive ? data : null
+}
+
+// The play area, for Playspace Shift (modules/vr/playspaceShift.js). Only ever a preview: this
+// never calls CommitWorkingCopy, so the room setup saved on disk can't change.
+let chaperone = null
+const floats = list => Buffer.from(Float32Array.from(list).buffer)
+const playspace = {
+  read () {
+    need()
+    chaperone ||= getTable(CHAPERONE_VERSION, CHAPERONE_FIELDS, CHAPERONE_SIGS, 'IVRChaperoneSetup')
+    chaperone.RevertWorkingCopy()
+    const zero = Buffer.alloc(48)
+    if (!chaperone.GetWorkingStandingZeroPoseToRawTrackingPose(zero)) throw new Error('SteamVR has no room setup yet')
+    const count = [0]
+    chaperone.GetWorkingCollisionBoundsInfo(null, count) // asks how many walls there are
+    const walls = Buffer.alloc(48 * Math.min(count[0], 1024))
+    if (walls.length) { count[0] = walls.length / 48; if (!chaperone.GetWorkingCollisionBoundsInfo(walls, count)) throw new Error('SteamVR did not give its boundary') }
+    const list = buf => Array.from({ length: buf.length / 4 }, (_, i) => buf.readFloatLE(i * 4))
+    return { zero: list(zero), walls: list(walls) }
+  },
+  write ({ zero, walls }) {
+    need()
+    chaperone.SetWorkingStandingZeroPoseToRawTrackingPose(floats(zero))
+    if (walls.length) chaperone.SetWorkingCollisionBoundsInfo(floats(walls), walls.length / 12)
+    chaperone.ShowWorkingSetPreview()
+  },
+  restore () {
+    if (!chaperone || !sys) return
+    chaperone.HideWorkingSetPreview()
+    chaperone.RevertWorkingCopy()
+  }
 }
 
 const system = {
@@ -280,14 +390,16 @@ const system = {
   },
   // Poses for the headset and the given device indices, in standing space.
   poses (indices = [HMD_INDEX]) { need(); return readPoses(sys, indices) },
+  rawPoses (indices) { need(); return readPoses(sys, indices, ORIGIN_RAW) },
   trigger (deviceIndex) {
     need()
-    const { ControllerState } = getTypes()
-    const k = getKoffi()
-    const size = k.sizeof(ControllerState)
-    const buf = Buffer.alloc(size)
-    if (!sys.GetControllerState(deviceIndex, buf, size)) return 0
-    return k.decode(buf, ControllerState).rAxis[TRIGGER_AXIS].x || 0
+    if (actions) return readAction('point', deviceIndex)?.x || 0
+    return controllerState(deviceIndex)?.rAxis[TRIGGER_AXIS].x || 0
+  },
+  grip (deviceIndex) {
+    need()
+    if (actions) return !!readAction('shift', deviceIndex)?.bState
+    return (BigInt(controllerState(deviceIndex)?.ulButtonPressed || 0) & GRIP_BIT) !== 0n
   },
   projectionRaw (eye = 'left') {
     need()
@@ -338,9 +450,7 @@ const devices = () => withConnection(() => readDevices(sys))
 
 // Struct sizes, for the tests: they must match the C layout SteamVR writes into.
 function structSizes () {
-  const { HmdMatrix34, TrackedDevicePose, ControllerState } = getTypes()
-  const k = getKoffi()
-  return { HmdMatrix34: k.sizeof(HmdMatrix34), TrackedDevicePose: k.sizeof(TrackedDevicePose), ControllerState: k.sizeof(ControllerState) }
+  return Object.fromEntries(Object.entries(getTypes()).map(([name, type]) => [name, getKoffi().sizeof(type)]))
 }
 
-module.exports = { HMD_INDEX, findOpenVrDll, isAvailable, init, shutdown, isConnected, overlay, system, devices, readDevices, structSizes, bindTable, SYSTEM_SIGS, OVERLAY_SIGS }
+module.exports = { HMD_INDEX, findOpenVrDll, isAvailable, init, shutdown, isConnected, overlay, system, playspace, useBindings, devices, readDevices, structSizes, bindTable, SYSTEM_SIGS, OVERLAY_SIGS, CHAPERONE_SIGS, INPUT_SIGS }

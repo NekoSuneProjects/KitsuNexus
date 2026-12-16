@@ -57,6 +57,19 @@ test('group moderation: sends the documented requests', async () => {
   ])
 })
 
+test('group moderation: lists and closes only instances of this group', async () => {
+  const own = `wrld_33333333-cccc:123~group(${GROUP})~groupAccessType(members)~region(eu)`
+  const other = 'wrld_33333333-cccc:9~group(grp_99999999-zzzz)~region(eu)'
+  const { mod, sent } = fakeGroup(['group-instance-manage'], () => ({ ok: true, data: [{ location: own, memberCount: 7, world: { name: 'Pub' } }, { location: other }] }))
+  const list = await mod.list(GROUP, 'instances')
+  assert.deepEqual(list.items.map(i => [i.id, i.name, i.players]), [[own, 'Pub #123', 7]])
+  assert.equal((await mod.act({ groupId: GROUP, action: 'closeInstance', userIds: [other] })).ok, false)
+  assert.equal((await mod.act({ groupId: GROUP, action: 'closeInstance', userIds: [own] })).done.length, 1)
+  assert.deepEqual([sent[1].method, sent[1].url], ['DELETE', '/instances/' + encodeURIComponent(own)])
+  const { mod: none } = fakeGroup(['group-bans-manage'])
+  assert.match((await none.act({ groupId: GROUP, action: 'closeInstance', userIds: [own] })).error, /Manage group instances/)
+})
+
 test('group moderation: batches are capped, spaced, protect you and the owner, and stop on a rate limit', async () => {
   const many = Array.from({ length: 26 }, (_, i) => `usr_${String(i).padStart(8, '0')}`)
   const a = fakeGroup(['*'])

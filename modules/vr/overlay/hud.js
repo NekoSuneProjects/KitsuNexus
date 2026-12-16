@@ -308,9 +308,9 @@ window.kitsunexusHud.onData(state => {
   }
   if (!state || typeof state !== 'object') return
   if ((prefs.fps || widgetMode === 'tiles') && Object.prototype.hasOwnProperty.call(state, 'fps')) {
-    const fps = Number(state.fps)
-    if (!fpsSupplied && Number.isFinite(fps)) { fpsSupplied = true; renderPrefs() }
-    document.getElementById('fps').textContent = Number.isFinite(fps) && fps >= 0 && fps <= 1000 ? Math.round(fps) + ' FPS' : 'Unavailable'
+    const supplied = Number.isFinite(state.fps) && state.fps >= 0 && state.fps <= 1000
+    if (supplied !== fpsSupplied) { fpsSupplied = supplied; renderPrefs() }
+    document.getElementById('fps').textContent = supplied ? Math.round(state.fps) + ' FPS' : 'Unavailable'
   }
   if ((prefs.status || widgetMode === 'tiles') && Object.prototype.hasOwnProperty.call(state, 'status')) document.getElementById('hudStatus').textContent = short(state.status, 'Unknown')
   if ((prefs.lyrics || widgetMode === 'lyrics') && Object.prototype.hasOwnProperty.call(state, 'lyrics')) document.getElementById('lyricsText').textContent = short(state.lyrics, 'Waiting for a track…')

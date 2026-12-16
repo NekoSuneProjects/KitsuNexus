@@ -46,6 +46,11 @@ function createOpenVrBackend (api) {
       if (!width || !height) return
       api.overlay.setImage(handle, image.toBitmap(), width, height, 'bgra')
     },
+    // With graphics acceleration on, 'paint' brings a GPU texture instead of an image.
+    setSharedFrame (handle, info) {
+      const { width, height } = info.codedSize
+      api.overlay.setShared(handle, info.handle.ntHandle, width, height, info.pixelFormat)
+    },
     // Called about once a second: attach hand panels whose controller turned on late.
     refreshAnchors () {
       let attached = 0

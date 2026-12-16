@@ -515,18 +515,18 @@ async function getMutualFriends (id) { const r = await core.request('GET', `/use
 // exists on the plain Favorite record from /favorites, so fetch that in parallel and merge by id
 // (same approach VRCX uses).
 async function favoriteGroupTags (type, fallback) {
-  const r = await core.request('GET', '/favorites', { type, n: 100 }, undefined, 'Could not load favorites')
+  const r = await pageMyContent('/favorites', { type }, 100, 'Could not load favorites')
   const tags = {}
-  if (r.ok && Array.isArray(r.data)) for (const f of r.data) tags[f.favoriteId] = (f.tags && f.tags[0]) || fallback
+  if (r.ok) for (const f of r.items) tags[f.favoriteId] = (f.tags && f.tags[0]) || fallback
   return tags
 }
 async function getFavoriteWorlds () {
-  const [favRes, tags] = await Promise.all([core.request('GET', '/worlds/favorites', { n: 100 }, undefined, 'Could not load favorites'), favoriteGroupTags('world', 'worlds1')])
-  return favRes.ok && Array.isArray(favRes.data) ? { ok: true, worlds: favRes.data.map(w => ({ id: w.id, name: w.name, image: w.thumbnailImageUrl || w.imageUrl, visits: w.visits, favorites: w.favorites, group: tags[w.id] || w.favoriteGroup || Array.isArray(w.favoriteGroups) && w.favoriteGroups[0] || 'worlds1' })) } : { ok: false, error: favRes.error }
+  const [favRes, tags] = await Promise.all([pageMyContent('/worlds/favorites', {}, 100, 'Could not load favorites'), favoriteGroupTags('world', 'worlds1')])
+  return favRes.ok ? { ok: true, worlds: favRes.items.map(w => ({ id: w.id, name: w.name, image: w.thumbnailImageUrl || w.imageUrl, visits: w.visits, favorites: w.favorites, group: tags[w.id] || w.favoriteGroup || Array.isArray(w.favoriteGroups) && w.favoriteGroups[0] || 'worlds1' })) } : { ok: false, error: favRes.error }
 }
 async function getFavoriteAvatars () {
-  const [favRes, tags] = await Promise.all([core.request('GET', '/avatars/favorites', { n: 100 }, undefined, 'Could not load favorite avatars'), favoriteGroupTags('avatar', 'avatars1')])
-  return favRes.ok && Array.isArray(favRes.data) ? { ok: true, avatars: favRes.data.map(a => ({ id: a.id, name: a.name, image: a.thumbnailImageUrl || a.imageUrl, releaseStatus: a.releaseStatus, group: tags[a.id] || a.favoriteGroup || Array.isArray(a.favoriteGroups) && a.favoriteGroups[0] || 'avatars1' })) } : { ok: false, error: favRes.error }
+  const [favRes, tags] = await Promise.all([pageMyContent('/avatars/favorites', {}, 100, 'Could not load favorite avatars'), favoriteGroupTags('avatar', 'avatars1')])
+  return favRes.ok ? { ok: true, avatars: favRes.items.map(a => ({ id: a.id, name: a.name, image: a.thumbnailImageUrl || a.imageUrl, releaseStatus: a.releaseStatus, group: tags[a.id] || a.favoriteGroup || Array.isArray(a.favoriteGroups) && a.favoriteGroups[0] || 'avatars1' })) } : { ok: false, error: favRes.error }
 }
 async function getFavoriteGroups (type = 'world') { const r = await core.request('GET', '/favorite/groups', { type, n: 25 }, undefined, 'Could not load favorite groups'); return r.ok && Array.isArray(r.data) ? { ok: true, groups: r.data.map(g => ({ name: g.name, displayName: g.displayName })) } : { ok: false, error: r.error } }
 async function getMyGroups () { let id = core.getCurrentUserId(); if (!id) { const u = await fetchUser(); if (!u.ok) return u; id = core.getCurrentUserId() } return getUserGroups(id) }
@@ -535,8 +535,8 @@ function getNotifications () { return core.memo('notifs', 30000, async () => { c
 async function acceptFriendRequest (id) { const r = await simple('PUT', `/auth/user/notifications/${encodeURIComponent(id)}/accept`, undefined, 'Accept failed'); core.invalidate('notifs'); return r.ok ? { ok: true } : r }
 async function hideNotification (id) { const r = await simple('PUT', `/auth/user/notifications/${encodeURIComponent(id)}/hide`, undefined, 'Dismiss failed'); core.invalidate('notifs'); return r.ok ? { ok: true } : r }
 function logout () { clearAccountData(); core.logout() }
-// Pictures can be private to the account that loaded them.
-function clearAccountData () { imageCache.clear() }
+// Pictures can be private to the account that loaded them, and friends belong to one account.
+function clearAccountData () { imageCache.clear(); stragglers.clear() }
 
 module.exports = {
   login, verify2fa, fetchUser, mapStatus, isLoggedIn: core.isLoggedIn, logout, clearAccountData, invalidate: core.invalidate,

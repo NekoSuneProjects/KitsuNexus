@@ -59,4 +59,10 @@ function getStrings (lang) {
   return { ...en, ...loadLocale(lang) }
 }
 
-module.exports = { listLanguages, getStrings }
+// Whole phrases for text without a key, by their English wording (see pageText.js).
+function getPhrases (lang) {
+  if (!listLanguages().some(l => l.code === lang)) return {}
+  try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'phrases', `${lang}.json`), 'utf8')) } catch (_) { return {} }
+}
+
+module.exports = { listLanguages, getStrings, getPhrases }
