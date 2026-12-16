@@ -11,11 +11,17 @@
 
 const axios = require('axios')
 
+// tiktok-live-connector takes ~1 s to load; only require it when TikTok Live is connected.
 let TikTokLiveConnection, WebcastEvent, ControlEvent, SignConfig
-try {
-  ({ TikTokLiveConnection, WebcastEvent, ControlEvent, SignConfig } = require('tiktok-live-connector'))
-} catch (err) {
-  console.warn('tiktok-live-connector not installed yet:', err.message)
+let connectorTried = false
+function loadConnector () {
+  if (connectorTried) return
+  connectorTried = true
+  try {
+    ({ TikTokLiveConnection, WebcastEvent, ControlEvent, SignConfig } = require('tiktok-live-connector'))
+  } catch (err) {
+    console.warn('tiktok-live-connector not installed yet:', err.message)
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -179,6 +185,7 @@ async function connectTikTok (user, listener, signApiKey = '') {
   onUpdate = listener
   username = String(user || '').trim().replace(/^@/, '')
 
+  loadConnector()
   if (!TikTokLiveConnection) {
     state.error = 'tiktok-live-connector not installed (run npm install)'
     emit(); return

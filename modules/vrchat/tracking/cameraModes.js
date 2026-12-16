@@ -62,7 +62,6 @@
   const label = r => `${r.width}×${r.height}${r.label && r.label !== 'max' ? ` (${r.label})` : r.label === 'max' ? ' (camera max)' : ''}`
 
   const api = { STANDARD_RESOLUTIONS, STANDARD_FPS, AUTO, resolutionsFor, fpsFor, autoMode, constraintsFor, label }
-  // Both: the main window has Node integration, so `module` exists there too.
   if (typeof module !== 'undefined' && module.exports) module.exports = api
   if (root && typeof root === 'object') root.KnCameraModes = api
 })(typeof window !== 'undefined' ? window : this)

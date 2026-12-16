@@ -62,7 +62,7 @@ async function fetchLyrics (media, { get = axios.get } = {}) {
         params,
         timeout: 8000,
         maxContentLength: 512 * 1024,
-        headers: { 'User-Agent': 'KitsuNexus/' + require('../../package.json').version + ' (https://github.com/NekoSuneProjects/KitsuNexus)' },
+        headers: { 'User-Agent': require('../diagnostics/userAgent').USER_AGENT },
         validateStatus: s => s === 200 || s === 404
       })
       if (data && typeof data === 'object' && !data.instrumental) {

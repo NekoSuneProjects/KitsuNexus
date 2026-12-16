@@ -12,14 +12,16 @@
 // the shell is created when the first poller starts and released only when the
 // last one stops.
 
-const si = require('systeminformation')
+// systeminformation takes ~1 s to load; required only when a poller first needs the shell.
+let siLib = null
+const si = () => siLib || (siLib = require('systeminformation'))
 
 let refs = 0
 
 function acquireSiShell () {
   if (process.platform !== 'win32') return
   if (refs === 0) {
-    try { si.powerShellStart() } catch (err) { console.warn('siShell start failed:', err.message) }
+    try { si().powerShellStart() } catch (err) { console.warn('siShell start failed:', err.message) }
   }
   refs++
 }
@@ -29,7 +31,7 @@ function releaseSiShell () {
   if (refs === 0) return
   refs--
   if (refs === 0) {
-    try { si.powerShellRelease() } catch (err) { console.warn('siShell release failed:', err.message) }
+    try { si().powerShellRelease() } catch (err) { console.warn('siShell release failed:', err.message) }
   }
 }
 

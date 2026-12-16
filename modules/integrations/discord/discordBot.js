@@ -10,11 +10,18 @@
 //   - reports "call started / ended" from voice-channel join/leave
 // Runs in the MAIN process. Requires the `discord.js` dependency.
 
+// discord.js takes ~2–3 s to load, so it is only required when a bot is actually started
+// (most launches never use the personal bot) — keeps app startup fast.
 let Client, GatewayIntentBits, Events
-try {
-  ({ Client, GatewayIntentBits, Events } = require('discord.js'))
-} catch (err) {
-  console.warn('discord.js not installed yet:', err.message)
+let discordJsTried = false
+function loadDiscordJs () {
+  if (discordJsTried) return
+  discordJsTried = true
+  try {
+    ({ Client, GatewayIntentBits, Events } = require('discord.js'))
+  } catch (err) {
+    console.warn('discord.js not installed yet:', err.message)
+  }
 }
 
 let client = null
@@ -74,6 +81,7 @@ async function startBot (cfg = {}, listener) {
   onUpdate = listener
   token = String(cfg.token || '').trim()
   targetUserId = String(cfg.userId || '').trim()
+  loadDiscordJs()
   if (!Client) { state.error = 'discord.js not installed (run npm install)'; emit(); return { ok: false, error: state.error } }
   if (!token) { state.error = 'No bot token set'; emit(); return { ok: false, error: state.error } }
   if (!targetUserId) { state.error = 'No Discord user ID set'; emit(); return { ok: false, error: state.error } }

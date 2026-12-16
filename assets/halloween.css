@@ -108,6 +108,7 @@ html[data-theme="halloween"] .home-quickbtn:hover {
 html[data-theme="halloween"] .bell,
 html[data-theme="halloween"] select,
 html[data-theme="halloween"] input[type="text"],
+html[data-theme="halloween"] input:not([type]),
 html[data-theme="halloween"] input[type="number"],
 html[data-theme="halloween"] input[type="password"],
 html[data-theme="halloween"] textarea {
@@ -226,7 +227,7 @@ html[data-theme="halloween"] .home-hero > div {
   text-shadow:0 2px 9px #10070e;
 }
 html[data-theme="halloween"] .home-hero::after {
-  content:'☾  ALL HALLOWS’ MONTH  ·  OCT 01 — 31';
+  content:'☾  ALL HALLOWS’ MONTH  ·  OCT 01 - 31';
   position:absolute;
   top:14px;
   left:22px;

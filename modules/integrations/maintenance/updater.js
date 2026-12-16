@@ -21,20 +21,61 @@ const { desktopEndpoint } = require('./serverConfig')
 
 const REPO = 'NekoSuneProjects/KitsuNexus'
 const API = `https://api.github.com/repos/${REPO}/releases/latest`
+// Every release, pre-releases included (the /latest endpoint never returns a pre-release).
+const RELEASES_LIST = `https://api.github.com/repos/${REPO}/releases?per_page=30`
+// Update channels: 'stable' = full releases only; 'nightly' = pre-releases too (whichever of
+// the two is newer, so a nightly user still moves on to a stable release when it comes out).
+const CHANNELS = ['stable', 'nightly']
 const RELEASES_PAGE = `https://github.com/${REPO}/releases`
 const UPDATE_PAYLOAD_ENV = 'KITSUNEXUS_UPDATE_PAYLOAD'
 // Portable Electron helpers can take a while to extract on their first run.
 const UPDATER_READY_TIMEOUT_MS = 120000
 
-// Compare dotted versions; returns >0 if a>b, <0 if a<b, 0 if equal.
+// Compare versions semver-style; returns 1 if a>b, -1 if a<b, 0 if equal. Pre-releases sort
+// before their release: 1.0.87-nightly.2 < 1.0.87-nightly.10 < 1.0.87 < 1.0.88-nightly.1.
+function parseVersion (v) {
+  const s = String(v || '').trim().replace(/^v/i, '').split('+')[0]
+  const dash = s.indexOf('-')
+  const core = (dash < 0 ? s : s.slice(0, dash)).split('.').map(n => parseInt(n, 10) || 0)
+  const pre = dash < 0 ? [] : s.slice(dash + 1).split('.').filter(Boolean)
+  return { core, pre }
+}
 function cmp (a, b) {
-  const pa = String(a).replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0)
-  const pb = String(b).replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0)
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const d = (pa[i] || 0) - (pb[i] || 0)
+  const pa = parseVersion(a); const pb = parseVersion(b)
+  for (let i = 0; i < Math.max(pa.core.length, pb.core.length, 3); i++) {
+    const d = (pa.core[i] || 0) - (pb.core[i] || 0)
     if (d) return d > 0 ? 1 : -1
   }
+  if (!pa.pre.length || !pb.pre.length) return pa.pre.length === pb.pre.length ? 0 : (pa.pre.length ? -1 : 1)
+  for (let i = 0; i < Math.max(pa.pre.length, pb.pre.length); i++) {
+    const x = pa.pre[i]; const y = pb.pre[i]
+    if (x === undefined) return -1
+    if (y === undefined) return 1
+    const nx = /^\d+$/.test(x); const ny = /^\d+$/.test(y)
+    if (nx && ny) { const d = Number(x) - Number(y); if (d) return d > 0 ? 1 : -1; continue }
+    if (nx !== ny) return nx ? -1 : 1 // numeric identifiers sort before alphanumeric ones
+    if (x !== y) return x < y ? -1 : 1
+  }
   return 0
+}
+const isPrereleaseVersion = v => parseVersion(v).pre.length > 0
+
+// The newest release in the list, optionally pre-releases only / full releases only.
+function newestRelease (releases, { prerelease = null } = {}) {
+  let best = null
+  for (const r of releases || []) {
+    if (!r || r.draft || !r.tag_name) continue
+    if (prerelease !== null && !!r.prerelease !== prerelease) continue
+    if (!best || cmp(r.tag_name, best.tag_name) > 0) best = r
+  }
+  return best
+}
+async function listReleases (http) {
+  const response = await http.get(RELEASES_LIST, {
+    timeout: 12000,
+    headers: { Accept: 'application/vnd.github+json', 'User-Agent': require('../../diagnostics/userAgent').USER_AGENT }
+  })
+  return Array.isArray(response.data) ? response.data : []
 }
 
 // The asset the standalone updater actually installs, one per platform.
@@ -52,10 +93,28 @@ function pickUpdateAsset (assets) {
   return null
 }
 
-async function check (currentVersion, backendUrl, http = axios) {
+// includeChannels: also report both channels' newest versions (About card). Stable without it
+// keeps the original request pattern: the KitsuNexus server, then GitHub /releases/latest.
+async function check (currentVersion, backendUrl, http = axios, { channel = 'stable', includeChannels = false } = {}) {
+  channel = CHANNELS.includes(channel) ? channel : 'stable'
   try {
+    let releases = null
+    if (channel === 'nightly') { try { releases = await listReleases(http) } catch (_) {} }
+    const channelInfo = () => {
+      const stableRelease = releases ? newestRelease(releases, { prerelease: false }) : null
+      const nightlyRelease = releases ? newestRelease(releases, { prerelease: true }) : null
+      return releases ? {
+        stable: stableRelease ? String(stableRelease.tag_name).replace(/^v/i, '') : '',
+        nightly: nightlyRelease ? String(nightlyRelease.tag_name).replace(/^v/i, '') : ''
+      } : null
+    }
+    let channels = channelInfo()
     let data
-    try {
+    if (channel === 'nightly') {
+      if (!releases) throw new Error('Could not load the GitHub release list for the nightly channel')
+      data = newestRelease(releases)
+      if (!data) return { ok: true, available: false, current: currentVersion, channel, channels }
+    } else try {
       const response = await http.get(desktopEndpoint(backendUrl, '/api/desktop/updates/latest'), { timeout: 12000 })
       if (response.data?.ok !== true || !response.data.release || !Array.isArray(response.data.release.assets)) {
         throw new Error('KitsuNexus server returned invalid update metadata')
@@ -66,12 +125,16 @@ async function check (currentVersion, backendUrl, http = axios) {
       // self-hosted installation is still running an older API version.
       const response = await http.get(API, {
         timeout: 12000,
-        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'KitsuNexus-Updater' }
+        headers: { Accept: 'application/vnd.github+json', 'User-Agent': require('../../diagnostics/userAgent').USER_AGENT }
       })
       data = response.data
     }
+    if (includeChannels && !releases) {
+      try { releases = await listReleases(http) } catch (_) {}
+      channels = channelInfo()
+    }
     const latest = String(data.tag_name || data.name || '').replace(/^v/i, '')
-    if (!latest) return { ok: true, available: false, current: currentVersion }
+    if (!latest) return { ok: true, available: false, current: currentVersion, channel, channels }
     const assets = Array.isArray(data.assets) ? data.assets : []
     // Manual open-in-browser fallback (used if the platform's update asset
     // wasn't published, or the standalone updater can't be found/launched).
@@ -95,7 +158,11 @@ async function check (currentVersion, backendUrl, http = axios) {
       ok: true,
       available: cmp(latest, currentVersion) > 0,
       current: currentVersion,
+      currentIsNightly: isPrereleaseVersion(currentVersion),
       latest,
+      latestIsNightly: !!data.prerelease || isPrereleaseVersion(latest),
+      channel,
+      channels,
       notes: String(data.body || '').slice(0, 4000),
       url: releaseUrl,
       installerUrl,
@@ -105,7 +172,7 @@ async function check (currentVersion, backendUrl, http = axios) {
       updateAssetDigest: updateAsset ? (updateAsset.digest || '') : ''
     }
   } catch (err) {
-    return { ok: false, error: err.message, current: currentVersion }
+    return { ok: false, error: err.message, current: currentVersion, channel }
   }
 }
 
@@ -373,7 +440,7 @@ const STATIC_COLLABORATORS = [
 async function contributors () {
   try {
     const { data } = await axios.get(`https://api.github.com/repos/${REPO}/contributors?per_page=30`, {
-      timeout: 12000, headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'KitsuNexus-About' }
+      timeout: 12000, headers: { Accept: 'application/vnd.github+json', 'User-Agent': require('../../diagnostics/userAgent').USER_AGENT }
     })
     if (!Array.isArray(data)) return { ok: true, contributors: STATIC_COLLABORATORS }
     const fromApi = data
@@ -389,4 +456,4 @@ async function contributors () {
   }
 }
 
-module.exports = { check, cmp, contributors, startUpdate, resolveUpdaterLaunch, ensureExternalUpdater, externalUpdaterPath, updaterSignalPaths, md5File, UPDATE_PAYLOAD_ENV, RELEASES_PAGE }
+module.exports = { check, cmp, newestRelease, isPrereleaseVersion, CHANNELS, contributors, startUpdate, resolveUpdaterLaunch, ensureExternalUpdater, externalUpdaterPath, updaterSignalPaths, md5File, UPDATE_PAYLOAD_ENV, RELEASES_PAGE }

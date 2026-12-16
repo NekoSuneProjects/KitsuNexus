@@ -97,15 +97,15 @@ function createKinect ({ dataDir, onFrame, onStatus, log = () => {} } = {}) {
   }
 
   const STATUS_TEXT = {
-    NotPowered: 'Kinect has no power — plug in its power adapter (the Xbox 360 Kinect needs the mains adapter, USB alone is not enough).',
+    NotPowered: 'Kinect has no power - plug in its power adapter (the Xbox 360 Kinect needs the mains adapter, USB alone is not enough).',
     Disconnected: 'Kinect unplugged.',
     NotReady: 'Kinect is starting…',
     Initializing: 'Kinect is starting…',
     DeviceNotGenuine: 'This Kinect is not supported by the Kinect SDK.',
     DeviceNotSupported: 'This Kinect is not supported by the Kinect SDK.',
-    InsufficientBandwidth: 'Not enough USB bandwidth — plug the Kinect into its own USB controller / port.',
+    InsufficientBandwidth: 'Not enough USB bandwidth - plug the Kinect into its own USB controller / port.',
     Error: 'Kinect error.',
-    'no Kinect found': 'No Kinect found — check the USB and power cables.'
+    'no Kinect found': 'No Kinect found - check the USB and power cables.'
   }
 
   async function start ({ seated = false } = {}) {

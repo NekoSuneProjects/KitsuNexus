@@ -1,7 +1,9 @@
 // modules/stats/networkStats.js
 // Network up/down throughput + ping, using systeminformation. Runs in MAIN process.
 
-const si = require('systeminformation')
+// systeminformation takes ~1 s to load; required only when network stats start polling.
+let siLib = null
+const si = () => siLib || (siLib = require('systeminformation'))
 const { acquireSiShell, releaseSiShell } = require('./siShell')
 
 let pollTimer = null
@@ -28,7 +30,7 @@ let adapters = null // iface names of real adapters
 let adaptersAt = 0
 async function realAdapters () {
   if (adapters && Date.now() - adaptersAt < 60000) return adapters
-  const list = await si.networkInterfaces().catch(() => [])
+  const list = await si().networkInterfaces().catch(() => [])
   adapters = (Array.isArray(list) ? list : [list]).filter(isRealAdapter).map(i => i.iface)
   adaptersAt = Date.now()
   return adapters
@@ -43,7 +45,7 @@ async function tick (pingHost) {
   ticking = true
   try {
     const real = (await realAdapters()).map(norm)
-    const stats = await si.networkStats(real.length ? (await realAdapters()).join(',') : '*').catch(() => [])
+    const stats = await si().networkStats(real.length ? (await realAdapters()).join(',') : '*').catch(() => [])
     const list = (Array.isArray(stats) ? stats : []).filter(s => s && (!real.length || real.includes(norm(s.iface))))
     const primary = list.reduce((best, s) => (((s.rx_sec || 0) + (s.tx_sec || 0)) > ((best?.rx_sec || 0) + (best?.tx_sec || 0)) ? s : best), list[0])
     if (primary) {
@@ -53,7 +55,7 @@ async function tick (pingHost) {
     }
     // inetLatency spawns a ping process, so only check it every 5th tick.
     if (pingHost && tickCount % 5 === 0) {
-      const latency = await si.inetLatency(pingHost).catch(() => 0)
+      const latency = await si().inetLatency(pingHost).catch(() => 0)
       last.pingMs = Math.round(latency) || 0
     }
     tickCount++

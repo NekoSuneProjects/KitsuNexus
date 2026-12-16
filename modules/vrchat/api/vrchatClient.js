@@ -13,10 +13,11 @@ const COOKIE_SHADOW_KEY = 'vrchatSdkCookieShadow'
 const LOGIN_STATE_KEY = 'vrchatSdkLoggedIn'
 
 class ElectronStoreKeyvAdapter extends EventEmitter {
-  constructor () { super(); this.opts = { namespace: 'kitsunexus-vrchat' } }
+  constructor () { super(); this.opts = { namespace: 'kitsunexus-vrchat' }; this.closed = false }
   _slot (key) { return `${STORE_ROOT}.${Buffer.from(String(key)).toString('base64url')}` }
   async get (key) { return settings.get(this._slot(key), undefined) }
   async set (key, value) {
+    if (this.closed) return true // a late reply for an account that is no longer active
     settings.set(this._slot(key), value)
     const cookies = extractCookies(value)
     if (cookies.length) settings.set(COOKIE_SHADOW_KEY, cookies)
@@ -51,16 +52,19 @@ function persistedCookieHeader () {
   return Object.entries(legacy).map(([k, v]) => `${k}=${v}`).join('; ')
 }
 
-const keyvStore = new ElectronStoreKeyvAdapter()
+let keyvStore = null
 let client
 let currentUserId = ''
 let pendingTwoFactorMethods = []
 let rateLimitedUntil = 0
 const cache = new Map()
 const inflight = new Map()
+let generation = 0 // goes up when the account changes; older replies are not cached
 
 function buildClient () {
   const cookie = persistedCookieHeader()
+  if (keyvStore) keyvStore.closed = true
+  keyvStore = new ElectronStoreKeyvAdapter()
   const c = new VRChat({ application: APP, keyv: keyvStore, headers: cookie ? { cookie } : undefined })
   if (c.client && c.client.interceptors && c.client.interceptors.response) {
     c.client.interceptors.response.use(async response => {
@@ -139,7 +143,7 @@ const queue = []
 
 function rateLimitedResult () {
   const s = Math.max(1, Math.ceil((rateLimitedUntil - Date.now()) / 1000))
-  return { ok: false, status: 429, rateLimited: true, error: `VRChat asked KitsuNexus to slow down — try again in ${s}s` }
+  return { ok: false, status: 429, rateLimited: true, error: `VRChat asked KitsuNexus to slow down - try again in ${s}s` }
 }
 
 function schedule (label, fn) {
@@ -261,12 +265,14 @@ function memo (key, ttl, fn, failTtl = 0) {
     if (hit.value && !hit.value.ok && age < hit.failTtl) return Promise.resolve(hit.value)
   }
   if (inflight.has(key)) return inflight.get(key)
+  const born = generation
   const p = Promise.resolve().then(fn).then(value => {
+    if (born !== generation) return value
     if (value && value.ok) cache.set(key, { ts: Date.now(), value })
     else if (failTtl > 0 && value && !value.rateLimited && value.status !== 429 && !isRateLimited()) cache.set(key, { ts: Date.now(), value, failTtl })
     inflight.delete(key)
     return value
-  }).catch(e => { inflight.delete(key); throw e })
+  }).catch(e => { if (born === generation) inflight.delete(key); throw e })
   inflight.set(key, p)
   return p
 }
@@ -291,20 +297,40 @@ function isLoggedIn () {
   const legacy = settings.get(LEGACY_COOKIE_KEY, {}) || {}
   return !!legacy.auth
 }
-function logout () {
-  setLoggedIn(false)
+// Forget everything in memory that belongs to the current account.
+function resetAccount (userId = '') {
+  generation++
+  inflight.clear()
+  // Requests still waiting were meant for the previous account: never send them as this one.
+  while (queue.length) queue.shift().resolve({ ok: false, error: 'VRChat account changed. Reload and try again.' })
+  currentUserId = userId
+  pendingTwoFactorMethods = []
+  invalidate()
+  client = buildClient()
+}
+function clearSession () {
   settings.delete(LEGACY_COOKIE_KEY)
   settings.delete(STORE_ROOT)
   settings.delete(COOKIE_SHADOW_KEY)
-  currentUserId = ''
-  pendingTwoFactorMethods = []
+}
+function logout () {
+  setLoggedIn(false)
+  clearSession()
   rateLimitedUntil = 0
-  invalidate()
-  client = buildClient()
+  resetAccount()
+}
+// The login session as plain data, for accounts.js to encrypt. Never send it to a window.
+function exportSession () { return { store: settings.get(STORE_ROOT, null), cookies: settings.get(COOKIE_SHADOW_KEY, null), legacy: settings.get(LEGACY_COOKIE_KEY, null) } }
+function importSession (session, userId) {
+  clearSession()
+  if (session && session.store) settings.set(STORE_ROOT, session.store)
+  if (session && session.cookies) settings.set(COOKIE_SHADOW_KEY, session.cookies)
+  if (session && session.legacy) settings.set(LEGACY_COOKIE_KEY, session.legacy)
+  resetAccount(userId) // a rate limit stays in force: it is for this PC, not one account
 }
 
 module.exports = {
   APP, call, request, memo, invalidate, isRateLimited, getClient, getStats, paced, noteRateLimit,
   setCurrentUserId, getCurrentUserId, getTwoFactorMethods, clearTwoFactorMethods,
-  setLoggedIn, isLoggedIn, logout, persistedCookieHeader, getAuthToken
+  accountEpoch: () => generation, setLoggedIn, isLoggedIn, logout, exportSession, importSession, persistedCookieHeader, getAuthToken
 }

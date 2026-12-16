@@ -1,0 +1,177 @@
+'use strict'
+// Hand frame, main-process side. Runs while the VR overlay is on and the feature is
+// enabled (Settings → Hand frame):
+//   ~30x/s: read headset + both controllers + triggers from SteamVR
+//   while framing: draw a coloured outline between your hands (its own small overlay)
+//   on release: buzz both controllers, grab that part of VRChat's window, and send the
+//   picture to the main window's page, which runs the chosen mode (frameModes.js).
+// Nothing here was testable in a headset (none available); the maths and state machine
+// are unit-tested in test/handsFrame.test.js.
+
+const { createFrameDetector, eyeRectToWindow, pixelRect } = require('./frameGeometry')
+const { multiply, invertRigid, positionOf, matrixFromPose } = require('../overlay/vrLayout')
+
+const TICK_MS = 33
+const OUTLINE_COLORS = { leftTop: [255, 92, 160], rightTop: [70, 220, 255] } // pink / cyan
+
+// A transparent RGBA image with a coloured border: the frame you see between your hands.
+function outlineImage (width, height, [r, g, b], border = 4) {
+  const buf = Buffer.alloc(width * height * 4)
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const edge = x < border || y < border || x >= width - border || y >= height - border
+      const corner = (x < border * 4 || x >= width - border * 4) && (y < border * 4 || y >= height - border * 4)
+      if (!edge) continue
+      const i = (y * width + x) * 4
+      buf[i] = r; buf[i + 1] = g; buf[i + 2] = b; buf[i + 3] = corner ? 255 : 170
+    }
+  }
+  return buf
+}
+
+// Outline placement: midway between the hands, turned to face the headset.
+function outlinePose (hmdMatrix, leftMatrix, rightMatrix) {
+  const a = positionOf(leftMatrix); const b = positionOf(rightMatrix)
+  const centre = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]
+  const head = positionOf(hmdMatrix)
+  const yaw = Math.atan2(head[0] - centre[0], head[2] - centre[2]) * 180 / Math.PI
+  const flat = Math.hypot(head[0] - centre[0], head[2] - centre[2])
+  const pitch = -Math.atan2(head[1] - centre[1], flat) * 180 / Math.PI
+  // Size in the frame's own plane: hands in head space.
+  const inv = invertRigid(hmdMatrix)
+  const ha = positionOf(multiply(inv, leftMatrix)); const hb = positionOf(multiply(inv, rightMatrix))
+  const width = Math.max(0.05, Math.abs(ha[0] - hb[0]))
+  const height = Math.max(0.05, Math.abs(ha[1] - hb[1]))
+  return { matrix: matrixFromPose(centre, [pitch, yaw, 0]), width, height }
+}
+
+function createHandsFrameService ({ api, getSettings, capture, sendShot, onError = () => {}, setIntervalFn = setInterval, clearIntervalFn = clearInterval }) {
+  const detector = createFrameDetector()
+  let timer = null
+  let outline = null // { handle, shown, slot, aspect }
+  let projection = null
+  let busy = false
+
+  function hideOutline () {
+    if (outline?.shown) { try { api.overlay.hide(outline.handle) } catch (_) {} outline.shown = false }
+  }
+
+  function drawOutline (frame, poses) {
+    if (!outline) {
+      outline = { handle: api.overlay.create('KitsuNexus.handsFrame', 'KitsuNexus Hand Frame'), shown: false, slot: null, aspect: 0 }
+      api.overlay.setSortOrder(outline.handle, 5)
+    }
+    const pose = outlinePose(poses.hmd.matrix, poses.left.matrix, poses.right.matrix)
+    const aspect = Math.round(Math.min(4, Math.max(0.25, pose.height / pose.width)) * 20) / 20
+    if (aspect !== outline.aspect || frame.slot !== outline.slot) {
+      const w = 160; const h = Math.max(16, Math.round(w * aspect))
+      api.overlay.setImage(outline.handle, outlineImage(w, h, OUTLINE_COLORS[frame.slot] || OUTLINE_COLORS.leftTop), w, h, 'rgba')
+      outline.aspect = aspect; outline.slot = frame.slot
+    }
+    api.overlay.setWidth(outline.handle, pose.width)
+    api.overlay.setTransformAbsolute(outline.handle, pose.matrix)
+    if (!outline.shown) { api.overlay.show(outline.handle); outline.shown = true }
+  }
+
+  async function shoot (frame, settings) {
+    busy = true
+    try {
+      const mode = frame.slot === 'rightTop' ? settings.rightTopMode : settings.leftTopMode
+      const image = await capture(eyeRectToWindow(frame.rect, settings.calibration))
+      sendShot({ mode, slot: frame.slot, image })
+    } catch (err) {
+      onError(err)
+    } finally { busy = false }
+  }
+
+  function tick () {
+    const settings = getSettings()
+    if (!settings.enabled) { detector.reset(); hideOutline(); return }
+    const leftIndex = api.system.controllerIndex('left')
+    const rightIndex = api.system.controllerIndex('right')
+    if (leftIndex == null || rightIndex == null) { detector.reset(); hideOutline(); return }
+    projection ||= api.system.projectionRaw('left')
+    const p = api.system.poses([api.HMD_INDEX, leftIndex, rightIndex])
+    const poses = { hmd: p[api.HMD_INDEX], left: p[leftIndex], right: p[rightIndex] }
+    const triggers = { left: api.system.trigger(leftIndex), right: api.system.trigger(rightIndex) }
+    const r = detector.update({ ...poses, triggers, projection })
+    if (r.state === 'framing' && r.rect && poses.left.valid && poses.right.valid && poses.hmd.valid) drawOutline(r, poses)
+    else hideOutline()
+    if (r.event === 'capture' && !busy) {
+      for (const i of [leftIndex, rightIndex]) { try { api.system.haptic(i, 2500) } catch (_) {} }
+      shoot(r, settings)
+    }
+  }
+
+  return {
+    start () {
+      if (timer) return
+      timer = setIntervalFn(() => { try { tick() } catch (err) { onError(err) } }, TICK_MS)
+    },
+    stop () {
+      if (timer) { clearIntervalFn(timer); timer = null }
+      detector.reset()
+      if (outline) { try { api.overlay.destroy(outline.handle) } catch (_) {} outline = null }
+      projection = null
+    },
+    tick // exposed for tests
+  }
+}
+
+// Grab part of VRChat's window. `rect` is a fraction of the window's client area.
+// Screen capture (not window capture): Windows can't capture a DirectX game window
+// directly, but the whole screen is fine (same reason as the OCR translator).
+// The VRChat window itself, even when other windows cover it (SteamVR's headset window,
+// KitsuNexus...). Its capture includes the title bar and borders: cut out the game area.
+async function captureVrchatWindow (rect, win, desktopCapturer) {
+  if (!win?.hwnd || !win.frame || !(win.frame.width > 0 && win.frame.height > 0)) return null
+  const sources = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: win.frame.width, height: win.frame.height } })
+  const source = sources.find(s => String(s.id).startsWith(`window:${win.hwnd}:`))
+  if (!source || source.thumbnail.isEmpty()) return null
+  const shot = source.thumbnail
+  const real = shot.getSize()
+  // The thumbnail can be a little smaller than the frame (it skips the invisible bottom
+  // border): map frame coordinates with the thumbnail's own scale.
+  const sx = real.width / win.frame.width
+  const area = { x: (win.x - win.frame.x) * sx, y: (win.y - win.frame.y) * sx, width: win.width * sx, height: win.height * sx }
+  const px = pixelRect(rect, Math.round(area.width), Math.round(area.height))
+  const crop = { x: Math.round(area.x) + px.x, y: Math.round(area.y) + px.y, width: px.width, height: px.height }
+  crop.x = Math.max(0, Math.min(real.width - 1, crop.x)); crop.y = Math.max(0, Math.min(real.height - 1, crop.y))
+  crop.width = Math.max(1, Math.min(crop.width, real.width - crop.x)); crop.height = Math.max(1, Math.min(crop.height, real.height - crop.y))
+  return shot.crop(crop)
+}
+
+async function captureVrchatRegion (rect, { desktopCapturer, screen, readGameWindow }) {
+  const win = readGameWindow() // physical pixels { x, y, width, height, hwnd, frame } or null
+  if (win) {
+    try {
+      const image = await captureVrchatWindow(rect, win, desktopCapturer)
+      if (image) return { image, foundVrchat: true }
+    } catch (_) {} // fall back to the screen below
+  }
+  const display = win ? screen.getDisplayMatching(screen.screenToDipRect(null, win)) : screen.getPrimaryDisplay()
+  const scale = display.scaleFactor || 1
+  const size = { width: Math.round(display.bounds.width * scale), height: Math.round(display.bounds.height * scale) }
+  const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size })
+  const source = sources.find(s => String(s.display_id) === String(display.id)) || sources[0]
+  if (!source || source.thumbnail.isEmpty()) throw new Error('Could not capture the screen.')
+  const shot = source.thumbnail
+  const real = shot.getSize()
+  // VRChat's client area inside that screen image (whole screen if VRChat isn't found).
+  const origin = { x: Math.round(display.bounds.x * scale), y: Math.round(display.bounds.y * scale) }
+  const area = win
+    ? { x: win.x - origin.x, y: win.y - origin.y, width: win.width, height: win.height }
+    : { x: 0, y: 0, width: real.width, height: real.height }
+  const px = pixelRect(rect, area.width, area.height)
+  const crop = {
+    x: Math.max(0, Math.min(real.width - 1, area.x + px.x)),
+    y: Math.max(0, Math.min(real.height - 1, area.y + px.y)),
+    width: px.width,
+    height: px.height
+  }
+  crop.width = Math.max(1, Math.min(crop.width, real.width - crop.x))
+  crop.height = Math.max(1, Math.min(crop.height, real.height - crop.y))
+  return { image: shot.crop(crop), foundVrchat: !!win }
+}
+
+module.exports = { createHandsFrameService, captureVrchatRegion, outlineImage, outlinePose }

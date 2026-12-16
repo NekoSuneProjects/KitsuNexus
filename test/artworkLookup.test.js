@@ -18,6 +18,7 @@ function createArtworkLookup (reply) {
     URLSearchParams,
     require (id) {
       if (id === '../../package.json') return require('../package.json')
+      if (id === '../diagnostics/userAgent') return require('../modules/diagnostics/userAgent')
       assert.equal(id, 'https')
       return {
         get (url, _opts, callback) {

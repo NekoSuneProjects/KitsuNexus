@@ -34,3 +34,13 @@ test('loading OCR controller and dormant stores never loads Tesseract or SQLite'
   const result = spawnSync(process.execPath, ['-e', code], { cwd: require('node:path').join(__dirname, '..'), encoding: 'utf8' })
   assert.equal(result.status, 0, result.stderr)
 })
+test('startup modules never eagerly load discord.js, TikTok, systeminformation, Polly, discord-rpc or electron-store', () => {
+  // Together these cost ~4–5 s before the window could open. They must only load when the
+  // feature is actually started (bot, TikTok Live, stats polling, Polly TTS, Rich Presence).
+  const { spawnSync } = require('node:child_process')
+  const heavy = '^(discord\.js|tiktok-live-connector|systeminformation|@aws-sdk\/client-polly|discord-rpc|electron-store|conf)(\/|$)'
+  const mods = ['./settings', './modules/integrations/discord/discordBot', './modules/live/tiktokModule', './modules/stats/componentStats', './modules/stats/networkStats', './modules/stats/siShell', './modules/ai/ttsProviders', './modules/integrations/discord/discord']
+  const code = `const Module=require('module');const load=Module._load;const re=new RegExp(${JSON.stringify(heavy)});Module._load=function(name,...args){if(re.test(name))throw Error('Eager heavy require: '+name);return load.call(this,name,...args)};for(const m of ${JSON.stringify(mods)})require(m)`
+  const result = spawnSync(process.execPath, ['-e', code], { cwd: require('node:path').join(__dirname, '..'), encoding: 'utf8' })
+  assert.equal(result.status, 0, result.stderr)
+})

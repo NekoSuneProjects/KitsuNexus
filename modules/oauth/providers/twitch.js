@@ -22,13 +22,13 @@ const TOKEN_URL = 'https://id.twitch.tv/oauth2/token'
 
 const okPage = '<!doctype html><meta charset="utf-8"><title>KitsuNexus</title>' +
   '<body style="font-family:sans-serif;background:#12121d;color:#fff;text-align:center;padding-top:48px">' +
-  '<h2>✅ Logged in — you can close this window</h2><script>setTimeout(function(){window.close()},400)</script></body>'
+  '<h2>✅ Logged in - you can close this window</h2><script>setTimeout(function(){window.close()},400)</script></body>'
 
 // Implicit grant: the token is in the URL fragment, which the browser keeps client-side.
 // This page reads it and forwards it to /token.
 const forwardPage = '<!doctype html><meta charset="utf-8"><title>KitsuNexus</title>' +
   '<body style="font-family:sans-serif;background:#12121d;color:#fff;text-align:center;padding-top:48px">' +
-  '<h2>✅ Logged in — you can close this window</h2>' +
+  '<h2>✅ Logged in - you can close this window</h2>' +
   `<script>fetch("${TOKEN_PATH}?"+location.hash.slice(1)).then(function(){setTimeout(function(){window.close()},300)})</script></body>`
 
 function loginTwitch (clientId, clientSecret, scopes = 'moderator:read:followers chat:read channel:read:redemptions') {
@@ -101,7 +101,7 @@ function loginTwitch (clientId, clientSecret, scopes = 'moderator:read:followers
     })
 
     server.on('error', e => finish(new Error(
-      e.code === 'EADDRINUSE' ? `Port ${PORT} in use — close the other login and retry` : 'OAuth server failed: ' + e.message
+      e.code === 'EADDRINUSE' ? `Port ${PORT} in use - close the other login and retry` : 'OAuth server failed: ' + e.message
     )))
 
     server.listen(PORT, '127.0.0.1', () => {

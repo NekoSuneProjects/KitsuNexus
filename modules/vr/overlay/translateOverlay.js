@@ -157,9 +157,31 @@ async function gameFrameRect (frameWidth, frameHeight, deps) {
   return rect
 }
 
+// Parts of the captured frame covered by other windows on top of VRChat (Discord, a
+// browser, KitsuNexus…), as { x0, y0, x1, y1 } frame pixels for OCR to blank out. Nothing
+// when a window (rather than a screen) is the capture source: that frame has no overlap.
+async function occluderFrameRects (frameWidth, frameHeight, deps) {
+  if (!electron) electron = deps || require('electron')
+  if (!frameWidth || !frameHeight || (lastSource && lastSource.id.startsWith('window:'))) return []
+  const layout = require('../../vrchat/launcher/windowLayout')
+  const rects = layout.windowsAboveVrchat()
+  if (!rects.length) return []
+  const cap = await captureRect()
+  if (!cap || !cap.width || !cap.height) return []
+  const sx = frameWidth / cap.width; const sy = frameHeight / cap.height
+  const out = []
+  for (const phys of rects) {
+    const d = electron.screen.screenToDipRect(null, phys)
+    const x0 = Math.max(0, Math.floor((d.x - cap.x) * sx)); const y0 = Math.max(0, Math.floor((d.y - cap.y) * sy))
+    const x1 = Math.min(frameWidth, Math.ceil((d.x + d.width - cap.x) * sx)); const y1 = Math.min(frameHeight, Math.ceil((d.y + d.height - cap.y) * sy))
+    if (x1 > x0 && y1 > y0) out.push({ x0, y0, x1, y1 })
+  }
+  return out
+}
+
 function hide () {
   if (win && !win.isDestroyed()) win.close()
   win = null
 }
 
-module.exports = { show, hide, setCaptureSource, ownWindowFrameRects, gameFrameRect, _captureRect: captureRect }
+module.exports = { show, hide, setCaptureSource, ownWindowFrameRects, occluderFrameRects, gameFrameRect, _captureRect: captureRect }

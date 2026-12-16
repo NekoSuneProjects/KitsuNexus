@@ -2,6 +2,8 @@
 
 // Goodmans 364134 / GMANS WATCH proprietary FunDo/KCT BLE protocol adapter.
 
+const { fromHex } = require('../../../../ui/bytes')
+
 const SERVICE_UUID = 'c3e6fea0-e966-1000-8000-be99c223df6a'
 const WRITE_CHARACTERISTIC_UUID = 'c3e6fea1-e966-1000-8000-be99c223df6a'
 const NOTIFY_CHARACTERISTIC_UUID = 'c3e6fea2-e966-1000-8000-be99c223df6a'
@@ -9,10 +11,7 @@ const START_HEART_RATE = Uint8Array.from([0xba, 0x20, 0x00, 0x06, 0x00, 0x3d, 0x
 
 // Captured connect-time FF00 session handshake. It is retained only as an
 // experimental fallback because its payload changes between sessions.
-const BACKGROUND_HANDSHAKE = Uint8Array.from(Buffer.from(
-  'ba20002500ab0000ff0000002057787bef07acaf986dad8e74d16d2d2d11f1b95ab5e74835706c47831a2c56cc',
-  'hex'
-))
+const BACKGROUND_HANDSHAKE = fromHex('ba20002500ab0000ff0000002057787bef07acaf986dad8e74d16d2d2d11f1b95ab5e74835706c47831a2c56cc')
 
 // FunDo/KCT outer frame + CRC-8/ROHC checksum.
 function buildCommand (command, key, payload = [], sequence = 0) {
