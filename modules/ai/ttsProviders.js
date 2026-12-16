@@ -36,6 +36,11 @@ const TTS_PROVIDERS = {
   speechify: { label: 'Speechify (cloud)', needsKey: true },
   hume: { label: 'Hume Octave (cloud)', needsKey: true },
   murf: { label: 'Murf AI (cloud)', needsKey: true },
+  rime: { label: 'Rime (cloud)', needsKey: true },
+  inworld: { label: 'Inworld TTS (cloud)', needsKey: true },
+  minimax: { label: 'MiniMax Speech (cloud)', needsKey: true },
+  sarvam: { label: 'Sarvam Bulbul (cloud, Indian languages)', needsKey: true },
+  fishspeech: { label: 'Fish Speech server (self-hosted, voice cloning)', needsEndpoint: true },
   openai: { label: 'OpenAI TTS (cloud)', needsKey: true },
   google: { label: 'Google Cloud TTS (cloud)', needsKey: true },
   azure: { label: 'Azure Cognitive Speech (cloud)', needsKey: true },
@@ -443,8 +448,8 @@ async function speakOpenAiCompatible ({ text, baseUrl, apiKey, model, voice, for
 // Each returns { audio: base64, mime }. Request shapes follow each vendor's
 // public REST docs; all need the user's own key.
 
-async function checkedFetch (label, url, init) {
-  const res = await fetch(url, init)
+async function checkedFetch (label, url, init, fetchImpl = fetch) {
+  const res = await fetchImpl(url, init)
   if (!res.ok) throw new Error(`${label} request failed: ${res.status} ${(await res.text().catch(() => '')).slice(0, 200)}`.trim())
   return res
 }
@@ -557,6 +562,53 @@ async function speakMurf ({ text, apiKey, voice }) {
   if (j.encodedAudio) return { audio: j.encodedAudio, mime: 'audio/mpeg' }
   if (!j.audioFile) throw new Error('Murf returned no audio')
   return asAudio(await checkedFetch('Murf audio', j.audioFile, {}))
+}
+
+const jsonPost = (headers, body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) })
+const field = (value, fallback) => String(value || '').trim() || fallback
+
+// Rime: raw audio back; it answers 400 without an Accept header.
+async function speakRime ({ text, apiKey, voice, language }, fetchImpl = fetch) {
+  if (!apiKey) throw new Error('Rime API key is required')
+  return asAudio(await checkedFetch('Rime', 'https://coda.api.rime.ai/',
+    jsonPost({ Authorization: `Bearer ${apiKey.trim()}`, Accept: 'audio/mpeg' }, { text, speaker: field(voice, 'astra'), lang: field(language, 'en') }), fetchImpl))
+}
+
+// Inworld: the portal's key is already a Base64 "Basic" credential.
+async function speakInworld ({ text, apiKey, voice, model }, fetchImpl = fetch) {
+  if (!apiKey) throw new Error('Inworld API key is required')
+  const key = apiKey.trim().replace(/^Basic\s+/i, '')
+  const j = await (await checkedFetch('Inworld', 'https://api.inworld.ai/tts/v1/voice',
+    jsonPost({ Authorization: `Basic ${key}` }, { text, voiceId: field(voice, 'Ashley'), modelId: field(model, 'inworld-tts-2'), audioConfig: { audioEncoding: 'MP3' } }), fetchImpl)).json()
+  if (!j.audioContent) throw new Error('Inworld returned no audio')
+  return { audio: j.audioContent, mime: 'audio/mpeg' }
+}
+
+// MiniMax: audio comes back as hex, and errors as HTTP 200 with a status code in base_resp.
+async function speakMiniMax ({ text, apiKey, voice, model }, fetchImpl = fetch) {
+  if (!apiKey) throw new Error('MiniMax API key is required')
+  const j = await (await checkedFetch('MiniMax', 'https://api.minimax.io/v1/t2a_v2',
+    jsonPost({ Authorization: `Bearer ${apiKey.trim()}` }, { model: field(model, 'speech-2.8-turbo'), text, voice_setting: { voice_id: field(voice, 'English_expressive_narrator') }, audio_setting: { format: 'mp3' } }), fetchImpl)).json()
+  if (j.base_resp && j.base_resp.status_code) throw new Error(`MiniMax: ${j.base_resp.status_msg || 'error'} (${j.base_resp.status_code})`)
+  if (!j.data || !j.data.audio) throw new Error('MiniMax returned no audio')
+  return { audio: Buffer.from(j.data.audio, 'hex').toString('base64'), mime: 'audio/mpeg' }
+}
+
+// Sarvam: Indian languages; base64 WAV.
+async function speakSarvam ({ text, apiKey, voice, language, model }, fetchImpl = fetch) {
+  if (!apiKey) throw new Error('Sarvam API key is required')
+  const j = await (await checkedFetch('Sarvam', 'https://api.sarvam.ai/text-to-speech',
+    jsonPost({ 'api-subscription-key': apiKey.trim() }, { text, language_code: field(language, 'en-IN'), model: field(model, 'bulbul:v3'), speaker: field(voice, 'shubh').toLowerCase() }), fetchImpl)).json()
+  if (!j.audios || !j.audios[0]) throw new Error('Sarvam returned no audio')
+  return { audio: j.audios[0], mime: 'audio/wav' }
+}
+
+// Fish Speech's own API server (github.com/fishaudio/fish-speech, port 8080).
+async function speakFishSpeech ({ text, endpoint, apiKey, voice }, fetchImpl = fetch) {
+  const base = String(endpoint || 'http://localhost:8080').trim().replace(/\/+$/, '').replace(/\/v1$/i, '')
+  const body = { text, format: 'mp3' }
+  if (field(voice, '')) body.reference_id = field(voice, '')
+  return asAudio(await checkedFetch('Fish Speech server', `${base}/v1/tts`, jsonPost(field(apiKey, '') ? { Authorization: `Bearer ${field(apiKey, '')}` } : {}, body), fetchImpl))
 }
 
 // ---- StreamElements ---------------------------------------------------------
@@ -790,6 +842,11 @@ async function speak (opts = {}) {
     case 'speechify': return speakSpeechify({ ...opts, text: input })
     case 'hume': return speakHume({ ...opts, text: input })
     case 'murf': return speakMurf({ ...opts, text: input })
+    case 'rime': return speakRime({ ...opts, text: input })
+    case 'inworld': return speakInworld({ ...opts, text: input })
+    case 'minimax': return speakMiniMax({ ...opts, text: input })
+    case 'sarvam': return speakSarvam({ ...opts, text: input })
+    case 'fishspeech': return speakFishSpeech({ ...opts, text: input })
     case 'streamelements': return speakStreamElements({ ...opts, text: input })
     case 'coqui': return speakCoqui({ ...opts, text: input })
     case 'piper': return speakPiper({ ...opts, text: input })
@@ -798,4 +855,4 @@ async function speak (opts = {}) {
   }
 }
 
-module.exports = { speak, listSapiVoices, listStreamElementsVoices, speakStreamElements, speakGtts, speakVoiceRss, speakXtts, listXttsSpeakers, speakVoiceStudio, listVoiceStudio, speakEdgeTts, listEdgeTtsVoices, speakPiperTtsApi, TTS_PROVIDERS, GTTS_ACCENTS, XTTS_LANGUAGES, splitForTts, pcmToWav }
+module.exports = { speakRime, speakInworld, speakMiniMax, speakSarvam, speakFishSpeech, speak, listSapiVoices, listStreamElementsVoices, speakStreamElements, speakGtts, speakVoiceRss, speakXtts, listXttsSpeakers, speakVoiceStudio, listVoiceStudio, speakEdgeTts, listEdgeTtsVoices, speakPiperTtsApi, TTS_PROVIDERS, GTTS_ACCENTS, XTTS_LANGUAGES, splitForTts, pcmToWav }

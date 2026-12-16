@@ -12,10 +12,12 @@
 // before the samples are sent over IPC.
 
 const path = require('path')
+const { transcribeJob, JOB_KINDS } = require('./sttJobs')
 
 // kind: 'openai' = OpenAI-compatible POST {base}/audio/transcriptions (the default);
-// 'deepgram' / 'elevenlabs' / 'asrws' have their own request shapes (below).
-// selfHosted: the server URL is the user's; keyOptional: works without a key.
+// 'deepgram' / 'elevenlabs' / 'asrws' have their own request shapes (below), the rest are in sttJobs.js.
+// selfHosted: the server URL is the user's; needsUrl: a cloud service with a per-account address;
+// keyOptional: works without a key.
 const STT_CLOUD_PROVIDERS = {
   openai: { label: 'OpenAI Whisper (paid)', baseUrl: 'https://api.openai.com/v1', model: 'whisper-1' },
   groq: { label: 'Groq Whisper (free tier key)', baseUrl: 'https://api.groq.com/openai/v1', model: 'whisper-large-v3' },
@@ -24,6 +26,12 @@ const STT_CLOUD_PROVIDERS = {
   elevenlabs: { label: 'ElevenLabs Scribe (free tier key)', kind: 'elevenlabs', baseUrl: 'https://api.elevenlabs.io/v1', model: 'scribe_v2' },
   together: { label: 'Together AI Whisper (paid)', baseUrl: 'https://api.together.xyz/v1', model: 'openai/whisper-large-v3' },
   deepinfra: { label: 'DeepInfra Whisper (paid)', baseUrl: 'https://api.deepinfra.com/v1/openai', model: 'openai/whisper-large-v3-turbo' },
+  assemblyai: { label: 'AssemblyAI (free credit, slower)', kind: 'assemblyai', baseUrl: 'https://api.assemblyai.com/v2', model: '' },
+  revai: { label: 'Rev.ai (free credit, slower)', kind: 'revai', baseUrl: 'https://api.rev.ai/speechtotext/v1', model: '' },
+  speechmatics: { label: 'Speechmatics (free monthly allowance)', kind: 'speechmatics', baseUrl: 'https://eu1.asr.api.speechmatics.com/v2', model: 'enhanced' },
+  azure: { label: 'Azure AI Speech (free tier key)', kind: 'azure', baseUrl: '', model: '', needsUrl: true },
+  google: { label: 'Google Cloud Speech-to-Text (free monthly allowance)', kind: 'google', baseUrl: 'https://speech.googleapis.com/v1', model: '' },
+  whisper_cpp: { label: 'whisper.cpp server (self-hosted)', kind: 'whispercpp', baseUrl: 'http://127.0.0.1:8080', model: '', selfHosted: true, keyOptional: true },
   selfhosted: { label: 'Self-hosted OpenAI-compatible (Speaches / faster-whisper-server / LocalAI / VoiceStudio)', baseUrl: 'http://localhost:8000/v1', model: 'Systran/faster-whisper-small', selfHosted: true, keyOptional: true },
   whisper_asr: { label: 'Whisper ASR Webservice (self-hosted)', kind: 'asrws', baseUrl: 'http://localhost:9000', model: '', selfHosted: true, keyOptional: true }
 }
@@ -76,10 +84,12 @@ async function transcribeAsrWebservice ({ base, apiKey, bytes, mimeType, languag
   try { return { text: String(JSON.parse(raw).text || '').trim() } } catch (_) { return { text: raw.trim() } }
 }
 
-async function transcribeCloud ({ provider, baseUrl, apiKey, model, audioBase64, mimeType, language }, fetchImpl = fetch) {
+// deps.toWav(bytes) -> 16 kHz mono WAV, supplied by main.js (ffmpeg) for services that can't read WebM.
+async function transcribeCloud ({ provider, baseUrl, apiKey, model, audioBase64, mimeType, language }, fetchImpl = fetch, deps = {}) {
   if (!audioBase64) throw new Error('No audio to transcribe')
   const preset = STT_CLOUD_PROVIDERS[provider] || null
-  const base = String(baseUrl || (preset && preset.baseUrl) || STT_CLOUD_PROVIDERS.openai.baseUrl).trim().replace(/\/+$/, '')
+  const base = String(baseUrl || (preset || STT_CLOUD_PROVIDERS.openai).baseUrl).trim().replace(/\/+$/, '')
+  if (!base && preset && preset.needsUrl) throw new Error(`${preset.label.replace(/ \(.*\)$/, '')} needs your resource's endpoint URL`)
   if (!/^https?:\/\//i.test(base)) throw new Error('Server URL must start with http:// or https://')
   const useModel = String(model || (preset ? preset.model : STT_CLOUD_PROVIDERS.openai.model) || '').trim()
   if (preset && !preset.keyOptional && !String(apiKey || '').trim()) throw new Error(`${preset.label.replace(/ \(.*\)$/, '')} needs an API key`)
@@ -89,6 +99,8 @@ async function transcribeCloud ({ provider, baseUrl, apiKey, model, audioBase64,
   if (kind === 'deepgram') return transcribeDeepgram({ base, apiKey, model: useModel, bytes, mimeType, language }, fetchImpl)
   if (kind === 'elevenlabs') return transcribeElevenLabs({ base, apiKey, model: useModel, bytes, mimeType, language }, fetchImpl)
   if (kind === 'asrws') return transcribeAsrWebservice({ base, apiKey, bytes, mimeType, language }, fetchImpl)
+
+  if (JOB_KINDS.has(kind)) return transcribeJob(kind, { base, apiKey, model: useModel, bytes, mimeType, language }, fetchImpl, deps)
 
   const form = new FormData()
   form.append('file', new Blob([bytes], { type: mimeType || 'audio/webm' }), 'clip.webm')

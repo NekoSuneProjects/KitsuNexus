@@ -1,5 +1,6 @@
 'use strict'
 const { AUDIO_ONLY_VIDEO } = require('../audioOnlyCapture')
+const { blobToBase64 } = require('../../../ui/bytes')
 
 // Desktop-audio speech-to-text: captures short clips of shared desktop/
 // system audio (same getDisplayMedia({audio:true}) technique already used
@@ -218,8 +219,5 @@ class DesktopSttController {
   destroy () { this.stop() }
 }
 
-function blobToBase64 (blob) {
-  return blob.arrayBuffer().then(buffer => Buffer.from(buffer).toString('base64'))
-}
 
 module.exports = { DesktopSttController }

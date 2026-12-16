@@ -50,19 +50,19 @@ This is an original KitsuNexus implementation plan. All integrations should use 
 - [ ] Testing with real hardware and SteamVR without claiming unsupported devices work
 
 ## VRChat identity, groups and moderation
-- [ ] Review existing username/password login, TOTP/email verification and sign-out flows
-- [ ] Recovery-code support, encrypted multi-account profiles, safe account switching
+- [~] Login, TOTP/email verification and sign-out reviewed in code; a live check is pending
+- [~] Recovery-code support, encrypted multi-account profiles, safe account switching (1.0.86; live check pending)
 - [x] Profile editor for bio, links, pronouns and status, plus profile picture/banner image previews and uploads with account and API permission checks. Live VRChat image-upload acceptance remains a manual verification item in TODO.md.
-- [ ] Copy public profile fields to preview only, requiring explicit user confirmation to apply
-- [ ] Group details, membership, posts and joins; write actions only when the API permits
-- [ ] Group ban/unban, roles, audit logs and instance moderation with explicit permissions and confirmation
-- [ ] No mass member action without user confirmation, rate-limiting, and permission checks
+- [x] Copy public profile fields to preview only, requiring explicit user confirmation to apply
+- [~] Group details, membership, posts and join requests (1.0.86; live check pending); write actions only when the API permits
+- [~] Group ban/unban, roles and audit logs with explicit permissions and confirmation (1.0.86; live check pending). Instance moderation is not started
+- [x] No mass member action without user confirmation, rate-limiting, and permission checks
 
 ## Worlds, players and history
-- [ ] Save recent instances, visited worlds, player encounters and visit timestamps locally
-- [ ] Player notes, alias-safe IDs, name matching and data retention controls
+- [x] Save recent instances, visited worlds, player encounters and visit timestamps locally
+- [~] Player notes and previous names done; alias-safe IDs, name matching and data retention controls
 - [ ] Search worlds and available instances via approved VRChat APIs
-- [ ] Create supported instance types: Public, Friends+, Invite, Group (only authorised cases)
+- [x] Create supported instance types: Public, Friends+, Invite, Group (only authorised cases)
 - [ ] Portal detection using local logs, with reliable validation before offering join actions
 - [ ] Local history browser with CSV export and configurable privacy/retention policies
 - [ ] Public avatar information lookup only when visibility/permissions allow it
@@ -80,12 +80,12 @@ This is an original KitsuNexus implementation plan. All integrations should use 
 - [ ] Avoid avatar ripping and do not clone or save restricted/private assets
 
 ## Data portability
-- [ ] Full local settings/history/collections backup and restore with schema version
+- [~] Settings backup and restore with schema version (1.0.86); history and collections are not in it
 - [~] JSON and CSV exports (current world snapshot implemented); safe ID list imports and avatar collection exports pending
 - [ ] User-selected VRCX input migration and old-version migration
 - [ ] Signed share packs with manifest validation; reject executable scripts by default
-- [ ] Restore dry-run and rollback in case of invalid or incompatible data
-- [ ] Never export cookies, passwords, OAuth tokens or private encryption keys by default
+- [x] Restore dry-run and rollback in case of invalid or incompatible data
+- [x] Never export cookies, passwords, OAuth tokens or private encryption keys by default
 
 ## Release acceptance criteria
 - [ ] `npm test` passes on the branch

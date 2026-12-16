@@ -24,6 +24,38 @@ setInterval(showTime, 15000)
 function short (value, fallback) {
   return typeof value === 'string' && value.trim() ? value.slice(0, 110) : fallback
 }
+// Session and track details (main: modules/vr/overlay/hudData.js), counted on locally each second.
+let sessionInfo = null
+let track = null
+let fpsSupplied = false // the FPS tile stays hidden until something sends a value
+const setText = (id, text) => { const el = document.getElementById(id); if (el.textContent !== text) el.textContent = text }
+function span (ms) {
+  const s = Math.max(0, Math.floor(ms / 1000)); const h = Math.floor(s / 3600); const m = Math.floor(s / 60) % 60
+  return (h ? h + ':' + String(m).padStart(2, '0') : String(m)) + ':' + String(s % 60).padStart(2, '0')
+}
+function showSession () {
+  const s = sessionInfo
+  if (!s || !s.inWorld) {
+    setText('sessionDetail', ''); setText('playerCount', '–'); setText('playerCountDetail', ''); setText('worldTime', '–')
+    return
+  }
+  setText('sessionDetail', [s.type, s.region].filter(Boolean).join(' · '))
+  setText('playerCount', String(Number(s.players) || 0))
+  setText('playerCountDetail', '+' + (Number(s.joins) || 0) + ' joined · −' + (Number(s.leaves) || 0) + ' left · peak ' + (Number(s.peak) || 0))
+  setText('worldTime', s.joinedAt > 0 ? span(Date.now() - s.joinedAt) : '–')
+}
+function showTrack () {
+  const bar = document.getElementById('musicBar')
+  if (!track) { setText('musicDetail', ''); bar.hidden = true; return }
+  const playing = /playing/i.test(track.status || '')
+  let at = (Number(track.progressMs) || 0) + (playing && track.fetchedAt > 0 ? Math.max(0, Date.now() - track.fetchedAt) : 0)
+  const total = Number(track.durationMs) || 0
+  if (total) at = Math.min(at, total)
+  setText('musicDetail', [playing ? '' : track.status, total ? span(at) + ' / ' + span(total) : '', track.source].filter(Boolean).join(' · '))
+  bar.hidden = !total
+  if (total) { const percent = Math.round(at / total * 1000) / 10; bar.firstElementChild.style.width = percent + '%'; bar.setAttribute('aria-valuenow', String(Math.round(percent))) }
+}
+setInterval(() => { if (prefs.live) { showSession(); showTrack() } }, 1000)
 const detachedWidgets = new Set()
 let activityCursor = null
 let lastReceivedSequence = 0
@@ -31,7 +63,7 @@ let receivedMusic = false
 const notices = []
 const alerts = document.getElementById('alerts')
 const PREF_KEY = ['kitsunexus', 'hud', 'prefs', 'v1'].join('-')
-const defaults = { limit: 12, fade: 15, players: true, tiles: true, music: true, heart: true, language: 'en', preset: 'full', joins: true, leaves: true, notices: true, clock: true, sessionVisible: true, corner: 'inline', textSize: 'normal', live: true, monitorPlayers: true, musicFeed: true, heartFeed: true, fps: true, status: true, lyrics: false, portals: true, avatars: true, worldEvents: true }
+const defaults = { limit: 12, fade: 15, players: true, tiles: true, music: true, heart: true, language: 'en', preset: 'full', joins: true, leaves: true, notices: true, clock: true, sessionVisible: true, playerCount: true, worldTime: true, corner: 'inline', textSize: 'normal', live: true, monitorPlayers: true, musicFeed: true, heartFeed: true, fps: true, status: true, lyrics: false, portals: true, avatars: true, worldEvents: true }
 let prefs = { ...defaults }
 try {
   const stored = JSON.parse(localStorage.getItem(PREF_KEY) || '{}')
@@ -52,6 +84,8 @@ try {
     prefs.notices = stored.notices !== false
     prefs.clock = stored.clock !== false
     prefs.sessionVisible = stored.sessionVisible !== false
+    prefs.playerCount = stored.playerCount !== false
+    prefs.worldTime = stored.worldTime !== false
     prefs.corner = ['inline', 'top-left', 'top-right', 'bottom-left', 'bottom-right'].includes(stored.corner) ? stored.corner : 'inline'
     prefs.joins = stored.joins !== false
     prefs.leaves = stored.leaves !== false
@@ -68,12 +102,12 @@ function renderPrefs () {
   document.getElementById('hudPreset').value = prefs.preset
   document.getElementById('noticeLimit').value = String(prefs.limit)
   document.getElementById('noticeFade').value = String(prefs.fade)
-  if (!prefs.musicFeed) document.getElementById('music').textContent = 'Music feed paused'
+  if (!prefs.musicFeed) { document.getElementById('music').textContent = 'Music feed paused'; track = null; showTrack() }
   if (!prefs.heartFeed) document.getElementById('heart').textContent = 'Heart feed paused'
   document.getElementById('showFps').checked = prefs.fps
   document.getElementById('showStatus').checked = prefs.status
   document.getElementById('showLyrics').checked = prefs.lyrics
-  document.getElementById('fpsTile').hidden = !prefs.fps
+  document.getElementById('fpsTile').hidden = !prefs.fps || !fpsSupplied
   document.getElementById('statusTile').hidden = !prefs.status
   document.getElementById('lyricsWidget').hidden = widgetMode === 'lyrics' ? false : !prefs.lyrics
   document.getElementById('enableHudUpdates').checked = prefs.live
@@ -85,6 +119,10 @@ function renderPrefs () {
   document.getElementById('showNotices').checked = prefs.notices
   document.getElementById('showClock').checked = prefs.clock
   document.getElementById('showSession').checked = prefs.sessionVisible
+  document.getElementById('showPlayerCount').checked = prefs.playerCount
+  document.getElementById('showWorldTime').checked = prefs.worldTime
+  document.getElementById('playerCountTile').hidden = !prefs.playerCount
+  document.getElementById('worldTimeTile').hidden = !prefs.worldTime
   document.getElementById('noticeCorner').value = prefs.corner
   document.body.dataset.corner = prefs.corner
   document.querySelector('.widget[data-widget="alerts"]').hidden = widgetMode === 'alerts' ? false : !prefs.notices
@@ -119,6 +157,8 @@ function savePrefs () {
   prefs.notices = document.getElementById('showNotices').checked
   prefs.clock = document.getElementById('showClock').checked
   prefs.sessionVisible = document.getElementById('showSession').checked
+  prefs.playerCount = document.getElementById('showPlayerCount').checked
+  prefs.worldTime = document.getElementById('showWorldTime').checked
   prefs.corner = document.getElementById('noticeCorner').value
   prefs.joins = document.getElementById('showJoins').checked
   prefs.leaves = document.getElementById('showLeaves').checked
@@ -132,9 +172,9 @@ function savePrefs () {
   renderNotices()
   if (!widgetMode && mode !== 'vr') window.kitsunexusHud.input({ op: 'feeds', live: prefs.live, players: prefs.monitorPlayers, music: prefs.musicFeed, heart: prefs.heartFeed, lyrics: !!prefs.lyrics }).catch(() => {})
 }
-for (const id of ['showPortals', 'showAvatars', 'showWorldEvents', 'showFps', 'showStatus', 'showLyrics', 'enableHudUpdates', 'enablePlayerMonitoring', 'enableMusicFeed', 'enableHeartFeed', 'hudTextSize', 'noticeLimit', 'noticeFade', 'showNotices', 'showClock', 'showSession', 'noticeCorner', 'showJoins', 'showLeaves', 'showPlayers', 'showTiles', 'showMusic', 'showHeart', 'quickLanguage']) {
+for (const id of ['showPortals', 'showAvatars', 'showWorldEvents', 'showFps', 'showStatus', 'showLyrics', 'enableHudUpdates', 'enablePlayerMonitoring', 'enableMusicFeed', 'enableHeartFeed', 'hudTextSize', 'noticeLimit', 'noticeFade', 'showNotices', 'showClock', 'showSession', 'showPlayerCount', 'showWorldTime', 'noticeCorner', 'showJoins', 'showLeaves', 'showPlayers', 'showTiles', 'showMusic', 'showHeart', 'quickLanguage']) {
   document.getElementById(id).addEventListener('change', () => {
-    if (['showPlayers', 'showTiles', 'showMusic', 'showHeart', 'showNotices', 'showClock', 'showSession'].includes(id)) document.getElementById('hudPreset').value = 'custom'
+    if (['showPlayers', 'showTiles', 'showMusic', 'showHeart', 'showNotices', 'showClock', 'showSession', 'showPlayerCount', 'showWorldTime'].includes(id)) document.getElementById('hudPreset').value = 'custom'
     savePrefs()
   })
 }
@@ -269,11 +309,14 @@ window.kitsunexusHud.onData(state => {
   if (!state || typeof state !== 'object') return
   if ((prefs.fps || widgetMode === 'tiles') && Object.prototype.hasOwnProperty.call(state, 'fps')) {
     const fps = Number(state.fps)
+    if (!fpsSupplied && Number.isFinite(fps)) { fpsSupplied = true; renderPrefs() }
     document.getElementById('fps').textContent = Number.isFinite(fps) && fps >= 0 && fps <= 1000 ? Math.round(fps) + ' FPS' : 'Unavailable'
   }
   if ((prefs.status || widgetMode === 'tiles') && Object.prototype.hasOwnProperty.call(state, 'status')) document.getElementById('hudStatus').textContent = short(state.status, 'Unknown')
   if ((prefs.lyrics || widgetMode === 'lyrics') && Object.prototype.hasOwnProperty.call(state, 'lyrics')) document.getElementById('lyricsText').textContent = short(state.lyrics, 'Waiting for a track…')
   if (Object.prototype.hasOwnProperty.call(state, 'session')) document.getElementById('session').textContent = short(state.session, 'Not connected')
+  if (Object.prototype.hasOwnProperty.call(state, 'sessionInfo')) { sessionInfo = state.sessionInfo && typeof state.sessionInfo === 'object' ? state.sessionInfo : null; showSession() }
+  if ((prefs.musicFeed || widgetMode === 'music') && Object.prototype.hasOwnProperty.call(state, 'track')) { track = state.track && typeof state.track === 'object' ? state.track : null; showTrack() }
   if ((prefs.musicFeed || widgetMode === 'music') && Object.prototype.hasOwnProperty.call(state, 'music')) document.getElementById('music').textContent = short(state.music, 'No track')
   if ((prefs.heartFeed || widgetMode === 'heart') && Object.prototype.hasOwnProperty.call(state, 'heart')) document.getElementById('heart').textContent = short(state.heart, 'Not connected')
 })
@@ -542,7 +585,9 @@ if (mode !== 'vr') {
   }
   window.kitsunexusHud.onInteraction(state => {
     document.body.dataset.input = state.enabled ? 'edit' : 'play'
-    document.getElementById('inputHint').textContent = state.enabled ? 'EDIT MODE · drag header · Ctrl + Shift + F9 to play' : 'Ctrl+Shift+F9 / Ctrl+Alt+F9 · interact'
+    const keyName = key => String(key || '').replace('CommandOrControl', 'Ctrl').replace('Super', 'Win').split('+').join(' + ')
+    document.getElementById('inputHint').textContent = state.enabled ? 'EDIT MODE · drag header · ' + keyName(state.hotkey) + ' to play' : keyName(state.hotkey) + ' · interact'
+    document.getElementById('recoverHint').textContent = state.recoveryHotkey ? ' · ' + keyName(state.recoveryHotkey) + ' to recover' : ''
     document.getElementById('mode').textContent = state.enabled ? 'EDIT HUD' : 'IN GAME'
     applyAlertsOnly()
   })

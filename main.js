@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Tray, Menu, shell, dialog, clipboard, desktopCapturer, safeStorage } = require('electron')
+const { app, BrowserWindow, ipcMain, Tray, Menu, shell, dialog, clipboard, nativeImage, protocol, desktopCapturer, safeStorage } = require('electron')
 const path = require('path')
 const fs = require('fs')
 const { spawn, execFile } = require('child_process')
@@ -24,6 +24,9 @@ require('./modules/diagnostics/userAgent').installDefaultUserAgent({ axios: requ
 const isPrimaryInstance = app.requestSingleInstanceLock()
 if (!isPrimaryInstance) { app.quit(); process.exit(0) }
 const { writeRuntimeError } = require('./modules/diagnostics/runtimeErrors')
+// The main window has no Node, so its own modules are served to it (must run before 'ready').
+const pageModules = require('./modules/security/pageModules')
+pageModules.registerScheme(protocol)
 function recordRuntimeError (kind, err) {
   console.error(`[${kind}]`, err)
   writeRuntimeError(app.getPath('userData'), kind, err)
@@ -95,6 +98,9 @@ const crypto = require('crypto')
 const vrchatApi = require('./modules/vrchat/api/vrchatApi')
 const { detectVrMode } = require('./modules/vrchat/tools/vrMode')
 const vrchatClient = require('./modules/vrchat/api/vrchatClient')
+const { createAccounts } = require('./modules/vrchat/api/accounts')
+const { createGroupModeration } = require('./modules/vrchat/groups/groupModeration')
+const settingsBackup = require('./modules/backup/settingsBackup')
 const { createImageUploadManager } = require('./modules/vrchat/api/imageUploadManager')
 const imageUploads = createImageUploadManager({
   api: vrchatApi,
@@ -193,6 +199,8 @@ const crashGuard = require('./modules/vrchat/tools/crashGuard')
 const quickLaunch = require('./modules/vrchat/launcher/quickLaunch')
 const vrOverlay = require('./modules/vr/overlay/vrOverlayController')
 const hudWindow = require('./modules/vr/overlay/hudWindow')
+const hudData = require('./modules/vr/overlay/hudData')
+const hudHotkeys = require('./modules/vr/overlay/hudHotkeys')
 const translateOverlay = require('./modules/vr/overlay/translateOverlay')
 const joinAlertWindow = require('./modules/vr/overlay/joinAlertWindow')
 const { createJoinSafetyAlerts } = require('./modules/vrchat/world/joinSafetyAlerts')
@@ -523,8 +531,9 @@ function createWindow () {
     icon: APP_ICON_PATH,
     show: false,
     webPreferences: {
-      contextIsolation: false,
-      nodeIntegration: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false, // the preload itself opens the OSC sockets
       preload: path.join(__dirname, 'preload.js'),
       backgroundThrottling: false
     }
@@ -549,9 +558,14 @@ function createWindow () {
     }, 1000)
   })
 
-  // Keep the Node-enabled legacy renderer on the packaged local document.
+  // Keep the window (and its preload API) on the packaged local document.
   // Server Discord linking always uses the user's external browser.
-  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  // Links with target="_blank" (bio links, "Open on VRChat", docs) go there too; http(s) only.
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    const link = safeHttpUrl(url)
+    if (link) shell.openExternal(link).catch(() => {})
+    return { action: 'deny' }
+  })
   mainWindow.webContents.on('will-navigate', event => { event.preventDefault() })
   mainWindow.webContents.on('will-attach-webview', event => { event.preventDefault() })
 
@@ -648,6 +662,7 @@ function createWindow () {
 }
 
 app.whenReady().then(async () => {
+  pageModules.serve(protocol, __dirname)
   try { updater.ensureExternalUpdater() } catch (err) { console.warn('updater bootstrap:', err.message) }
   // Downloaded Whisper models land under userData (always writable without
   // elevation), not @huggingface/transformers's own node_modules-relative
@@ -747,6 +762,7 @@ app.whenReady().then(async () => {
   migratePhotoRelay()
   photoUploader.start()
   setTimeout(() => { hardwareMonitor.startIfAutomatic().catch(() => {}) }, 4000)
+  applyHudHotkeys()
   startVrcWorld(w => {
     massLeaveAlerts.update(w)
     joinSafetyAlerts.update(w)
@@ -757,6 +773,8 @@ app.whenReady().then(async () => {
       activityEvents: w.activityEvents || [],
       activitySequence: w.activitySequence || 0,
       session: w.inWorld ? String(w.worldName || 'In VRChat') : 'Not in world',
+      sessionInfo: hudData.sessionInfo(w),
+      status: w.inWorld ? 'In a world' : 'Not in VRChat',
       players: Array.isArray(w.players) ? w.players.slice(0, 80).map(name => String(name).slice(0, 64)) : []
     })
     setVrcContext(worldPresenceContext(w))
@@ -775,6 +793,7 @@ app.whenReady().then(async () => {
   setInterval(() => pawprints.tickCommit(), 60000)
   let hudMediaBusy = false
   let hudLastMedia = null
+  let hudTrackEnd = null
   const updateHudMedia = async () => {
     const demand = hudWindow.collectionState()
     if (hudMediaBusy || !(demand.music || demand.lyrics)) return
@@ -784,8 +803,12 @@ app.whenReady().then(async () => {
       hudLastMedia = now && typeof now === 'object' && now.found ? now : null
       if (!hudWindow.collectionState().music || demand.revision !== hudWindow.collectionState().revision) return
       const track = typeof now === 'string' ? now : [now?.artist, now?.title].filter(Boolean).join(' - ')
-      hudWindow.broadcast({ music: track || 'No track' })
-    } catch (_) { if (hudWindow.collectionState().music && demand.revision === hudWindow.collectionState().revision) hudWindow.broadcast({ music: 'No track' }) }
+      hudWindow.broadcast({ music: track || 'No track', track: hudData.trackInfo(now) })
+      // Look again just after this track should end, so the next one isn't up to 15 s late.
+      clearTimeout(hudTrackEnd)
+      const left = hudLastMedia && hudLastMedia.durationMs > 0 && /playing/i.test(hudLastMedia.status || '') ? hudLastMedia.durationMs - lyrics.positionNow(hudLastMedia) : 0
+      if (left > 0 && left < 15000) { hudTrackEnd = setTimeout(updateHudMedia, left + 1200); hudTrackEnd.unref?.() }
+    } catch (_) { if (hudWindow.collectionState().music && demand.revision === hudWindow.collectionState().revision) hudWindow.broadcast({ music: 'No track', track: null }) }
     finally { hudMediaBusy = false }
   }
   setInterval(updateHudMedia, 15000)
@@ -852,10 +875,13 @@ app.on('before-quit', () => {
 /* ------------------------------------------------------------------ */
 /* Generic settings + now playing (carried from OSCAudiolink)          */
 /* ------------------------------------------------------------------ */
-ipcMain.handle('getSetting', (e, key, def) => settings.get(key, def))
+// Saved VRChat logins are for the main process only; the page never needs to see them.
+const isLoginSetting = key => /^(?:vrchatSdkKeyv|vrchatSdkCookieShadow|vrchatCookies|vrchatAccounts)(?:\.|$)/.test(String(key))
+ipcMain.handle('getSetting', (e, key, def) => isLoginSetting(key) ? def : settings.get(key, def))
 ipcMain.handle('time:osClock', () => osClock.current())
 ipcMain.handle('time:refresh', async () => (await osClock.refresh()) || osClock.current())
 ipcMain.handle('saveSetting', (e, key, value) => {
+  if (typeof key !== 'string' || isLoginSetting(key)) return
   // The website owns Twitch credentials for paired installs.
   if (key === 'oauth.twitch' && cloudSync.isPaired()) return { serverManaged: true }
   settings.set(key, value)
@@ -1403,6 +1429,8 @@ ipcMain.handle('hud:show', (_event, options) => {
   const world = getVrcWorld()
   const sendInitial = () => hudWindow.broadcast({
     session: world?.inWorld ? String(world.worldName || 'In VRChat') : 'Not in world',
+    sessionInfo: hudData.sessionInfo(world),
+    status: world?.inWorld ? 'In a world' : 'Not in VRChat',
     players: Array.isArray(world?.players) ? world.players.slice(0, 80).map(String) : []
   })
   setTimeout(sendInitial, 700)
@@ -1416,6 +1444,31 @@ ipcMain.handle('hud:edit', () => {
 ipcMain.handle('hud:hide', () => { hudWindow.hideDesktop(); return hudWindow.state() })
 ipcMain.handle('hud:config', (_event, options) => { hudWindow.configureDesktop(options); return hudWindow.state() })
 ipcMain.handle('hud:status', () => hudWindow.state())
+// Shortcuts and pop-out widgets, set from Overlay -> Desktop HUD.
+function hudHotkeyState () {
+  const keys = hudHotkeys.resolveHotkeys(settings.get('hudHotkeys', {}))
+  const problems = new Set(hudWindow.state().hotkeyProblems || [])
+  return Object.keys(hudHotkeys.ACTIONS).map(action => ({ action, name: hudHotkeys.ACTIONS[action], label: hudHotkeys.label(keys[action]), unavailable: problems.has(action) }))
+}
+function applyHudHotkeys () {
+  hudWindow.setHotkeys(hudHotkeys.resolveHotkeys(settings.get('hudHotkeys', {})), {
+    onToggle: () => {
+      if (hudWindow.state().running) hudWindow.hideDesktop()
+      else hudWindow.showDesktop({ ...settings.get('hudDesktopBounds', {}), ...settings.get('hudDesktopOptions', {}) })
+      push('hud:changed', {})
+    }
+  })
+}
+ipcMain.handle('hud:settings', () => ({ hotkeys: hudHotkeyState(), widgets: hudWindow.widgetList(), running: hudWindow.state().running }))
+ipcMain.handle('hud:setHotkey', (_event, { action, keys } = {}) => {
+  try {
+    settings.set('hudHotkeys', hudHotkeys.changeHotkey(settings.get('hudHotkeys', {}), String(action || ''), String(keys || '')))
+    applyHudHotkeys()
+    return { ok: true, hotkeys: hudHotkeyState() }
+  } catch (err) { return { ok: false, error: err.message, hotkeys: hudHotkeyState() } }
+})
+ipcMain.handle('hud:resetHotkeys', () => { settings.delete('hudHotkeys'); applyHudHotkeys(); return { ok: true, hotkeys: hudHotkeyState() } })
+ipcMain.handle('hud:setWidget', (_event, { widget, open, opacity } = {}) => hudWindow.setWidget(String(widget || ''), { open, opacity }))
 ipcMain.handle('hud:moveToDisplay', (_event, index) => hudWindow.moveToDisplay(index))
 ipcMain.handle('hud:displays', () => {
   const { screen } = require('electron')
@@ -1490,7 +1543,7 @@ ipcMain.handle('hud:action', async (event, payload = {}) => {
       // Uses the Translator settings (the NekoSuneVR LibreTranslate this used to
       // be hard-wired to was taken down); Google's free endpoint by default.
       const t = settings.get('translator', {}) || {}
-      const output = await translateText({ provider: t.provider || 'google_free', endpoint: t.endpoint, apiKey: t.apiKey, apiType: t.apiType, region: t.region,
+      const output = await translateText({ provider: t.provider || 'google_free', endpoint: t.endpoint, apiKey: t.apiKey, apiSecret: t.apiSecret, apiType: t.apiType, region: t.region,
         source: 'auto', target: String(payload.target || 'en').slice(0, 12), text })
       return { ok: true, translatedText: String(output.translatedText || '').slice(0, 2000), message: 'Translated - review before sending' }
     } catch (err) { return { ok: false, error: err.message } }
@@ -1526,6 +1579,19 @@ ipcMain.handle('handsFrame:result', (event, card = {}) => {
 })
 // Ask AI about a framed picture. Needs a model that accepts images (e.g. GPT-4o-mini,
 // Gemini, Claude); text-only models answer with an error that is shown to the user.
+// The page names the kind of folder and a file name; where that is on disk is decided here.
+ipcMain.handle('handsFrame:save', async (event, { folder, name, png } = {}) => {
+  if (!/^KitsuNexus_Frame_[\d_-]{10,30}\.png$/.test(String(name))) throw new Error('Invalid picture name.')
+  const data = Buffer.from(png instanceof Uint8Array ? png : [])
+  if (data.length < 8 || data.length > 64 * 1024 * 1024 || data.readUInt32BE(0) !== 0x89504e47) throw new Error('That is not a PNG picture.')
+  const now = new Date()
+  const dir = folder === 'vrchat'
+    ? path.join(app.getPath('pictures'), 'VRChat', `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`)
+    : path.join(app.getPath('pictures'), 'KitsuNexus', 'Frames')
+  await fs.promises.mkdir(dir, { recursive: true })
+  await fs.promises.writeFile(path.join(dir, name), data)
+  return name
+})
 ipcMain.handle('handsFrame:askAi', async (event, { image, question } = {}) => {
   if (event.sender !== mainWindow?.webContents) return { ok: false, error: 'Not allowed' }
   if (typeof image !== 'string' || !image.startsWith('data:image/png;base64,') || image.length > 12 * 1024 * 1024) return { ok: false, error: 'Bad picture' }
@@ -1645,6 +1711,13 @@ ipcMain.handle('ton:applyUnlocks', (e, { names } = {}) => {
   names.forEach(n => { if (n && !tonUnlockAch.has(n)) { tonUnlockAch.add(n); added++ } })
   if (added) settings.set('tonUnlockAch', [...tonUnlockAch])
   return { ok: true, added, total: names.length }
+})
+ipcMain.handle('app:clipboardImage', (e, dataUrl) => {
+  if (!/^data:image\/(?:png|jpeg);base64,/.test(String(dataUrl))) return false
+  const image = nativeImage.createFromDataURL(dataUrl)
+  if (image.isEmpty()) return false
+  clipboard.writeImage(image)
+  return true
 })
 ipcMain.handle('app:clipboard', (e, text) => { clipboard.writeText(String(text || '')); return true })
 
@@ -1954,7 +2027,19 @@ ipcMain.handle('tts:sapiVoices', () => listSapiVoices())
 /* ------------------------------------------------------------------ */
 /* Speech-to-text (cloud OpenAI/Groq + local Whisper via transformers) */
 /* ------------------------------------------------------------------ */
-ipcMain.handle('stt:transcribeCloud', (e, opts) => transcribeCloud(opts))
+// Recorded clip (WebM/Opus) -> 16 kHz mono WAV, for speech services that can't read WebM.
+function clipToWav (bytes) {
+  return new Promise((resolve, reject) => {
+    const child = execFile(getFfmpegBinPath(), ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-vn', '-ac', '1', '-ar', '16000', '-f', 's16le', 'pipe:1'],
+      { windowsHide: true, encoding: 'buffer', maxBuffer: 64 * 1024 * 1024, timeout: 30000 }, (err, stdout, stderr) => {
+        if (err) reject(new Error(`Could not convert the clip to WAV: ${String(stderr || '').trim().slice(-200) || err.message}`))
+        else resolve(require('./modules/ai/ttsProviders').pcmToWav(stdout, 16000))
+      })
+    child.stdin.on('error', () => {}) // ffmpeg closing early is reported through the callback
+    child.stdin.end(bytes)
+  })
+}
+ipcMain.handle('stt:transcribeCloud', (e, opts) => transcribeCloud(opts, undefined, { toWav: clipToWav }))
 ipcMain.handle('stt:transcribeLocal', (e, opts) => transcribeLocal({
   ...opts,
   // Functions can't cross the IPC boundary from the renderer, so the
@@ -2050,6 +2135,17 @@ async function detectGpuEncoder () {
 // remux - no re-encoding, negligible CPU/GPU - not a full transcode.
 // Any real transcode that IS needed (webm source, or a stream-copy that
 // failed) prefers a detected GPU encoder before falling back to CPU libx264.
+const savedClips = new Set() // only clips saved this session can be uploaded
+ipcMain.handle('assistant:uploadClip', async (e, { file, webhook, minutes } = {}) => {
+  if (!savedClips.has(file)) throw new Error('Unknown clip')
+  if (!/^https:\/\//i.test(String(webhook))) throw new Error('The webhook must be an https:// address')
+  const form = new FormData()
+  form.append('file', new Blob([await fs.promises.readFile(file)], { type: 'video/mp4' }), path.basename(file))
+  form.append('content', `SOS triggered - last ${Number(minutes) || 0} minute(s) before the alert.`)
+  const res = await fetch(webhook, { method: 'POST', body: form })
+  if (!res.ok) throw new Error(`The webhook answered ${res.status}`)
+  return true
+})
 ipcMain.handle('assistant:saveClip', async (e, { segments } = {}) => {
   if (!Array.isArray(segments) || !segments.length) throw new Error('No clip data was captured')
 
@@ -2103,6 +2199,7 @@ ipcMain.handle('assistant:saveClip', async (e, { segments } = {}) => {
       await transcode()
     }
 
+    savedClips.add(outFile)
     return outFile
   } catch (err) {
     throw new Error(`Could not save clip: ${err.message}`)
@@ -2191,11 +2288,61 @@ async function applyVrcStatus () {
 function startVrcStatusPoll () { stopVrcStatusPoll(); applyVrcStatus(); vrcStatusTimer = setInterval(applyVrcStatus, 60000) }
 function stopVrcStatusPoll () { if (vrcStatusTimer) { clearInterval(vrcStatusTimer); vrcStatusTimer = null } }
 
-ipcMain.handle('vrchat:login', async (e, { username, password }) => { const r = await vrchatApi.login(username, password); if (r && r.ok && !r.needs2fa) pipeline.start(); return r })
-ipcMain.handle('vrchat:verify2fa', async (e, { code, method }) => { const r = await vrchatApi.verify2fa(code, method); if (r && r.ok) pipeline.start(); return r })
+// Friend changes are found by comparing with a saved list, which belongs to one account.
+function claimFriendSnapshot (userId) {
+  if (!userId) return
+  const owner = settings.get('friendSnapshotOwner', '')
+  if (owner && owner !== userId) { friendFeed.reset(); lastFriendDiff = 0 }
+  if (owner !== userId) settings.set('friendSnapshotOwner', userId)
+}
+function onVrchatLogin (r) {
+  if (!r || !r.ok || r.needs2fa || !r.user) return r
+  claimFriendSnapshot(r.user.id)
+  vrchatAccounts.refreshSaved()
+  pipeline.start()
+  return r
+}
+function beforeVrchatAccountChange () {
+  if (mainWindow && !mainWindow.isDestroyed()) imageUploads.discard(mainWindow.webContents.id)
+  groupModeration.stop()
+  pipeline.stop()
+  vrchatApi.clearAccountData()
+}
+const vrchatAccounts = createAccounts({
+  settings,
+  core: vrchatClient,
+  api: vrchatApi,
+  encryptionAvailable: () => { try { return safeStorage.isEncryptionAvailable() } catch (_) { return false } },
+  protect: protectSecret,
+  unprotect: unprotectSecret
+})
+const groupModeration = createGroupModeration({ core: vrchatClient, onProgress: p => push('vrchat:groupModProgress', p) })
+ipcMain.handle('vrchat:login', async (e, { username, password }) => onVrchatLogin(await vrchatApi.login(username, password)))
+ipcMain.handle('vrchat:verify2fa', async (e, { code, method }) => onVrchatLogin(await vrchatApi.verify2fa(code, method)))
+ipcMain.handle('vrchat:accounts', () => vrchatAccounts.list())
+ipcMain.handle('vrchat:accountSave', () => vrchatAccounts.saveCurrent())
+ipcMain.handle('vrchat:accountForget', (e, id) => vrchatAccounts.forget(String(id || '')))
+ipcMain.handle('vrchat:accountSwitch', async (e, id) => {
+  const r = await vrchatAccounts.switchTo(String(id || ''), beforeVrchatAccountChange)
+  if (r.ok) return onVrchatLogin(r)
+  if (r.restored) pipeline.start()
+  return r
+})
+// Keep this login saved and go back to the login form for another account.
+ipcMain.handle('vrchat:accountAdd', async () => {
+  const r = await vrchatAccounts.saveCurrent()
+  if (!r.ok) return r
+  beforeVrchatAccountChange(); stopVrcStatusPoll(); vrchatApi.logout()
+  return vrchatAccounts.list()
+})
+ipcMain.handle('vrchat:groupAccess', (e, groupId) => groupModeration.access(groupId))
+ipcMain.handle('vrchat:groupModList', (e, { groupId, what, offset } = {}) => groupModeration.list(groupId, what, offset))
+ipcMain.handle('vrchat:groupModAct', (e, request) => groupModeration.act(request))
+ipcMain.handle('vrchat:groupModStop', () => groupModeration.stop())
 ipcMain.handle('vrchat:status', () => vrchatApi.fetchUser())
 ipcMain.handle('vrchat:isLoggedIn', () => vrchatApi.isLoggedIn())
-ipcMain.handle('vrchat:logout', () => { if (mainWindow && !mainWindow.isDestroyed()) imageUploads.discard(mainWindow.webContents.id); pipeline.stop(); vrchatApi.logout(); stopVrcStatusPoll(); return true })
+// Logging out also removes this account from the saved ones: no login is left behind.
+ipcMain.handle('vrchat:logout', () => { const id = vrchatClient.getCurrentUserId(); beforeVrchatAccountChange(); vrchatApi.logout(); if (id) vrchatAccounts.forget(id); stopVrcStatusPoll(); return true })
 historyHandle('feed:list', (e, opts) => gamelog.listFeed(opts || {}), true)
 
 /* VRChat server status (status.vrchat.com): banner on Home + an alert when it
@@ -2749,8 +2896,10 @@ async function pollFriendDiff () {
   // causing spurious unfriend/refriend events. getAllFriends() reconciles against the
   // authoritative auth/user.friends id array so the list is stable and complete.
   vrchatApi.invalidate('friends:all')
+  const epoch = vrchatClient.accountEpoch()
   const r = await vrchatApi.getAllFriends()
-  if (!r.ok) return
+  if (!r.ok || epoch !== vrchatClient.accountEpoch()) return
+  claimFriendSnapshot(vrchatClient.getCurrentUserId())
   friendFeed.reconcile(r.friends || [])
   // Make sure the live feed is up once we know we're logged in.
   if (pipeline.status() === 'stopped' || pipeline.status() === 'auth-failed') pipeline.start()
@@ -3002,26 +3151,56 @@ ipcMain.handle('apps:launch', (e, { paths, withVrchat } = {}) => {
 })
 
 // Data export / import (settings + history) via file dialogs.
-historyHandle('data:export', async () => {
+historyHandle('data:export', async (e, { includeSecrets = false } = {}) => {
   const r = await dialog.showSaveDialog({ defaultPath: 'KitsuNexus-backup.json', filters: [{ name: 'JSON', extensions: ['json'] }] })
   if (r.canceled || !r.filePath) return { ok: false, error: 'cancelled' }
   try {
-    fs.writeFileSync(r.filePath, JSON.stringify({ settings: settings.all(), history: gamelog.list({ limit: 5000 }) }, null, 2))
-    return { ok: true, path: r.filePath }
+    const { file, removed } = settingsBackup.createBackup(settings.all(), gamelog.list({ limit: 5000 }), { includeSecrets: includeSecrets === true, appVersion: app.getVersion() })
+    fs.writeFileSync(r.filePath, JSON.stringify(file, null, 2))
+    return { ok: true, path: r.filePath, leftOut: removed.length }
   } catch (err) { return { ok: false, error: err.message } }
 })
+// Import in two steps: read the file and say what would change, then apply it.
+let pendingRestore = null
+const restoreUndoPath = () => path.join(app.getPath('userData'), 'before-restore.bin')
 ipcMain.handle('data:import', async () => {
+  pendingRestore = null
   const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] })
   if (r.canceled || !r.filePaths[0]) return { ok: false, error: 'cancelled' }
   try {
-    const data = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8'))
-    if (data.settings) {
-      settings.importAll(data.settings)
-      if (settings.get('oauth.twitch', {})?.serverManaged) settings.set('oauth.twitch', {})
-      clearServerTwitch()
-    }
-    return { ok: true }
+    const backup = settingsBackup.readBackup(fs.readFileSync(r.filePaths[0], 'utf8'))
+    const plan = settingsBackup.planRestore(settings.all(), backup.settings)
+    pendingRestore = backup.settings
+    return { ok: true, createdAt: backup.createdAt, changed: plan.changed }
   } catch (err) { return { ok: false, error: err.message } }
+})
+// Each top-level setting is replaced whole. Keys are escaped because set() reads dots as a path.
+const escapeKey = k => k.replace(/\./g, '\\.')
+const applySettings = values => { for (const [k, v] of Object.entries(values)) { if (v === undefined) settings.delete(escapeKey(k)); else settings.set(escapeKey(k), v) } }
+ipcMain.handle('data:importApply', () => {
+  if (!pendingRestore) return { ok: false, error: 'Choose a backup file first' }
+  const incoming = pendingRestore; pendingRestore = null
+  const before = settings.all()
+  const { next, changed } = settingsBackup.planRestore(before, incoming)
+  const old = Object.fromEntries(changed.map(k => [k, before[k]]))
+  try {
+    // The undo copy stays on this PC and is encrypted, because it can hold API keys.
+    fs.writeFileSync(restoreUndoPath(), protectSecret(JSON.stringify({ values: old, added: changed.filter(k => before[k] === undefined) })))
+    applySettings(next)
+    settings.flush()
+    return { ok: true, changed: changed.length }
+  } catch (err) { applySettings(old); return { ok: false, error: err.message } }
+})
+ipcMain.handle('data:undoInfo', () => fs.existsSync(restoreUndoPath()))
+ipcMain.handle('data:importUndo', () => {
+  try {
+    const undo = JSON.parse(unprotectSecret(fs.readFileSync(restoreUndoPath(), 'utf8')))
+    applySettings(undo.values)
+    applySettings(Object.fromEntries(undo.added.map(k => [k, undefined])))
+    settings.flush()
+    fs.unlinkSync(restoreUndoPath())
+    return { ok: true }
+  } catch (err) { return { ok: false, error: err.code === 'ENOENT' ? 'There is no import to undo' : err.message } }
 })
 
 // Group alerts — poll watched groups' posts AND events, log new ones + toast.
@@ -3184,6 +3363,24 @@ ipcMain.handle('photoUpload:updateDestination', (e, { id, patch } = {}) => { try
 ipcMain.handle('photoUpload:removeDestination', (e, id) => photoUploader.removeDestination(id))
 ipcMain.handle('photoUpload:acceptRules', (e, id) => { try { return { ok: true, destination: photoUploader.acceptRules(id) } } catch (err) { return { ok: false, error: err.message } } })
 ipcMain.handle('photoUpload:test', (e, id) => photoUploader.testDestination(id))
+// Import the standalone uploader's destination (URL and ids only, never its key). Looks in that
+// app's own data folder first, then asks for the file.
+ipcMain.handle('photoUpload:import', async () => {
+  let file = path.join(app.getPath('appData'), 'NekoSuneVR', 'VRCX Image Discord Uploader', 'settings.json')
+  if (!fs.existsSync(file)) {
+    const r = await dialog.showOpenDialog(mainWindow, { title: 'Choose the uploader’s settings.json', properties: ['openFile'], filters: [{ name: 'Uploader settings', extensions: ['json'] }] })
+    if (r.canceled || !r.filePaths[0]) return { ok: false, cancelled: true }
+    file = r.filePaths[0]
+  }
+  try {
+    if ((await fs.promises.stat(file)).size > 20 * 1024 * 1024) throw new Error('That file is too large to be the uploader’s settings')
+    return { ok: true, ...photoUploader.importDestination(await fs.promises.readFile(file, 'utf8')) }
+  } catch (err) { return { ok: false, error: err.message } }
+})
+ipcMain.handle('photoUpload:checkPosted', async (e, files) => {
+  const list = (Array.isArray(files) ? files : []).filter(f => typeof f === 'string' && /\.png$/i.test(f) && screenshotMetadata.isInPhotosDir(f))
+  try { return { ok: true, ...(await photoUploader.checkPosted(list)) } } catch (err) { return { ok: false, posted: {}, errors: [], error: err.message } }
+})
 // Manual upload from the Screenshot Gallery — only files inside the VRChat photos folder.
 ipcMain.handle('photoUpload:uploadFile', async (e, file) => {
   if (typeof file !== 'string' || !/\.png$/i.test(file) || !screenshotMetadata.isInPhotosDir(file)) return { ok: false, error: 'Only VRChat photos can be uploaded' }

@@ -18,7 +18,6 @@ let hasAlerts = false
 let alertHeight = 120
 let expandedSize = null
 let interacting = false
-let interactionRegistered = false
 const registeredInputHotkeys = new Set()
 let focusTransitionUntil = 0
 let lastInputError = ''
@@ -27,7 +26,11 @@ function windowHandle (window) {
   const handle = window.getNativeWindowHandle()
   return handle.length >= 8 ? handle.readBigUInt64LE() : BigInt(handle.readUInt32LE())
 }
-const INTERACTION_HOTKEY = 'CommandOrControl+Shift+F9'
+// Set by main.js from the saved settings (hudHotkeys.js); '' = no shortcut.
+const FIXED_INTERACT_HOTKEY = 'CommandOrControl+Alt+F9'
+let hotkeys = { interact: 'CommandOrControl+Shift+F9', recover: 'CommandOrControl+Shift+F10' }
+let onToggleHud = () => {}
+const interactionState = () => ({ enabled: interacting, hotkey: hotkeys.interact || FIXED_INTERACT_HOTKEY, recoveryHotkey: hotkeys.recover || '' })
 const widgetAnchors = new Map()
 function inputMode (enabled, returnToGame = true) {
   if (!desktop || desktop.isDestroyed()) return false
@@ -42,7 +45,7 @@ function inputMode (enabled, returnToGame = true) {
     if (win.isDestroyed()) continue
     win.setIgnoreMouseEvents(!enabled, { forward: true })
     win.setFocusable(enabled)
-    win.webContents.send('kitsunexus:interaction', { enabled, hotkey: INTERACTION_HOTKEY })
+    win.webContents.send('kitsunexus:interaction', interactionState())
   }
   if (enabled) {
     const bounds = desktop.getBounds()
@@ -109,12 +112,13 @@ let feedRevision = 0
 let feedOptions = { live: true, players: true, music: true, heart: true, lyrics: false }
 const detachedBounds = new Map()
 const detachedOpen = new Set()
+const widgetOpacity = new Map() // widget -> 0.25..1; unset = same as the main HUD
 let restored = false
 function geometryPath () { return path.join(app.getPath('userData'), 'desktop-hud-widgets.json') }
 function persistWidgets () {
   try {
     fs.mkdirSync(path.dirname(geometryPath()), { recursive: true })
-    fs.writeFileSync(geometryPath(), JSON.stringify({ version: 1, bounds: Object.fromEntries(detachedBounds), open: [...detachedOpen], anchor, widgetAnchors: Object.fromEntries(widgetAnchors), feedOptions }))
+    fs.writeFileSync(geometryPath(), JSON.stringify({ version: 1, bounds: Object.fromEntries(detachedBounds), open: [...detachedOpen], anchor, widgetAnchors: Object.fromEntries(widgetAnchors), widgetOpacity: Object.fromEntries(widgetOpacity), feedOptions }))
   } catch (error) { console.warn('[Desktop HUD] Widget settings could not be saved:', error.message) }
 }
 function restoreWidgets () {
@@ -131,6 +135,8 @@ function restoreWidgets () {
       const bounds = saved.bounds?.[widget]
       if (bounds && [bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite) && bounds.width >= 200 && bounds.height >= 100) detachedBounds.set(widget, bounds)
       if (saved.open?.includes(widget)) detachedOpen.add(widget)
+      const opacity = saved.widgetOpacity?.[widget]
+      if (Number.isFinite(opacity)) widgetOpacity.set(widget, Math.max(0.25, Math.min(1, opacity)))
     }
   } catch (_) {}
 }
@@ -138,8 +144,6 @@ let onBounds = () => {}
 let lastData = {}
 let desktopOptions = { ...DEFAULTS }
 let onOptions = () => {}
-const RECOVERY_HOTKEY = 'CommandOrControl+Shift+F10'
-let recoveryRegistered = false
 function recoverDesktop () {
   if (!desktop || desktop.isDestroyed()) return
   anchor = { x: 20, y: 20 }; persistWidgets()
@@ -155,25 +159,68 @@ function recoverDesktop () {
   onOptions({ opacity: 1, clickThrough: false, alwaysOnTop: true })
 }
 function registerRecovery () {
-  for (const key of [INTERACTION_HOTKEY, 'CommandOrControl+Alt+F9']) {
-    if (registeredInputHotkeys.has(key)) continue
-    try {
-      if (globalShortcut.register(key, () => inputMode(!interacting))) registeredInputHotkeys.add(key)
-      else console.warn('[HUD] Shortcut unavailable:', key)
-    } catch (error) { console.warn('[HUD] Shortcut registration failed:', key, error.message) }
-  }
-  interactionRegistered = registeredInputHotkeys.has(INTERACTION_HOTKEY)
-  if (recoveryRegistered) return
-  try { recoveryRegistered = globalShortcut.register(RECOVERY_HOTKEY, recoverDesktop) } catch (_) { recoveryRegistered = false }
+  registerHotkey(hotkeys.interact, () => inputMode(!interacting))
+  registerHotkey(FIXED_INTERACT_HOTKEY, () => inputMode(!interacting))
+  registerHotkey(hotkeys.recover, recoverDesktop)
+  for (const widget of detachable) registerHotkey(hotkeys['widget:' + widget], () => setWidget(widget, { open: !detached.has(widget) }))
+}
+function registerHotkey (key, action) {
+  if (!key || registeredInputHotkeys.has(key)) return
+  try {
+    if (globalShortcut.register(key, action)) registeredInputHotkeys.add(key)
+    else console.warn('[HUD] Shortcut unavailable:', key)
+  } catch (error) { console.warn('[HUD] Shortcut registration failed:', key, error.message) }
 }
 function unregisterRecovery () {
   for (const key of registeredInputHotkeys) globalShortcut.unregister(key)
   registeredInputHotkeys.clear()
-  interactionRegistered = false
   interacting = false
-  if (!recoveryRegistered) return
-  globalShortcut.unregister(RECOVERY_HOTKEY)
-  recoveryRegistered = false
+}
+// New shortcuts take effect at once. Show/hide stays registered while the HUD is closed; the
+// others only exist while it runs.
+let toggleHudKey = ''
+function setHotkeys (map, { onToggle } = {}) {
+  if (typeof onToggle === 'function') onToggleHud = onToggle
+  for (const key of registeredInputHotkeys) globalShortcut.unregister(key)
+  registeredInputHotkeys.clear()
+  if (toggleHudKey) globalShortcut.unregister(toggleHudKey)
+  toggleHudKey = ''
+  hotkeys = { ...map }
+  if (hotkeys.toggleHud) {
+    try { if (globalShortcut.register(hotkeys.toggleHud, () => onToggleHud())) toggleHudKey = hotkeys.toggleHud } catch (error) { console.warn('[HUD] Shortcut registration failed:', error.message) }
+  }
+  if (desktop && !desktop.isDestroyed()) {
+    registerRecovery()
+    for (const win of [desktop, ...detached.values()]) if (!win.isDestroyed()) win.webContents.send('kitsunexus:interaction', interactionState())
+  }
+}
+// Actions whose shortcut another program already holds.
+function hotkeyProblems () {
+  const running = !!(desktop && !desktop.isDestroyed())
+  return Object.keys(hotkeys).filter(a => hotkeys[a] && (a === 'toggleHud' ? toggleHudKey !== hotkeys[a] : running && !registeredInputHotkeys.has(hotkeys[a])))
+}
+function widgetList () {
+  restoreWidgets()
+  return [...detachable].map(id => ({ id, open: detachedOpen.has(id), opacity: widgetOpacity.get(id) ?? null }))
+}
+// From the main window's settings or a shortcut. Works while the HUD is closed: the widget then
+// opens (or stays closed) next time it starts.
+function setWidget (widget, { open, opacity } = {}) {
+  if (!detachable.has(widget)) return { ok: false, error: 'Unknown widget' }
+  restoreWidgets()
+  const running = desktop && !desktop.isDestroyed()
+  if (Number.isFinite(opacity)) widgetOpacity.set(widget, Math.max(0.25, Math.min(1, opacity)))
+  if (typeof open === 'boolean') {
+    if (running && open !== detached.has(widget)) toggleDetached({ sender: desktop.webContents }, widget)
+    else if (!running) { if (open) detachedOpen.add(widget); else detachedOpen.delete(widget) }
+  }
+  applyWidgetOpacity(widget)
+  persistWidgets()
+  return { ok: true, widgets: widgetList() }
+}
+function applyWidgetOpacity (widget) {
+  const win = detached.get(widget)
+  if (win && !win.isDestroyed()) win.setOpacity(widgetOpacity.get(widget) ?? desktopOptions.opacity)
 }
 
 function normalise (input = {}) {
@@ -239,7 +286,7 @@ function create (options, mode) {
   window.webContents.on('did-finish-load', () => {
     if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('kitsunexus:hud-data', lastData)
     if (mode === 'desktop') {
-      window.webContents.send('kitsunexus:interaction', { enabled: interacting, hotkey: INTERACTION_HOTKEY })
+      window.webContents.send('kitsunexus:interaction', interactionState())
       for (const widget of detached.keys()) window.webContents.send('kitsunexus:widget-state', { widget, detached: true })
     }
   })
@@ -277,12 +324,12 @@ function toggleDetached (event, widget) {
   const area = screen.getPrimaryDisplay().workArea
   const saved = detachedBounds.get(widget)
   if (!widgetAnchors.has(widget)) { const index = [...detachable].indexOf(widget); widgetAnchors.set(widget, { x: 60 + index * 36, y: 80 + index * 36 }) }
-  const cfg = { width: 340, height: widget === 'tiles' ? 260 : 180, x: saved?.x ?? area.x + 80, y: saved?.y ?? area.y + 80 }
+  const cfg = { width: 340, height: widget === 'tiles' ? 260 : widget === 'music' ? 230 : 180, x: saved?.x ?? area.x + 80, y: saved?.y ?? area.y + 80 }
   const bounds = visibleBounds({ ...cfg, width: saved?.width || cfg.width, height: saved?.height || cfg.height })
   const win = new BrowserWindow({ width: saved?.width || cfg.width, height: saved?.height || cfg.height, x: bounds.x, y: bounds.y, frame: false, transparent: false, resizable: true, alwaysOnTop: true, skipTaskbar: true, show: false, backgroundColor: '#151126', webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: false, preload: path.join(__dirname, 'hudPreload.js'), backgroundThrottling: false } })
   win.setMenuBarVisibility(false)
   win.loadFile(path.join(__dirname, 'hud.html'), { query: { mode: 'desktop', widget, diagnostics: process.argv?.includes('--hud-diagnostics') ? '1' : '0' } })
-  win.webContents.on('did-finish-load', () => { if (!win.isDestroyed()) { win.webContents.send('kitsunexus:hud-data', lastData); win.webContents.send('kitsunexus:interaction', { enabled: interacting, hotkey: INTERACTION_HOTKEY }); syncGame() } })
+  win.webContents.on('did-finish-load', () => { if (!win.isDestroyed()) { win.webContents.send('kitsunexus:hud-data', lastData); win.webContents.send('kitsunexus:interaction', interactionState()); syncGame() } })
   win.webContents.on('did-fail-load', (_event, code, reason) => console.error('[Desktop HUD] Pop-out failed:', widget, code, reason))
   win.setIgnoreMouseEvents(!interacting, { forward: true }); win.setFocusable(interacting)
   win.on('will-move', (_event, bounds) => { if (gameBounds && interacting) widgetAnchors.set(widget, { x: bounds.x - gameBounds.x, y: bounds.y - gameBounds.y }) })
@@ -290,6 +337,7 @@ function toggleDetached (event, widget) {
   win.on('moved', save); win.on('resized', save)
   win.on('closed', () => { if (!closingDetached) { detachedOpen.delete(widget); persistWidgets() } detached.delete(widget); if (desktop && !desktop.isDestroyed()) desktop.webContents.send('kitsunexus:widget-state', { widget, detached: false }) })
   detached.set(widget, win)
+  applyWidgetOpacity(widget)
   detachedOpen.add(widget)
   persistWidgets()
   desktop.webContents.send('kitsunexus:widget-state', { widget, detached: true })
@@ -317,7 +365,7 @@ ipcMain.handle('kitsunexus:hud-input', (event, request = {}) => {
     let changed = false
     for (const key of Object.keys(feedOptions)) if (typeof request[key] === 'boolean' && feedOptions[key] !== request[key]) { feedOptions[key] = request[key]; changed = true }
     if (changed) feedRevision++
-    if (!feedOptions.live || !feedOptions.music) lastData.music = 'Music feed paused'
+    if (!feedOptions.live || !feedOptions.music) { lastData.music = 'Music feed paused'; lastData.track = null }
     if (!feedOptions.live || !feedOptions.heart) lastData.heart = 'Heart feed paused'
     if (!feedOptions.live || !feedOptions.players) lastData.players = []
     persistWidgets(); broadcast({}); return { ok: true }
@@ -389,6 +437,7 @@ function configureDesktop (options = {}) {
   const cfg = desktopOptions
   desktop.setAlwaysOnTop(cfg.alwaysOnTop, 'screen-saver')
   desktop.setOpacity(cfg.opacity)
+  for (const widget of detached.keys()) applyWidgetOpacity(widget)
   desktop.setIgnoreMouseEvents(!interacting, { forward: true })
   if (options.x !== undefined || options.y !== undefined || options.width !== undefined || options.height !== undefined) {
     const bounds = visibleBounds(cfg)
@@ -418,7 +467,7 @@ function closeVrSurface () {
 function broadcast (data) {
   if (!data || typeof data !== 'object') return
   data = { ...data }
-  if (!feedOptions.live || !feedOptions.music) delete data.music
+  if (!feedOptions.live || !feedOptions.music) { delete data.music; delete data.track }
   if (!feedOptions.live || !feedOptions.heart) delete data.heart
   if (!feedOptions.live || !feedOptions.players) delete data.players
   lastData = { ...lastData, ...data }
@@ -438,11 +487,12 @@ function state () {
   return {
     running: !!(desktop && !desktop.isDestroyed()),
     visible: !!(desktop && !desktop.isDestroyed() && desktop.isVisible()),
-    interactionHotkey: interactionRegistered ? INTERACTION_HOTKEY : null,
-    interactionHotkeys: [...registeredInputHotkeys],
+    interactionHotkey: registeredInputHotkeys.has(hotkeys.interact) ? hotkeys.interact : null,
+    interactionHotkeys: [hotkeys.interact, FIXED_INTERACT_HOTKEY].filter(key => registeredInputHotkeys.has(key)),
     inputError: lastInputError || attachmentError,
     interacting,
-    recoveryHotkey: recoveryRegistered ? RECOVERY_HOTKEY : null,
+    recoveryHotkey: registeredInputHotkeys.has(hotkeys.recover) ? hotkeys.recover : null,
+    hotkeyProblems: hotkeyProblems(),
     bounds: desktop && !desktop.isDestroyed() ? desktop.getBounds() : null,
     options: { opacity: desktopOptions.opacity, clickThrough: desktopOptions.clickThrough, alwaysOnTop: desktopOptions.alwaysOnTop }
   }
@@ -491,4 +541,4 @@ function moveToDisplay (index) {
   return { ok: true, display: index }
 }
 
-module.exports = { setExternalDemand, onBroadcast, moveToDisplay, openWidgets, collectionState, openEditor: () => inputMode(true), ownsSender, showDesktop, configureDesktop, hideDesktop, getVrSurface, closeVrSurface, broadcast, state, setBoundsCallback, setOptionsCallback }
+module.exports = { setHotkeys, widgetList, setWidget, setExternalDemand, onBroadcast, moveToDisplay, openWidgets, collectionState, openEditor: () => inputMode(true), ownsSender, showDesktop, configureDesktop, hideDesktop, getVrSurface, closeVrSurface, broadcast, state, setBoundsCallback, setOptionsCallback }

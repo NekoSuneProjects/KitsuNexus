@@ -9,9 +9,6 @@
 // subscribes to the shared OSC receiver (oscModule.addOscListener) instead
 // of opening a second socket on the receive port.
 
-const dgram = require('dgram')
-const { createOscMessage } = require('./oscEncode')
-
 const DEFAULT_CONFIG = {
   oscIp: '127.0.0.1',
   oscPort: 9000,
@@ -43,8 +40,10 @@ class AvatarScalingController {
     this.currentScale = Number.isFinite(this.config.scale) ? this.config.scale : 1
     this.connected = false
     this.resendTimer = null
-    this.client = this.config.client || dgram.createSocket('udp4')
-    this.ownsClient = !this.config.client
+    // The page has no sockets: it passes send(address, args, target) instead of a client.
+    this.send = typeof this.config.send === 'function' ? this.config.send : null
+    this.client = this.config.client || (this.send ? null : require('dgram').createSocket('udp4'))
+    this.ownsClient = !this.config.client && !!this.client
     this.onStatus = null
     this.onError = null
   }
@@ -147,8 +146,9 @@ class AvatarScalingController {
   }
 
   sendOsc (address, args) {
-    const message = createOscMessage(address, args)
     const targets = [{ host: this.oscIp, port: this.oscPort }, ...this.extraOscTargets]
+    if (this.send) { targets.forEach(t => this.send(address, args, { host: t.host || this.oscIp, port: t.port })); return }
+    const message = require('./oscEncode').createOscMessage(address, args)
     targets.forEach(target => {
       this.client.send(message, target.port, target.host || this.oscIp, error => {
         if (error && typeof this.onError === 'function') this.onError(error)

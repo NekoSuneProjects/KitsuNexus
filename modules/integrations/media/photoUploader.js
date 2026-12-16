@@ -118,6 +118,26 @@ function nekumiEndpoint (url, name) {
   u.search = ''
   return u.toString()
 }
+// Destinations from the standalone uploader (VRCHAT_AUTO_UPLOAD_DISCORD): its settings.json or a
+// backup it exported. Only the URL and ids are taken. Its key is encrypted for that app (and is
+// plain text in a backup), so it is never read here: the user pastes it again.
+function parseStandaloneSettings (text) {
+  let j
+  try { j = JSON.parse(String(text).replace(/^\uFEFF/, '')) } catch (_) { throw new Error('That file is not a settings.json from the uploader') }
+  if (!j || typeof j !== 'object' || Array.isArray(j) || typeof j.WebhookUrl !== 'string') throw new Error('That file is not a settings.json from the uploader')
+  const url = j.WebhookUrl.trim()
+  if (!url) throw new Error('The uploader has no upload URL set, so there is nothing to import')
+  let u
+  try { u = new URL(url) } catch (_) { throw new Error('The uploader’s upload URL is not valid') }
+  if (!/^https?:$/.test(u.protocol) || u.username || u.password) throw new Error('The uploader’s upload URL is not valid')
+  // A Discord webhook URL is itself the secret, and the uploader could not post to one anyway.
+  if (/(^|\.)discord(app)?\.com$/i.test(u.hostname)) throw new Error('The uploader is set to a Discord webhook. Add it here as a “Discord webhook” destination instead')
+  const id = v => (/^\d{5,25}$/.test(String(v || '').trim()) ? String(v).trim() : '')
+  if (u.origin === new URL(NEKUMI_UPLOAD_URL).origin && u.pathname === new URL(NEKUMI_UPLOAD_URL).pathname) {
+    return { kind: 'server', name: 'Imported (Nekumi)', url: '', serverId: '', channelId: '' }
+  }
+  return { kind: 'custom', name: `Imported (${u.hostname})`.slice(0, 60), url, serverId: id(j.ServerId), channelId: id(j.ChannelId) }
+}
 function errorText (body) {
   try { const j = JSON.parse(body); if (j && typeof j.error === 'string') return j.error.slice(0, 200) } catch (_) {}
   return String(body || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 200)
@@ -147,6 +167,7 @@ function createPhotoUploader ({
   let activity = 'Off'
   const pending = new Map() // baseName -> { dir, firstSeen, lastEvent }
   const inFlight = new Set()
+  const hashes = new Map() // file|size|mtime -> sha256
   let preexisting = new Set()
   let history = null
 
@@ -482,6 +503,21 @@ function createPhotoUploader ({
     refreshInfo(d.id).then(x => onEvent({ type: 'destinations' })).catch(() => {})
     return publicDestination(d)
   }
+  // Adds a destination read from the standalone uploader. It has no key until the user pastes one.
+  function importDestination (settingsText) {
+    const found = parseStandaloneSettings(settingsText)
+    const c = (typeof getConfig === 'function' && getConfig()) || {}
+    const list = Array.isArray(c.destinations) ? c.destinations : []
+    const same = list.find(d => d.kind === found.kind && d.kind === 'custom' && d.url === found.url && (d.serverId || '') === found.serverId && (d.channelId || '') === found.channelId) ||
+      list.find(d => found.kind === 'server' && d.kind === 'server' && d.imported && !keyOf(d))
+    if (same) return { added: false, destination: publicDestination(same) }
+    const d = {
+      id: crypto.randomBytes(6).toString('hex'), ...found, imported: true, enabled: true, keyProtected: '',
+      rules: [], acceptedRulesHash: '', serverName: '', channelName: '', visibility: '', lastInfoAt: 0, infoError: ''
+    }
+    save({ ...c, destinations: [...list, d] })
+    return { added: true, destination: publicDestination(d) }
+  }
   function updateDestination (id, patch = {}) {
     return publicDestination(updateDest(id, d => {
       if (typeof patch.enabled === 'boolean') d.enabled = patch.enabled
@@ -535,6 +571,51 @@ function createPhotoUploader ({
     return processPhoto(base, dir, { explicitPath: file, onlyIds: ids })
   }
 
+  async function hashFile (file) {
+    const st = await fs.promises.stat(file)
+    const key = `${file}|${st.size}|${st.mtimeMs}`
+    if (hashes.has(key)) return hashes.get(key)
+    const h = crypto.createHash('sha256')
+    for await (const chunk of fs.createReadStream(file)) h.update(chunk)
+    const hex = h.digest('hex')
+    if (hashes.size > 5000) hashes.clear()
+    hashes.set(key, hex)
+    return hex
+  }
+
+  // Which destinations already have these photos: this PC's upload history plus Nekumi's own
+  // record (POST /check with SHA-256 hashes; no photo or file name is sent, nothing is posted).
+  // Nekumi compares exact bytes, so a photo changed since it was posted only shows from history.
+  async function checkPosted (files) {
+    const list = [...new Set(files)].slice(0, 500)
+    const posted = {}
+    const add = (file, name) => { const a = posted[file] || (posted[file] = []); if (!a.includes(name)) a.push(name) }
+    for (const f of list) for (const name of uploadedTo(f)) add(f, name)
+    const targets = cfg().destinations.filter(d => d.enabled !== false && d.kind !== 'webhook' && keyOf(d) && nekumiEndpoint(urlOf(d), 'check'))
+    const errors = []
+    if (!targets.length || !list.length) return { posted, checked: 0, errors }
+    const byHash = new Map()
+    for (const f of list) {
+      try { const h = await hashFile(f); byHash.set(h, [...(byHash.get(h) || []), f]) } catch (_) { /* deleted or still being written */ }
+    }
+    let checked = 0
+    for (const d of targets) {
+      try {
+        const res = await fetchImpl(nekumiEndpoint(urlOf(d), 'check'), {
+          method: 'POST', headers: { Authorization: `Bearer ${keyOf(d).trim()}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ hashes: [...byHash.keys()] }), signal: AbortSignal.timeout(20000)
+        })
+        const body = await res.text().catch(() => '')
+        if (res.status === 404) continue // an older server without /check
+        if (!res.ok) { errors.push(`${d.name}: ${res.status}${errorText(body) ? ' – ' + errorText(body) : ''}`); continue }
+        const found = JSON.parse(body).posted
+        for (const h of Array.isArray(found) ? found : []) for (const f of byHash.get(String(h).toLowerCase()) || []) add(f, d.name)
+        checked++
+      } catch (err) { errors.push(`${d.name}: ${err.message}`) }
+    }
+    return { posted, checked, errors }
+  }
+
   function state () {
     const c = cfg()
     return {
@@ -550,10 +631,10 @@ function createPhotoUploader ({
     return h ? h.results.filter(r => r.success).map(r => r.name) : []
   }
 
-  return { start, stop, state, addDestination, updateDestination, removeDestination, acceptRules, refreshInfo, testDestination, uploadFile, uploadedTo, _pump: pump, _onFileEvent: onFileEvent }
+  return { start, stop, state, addDestination, updateDestination, removeDestination, importDestination, acceptRules, refreshInfo, testDestination, uploadFile, uploadedTo, checkPosted, _pump: pump, _onFileEvent: onFileEvent }
 }
 
 module.exports = {
-  createPhotoUploader, buildPayload, buildWebhookEmbed, baseNameOf, takenAtFromName, describeKey, keyHint, rulesHash, nekumiEndpoint,
+  createPhotoUploader, parseStandaloneSettings, buildPayload, buildWebhookEmbed, baseNameOf, takenAtFromName, describeKey, keyHint, rulesHash, nekumiEndpoint,
   NEKUMI_UPLOAD_URL, NEKUMI_DASHBOARD_URL, KIND_LABEL
 }

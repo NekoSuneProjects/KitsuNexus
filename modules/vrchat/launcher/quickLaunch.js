@@ -61,12 +61,8 @@ async function detectExePath () {
 // default single-instance behavior is exactly `--osc=9000:127.0.0.1:9001`).
 // renderer.js's qlSyncOscPorts() mirrors these same ports into this app's
 // own "extra OSC targets/receivers" so chatbox/AudioLink/etc. reach every
-// launched profile, not just the default one - keep the formula identical
-// in both places.
-function oscPortsForProfileId (id) {
-  const n = Number(id) || 0
-  return { inPort: 9000 + n * 2, outPort: 9001 + n * 2 }
-}
+// launched profile, not just the default one.
+const { oscPortsForProfileId } = require('./oscPorts')
 
 function buildArgs (profile, instanceUri) {
   const args = [`--profile=${Number(profile.id) || 0}`]

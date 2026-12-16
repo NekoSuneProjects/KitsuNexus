@@ -3,11 +3,43 @@
 All notable changes to **KitsuNexus** are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
-## Unreleased
-
 ## [1.0.86] - 2026-12-01
 
 ### Added
+- **Photo gallery: see what's already posted, and upload several photos at once.** Photos show
+  *✓ posted* when a destination already has them, from this PC's upload history and Nekumi's
+  `/integration/vrchat/v1/check` (only SHA-256 hashes are sent; nothing is posted). *Select
+  photos* lets you pick many, or everything not posted yet, and upload them one after another
+  with a Stop button. Failed photos stay selected. Nekumi compares exact bytes, so a photo changed
+  after it was posted from another PC isn't recognised.
+- **Photo auto-upload: import from the standalone uploader.** Copies the upload URL and server/channel
+  IDs from VRCX Image Discord Uploader's `settings.json` (found automatically, or pick the file).
+  Its key is never read, even from a plain-text backup, so paste the key again with *Change key*.
+- **Desktop HUD: more session and music details.** New *Players here* (joined, left, peak) and *Time in
+  world* tiles; the Session tile adds the instance type and region, and Now Playing adds position,
+  length, source and a progress bar. They also show in the HUD's pop-outs and VR panels. The next track
+  is picked up as the current one ends instead of up to 15 seconds later.
+- **Desktop HUD: your own shortcuts and saved pop-outs.** Overlay → Desktop HUD lists every pop-out
+  with an on/off switch and its own opacity, and shortcuts for opening HUD controls, recovery, show/hide
+  and each pop-out. Shortcuts need Ctrl, Alt, Win or a function key, can't repeat, and are marked when
+  another program already holds them. Ctrl+Alt+F9 always opens the controls.
+- **Speech-to-text: six more providers.** AssemblyAI, Rev.ai, Speechmatics, Azure AI Speech, Google Cloud
+  and a self-hosted whisper.cpp server. The first two upload a clip and wait for the result, so captions come
+  a little later. Google and whisper.cpp can't read the recorded format, so clips are converted to WAV first.
+- **Translation: Amazon Translate, Papago, Baidu and Lara.** These need an ID and a secret, so the
+  Translator card shows a second box for them.
+- **Text-to-speech: Rime, Inworld, MiniMax, Sarvam (Indian languages) and Fish Speech (self-hosted),** plus a
+  preset for devnen's Chatterbox-TTS-Server.
+- **VRChat groups: moderation tools.** The group window has a Moderation section with members, join requests,
+  bans and the audit log: accept or decline requests, change roles, remove, ban and unban. Buttons follow
+  your permissions in that group, every action asks first, at most 25 people at a time with a pause between
+  each, and it stops when VRChat says no or to slow down. You and the group owner can't be picked.
+- **VRChat: switch between saved accounts.** Logins are stored encrypted with Windows and only when you save
+  them. If a switch fails, the account you were on is restored. You can also log in with a recovery code.
+- **VRChat profiles: *Copy bio & links into my profile editor*.** It only fills in the editor; nothing is sent
+  until you save.
+- **Backup: preview and undo.** Importing lists what would change before it does, and can be undone. Keys
+  and logins are left out of the file unless you tick the box for them.
 - **VR overlay: laser pointer (phase 4 input).** Point a controller at any panel and pull the
   trigger to click it (`vrPointer.js`). The ray runs along the controller's −Z; a small dot shows
   where it lands and the hit is turned into mouse events on that panel's page
@@ -208,6 +240,27 @@ This project follows [Semantic Versioning](https://semver.org/).
   kitsunexus.nekosunevr.co.uk; the device token is never sent to any other server.
 
 ### Fixed
+- **Photo auto-upload: *Change key* did nothing.** It used `window.prompt`, which Electron doesn't
+  support. It now uses the app's own dialog.
+- **Home: the Friends quick button showed an empty box on Windows 10.** Its emoji is missing from
+  Windows 10's font; the button now uses the app's icon.
+- **Voice assistant ignored the chosen speech provider.** It always sent OpenAI-style requests, so Deepgram,
+  ElevenLabs and Whisper ASR Webservice failed there while Desktop speech-to-text worked.
+- **TTS: the Orpheus preset asked for MP3,** which Orpheus-FastAPI can't make. It now picks WAV.
+- **Desktop HUD: tiles that could never show anything.** Status now says whether you are in a world, and
+  the FPS tile stays hidden until something supplies a value.
+- **Security: the main window no longer has access to Node.** A harmful name, bio or web reply that got into
+  the page could have reached your files and programs. The page now gets only a fixed list of app functions,
+  can't run inline code, and can't read saved VRChat logins.
+- **Security: more VRChat and server text is escaped.** Platform, language, rank colours, favourite types and
+  several counters were put into the page as they came.
+- **Backup: *Export data* wrote logins and API keys in plain text.** Delete or protect backups made with an
+  older version.
+- **Links did nothing.** "Open on VRChat", profile links, group *Join* buttons and the guide links in Settings
+  now open in your browser.
+- **Custom background: choosing a picture did nothing,** and pictures with `#` or `?` in their name didn't show.
+- **Friend log: switching VRChat accounts recorded everyone as unfriended.**
+- **SOS clip: a failed Discord upload is now reported** instead of ignored.
 - **VR panels went white or invisible after a few minutes.** SteamVR refuses
   `SetOverlayRaw` after about 200 calls per process (`VROverlayError_RequestFailed` for every
   size until the app reconnects). Frames now go through a D3D11 shared texture and

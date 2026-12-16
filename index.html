@@ -3,6 +3,8 @@
 
 <head>
   <meta charset="UTF-8" />
+  <!-- Only this app's own script files run: no inline scripts or on…= attributes, no eval. -->
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' kn-module:; object-src 'none'; base-uri 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>KitsuNexus</title>
   <style>
@@ -508,7 +510,7 @@
             <button class="home-quickbtn" data-goto="nowplaying">🎵<span>Music</span></button>
             <button class="home-quickbtn" data-goto="heartrate">❤️<span>Heart Rate</span></button>
             <button class="home-quickbtn" data-goto="vrchat">🦊<span>VRChat</span></button>
-            <button class="home-quickbtn" data-goto="friendden">🫂<span>Friends</span></button>
+            <button class="home-quickbtn" data-goto="friendden"><img src="assets/icons/friendden.png" alt="" style="width:1.35em;height:1.35em;object-fit:contain"><span>Friends</span></button>
             <button class="home-quickbtn" data-goto="search">🔍<span>Search</span></button>
             <button class="home-quickbtn" data-goto="history">📜<span>History</span></button>
             <button class="home-quickbtn" data-goto="settings">⚙️<span>Settings</span></button>
@@ -986,10 +988,11 @@
               <optgroup label="Self-hosted (free, on your PC / server)">
                 <option value="kokoro">Kokoro-FastAPI</option>
                 <option value="orpheus">Orpheus-FastAPI</option>
-                <option value="chatterbox">Chatterbox TTS API</option>
+                <option value="chatterbox">Chatterbox TTS API (travisvn)</option>
+                <option value="chatterboxserver">Chatterbox-TTS-Server (devnen)</option>
                 <option value="alltalk">AllTalk TTS</option>
                 <option value="speaches">Speaches</option>
-                <option value="openedai">openedai-speech</option>
+                <option value="openedai">openedai-speech (no longer maintained)</option>
                 <option value="localai">LocalAI</option>
               </optgroup>
               <optgroup label="Cloud">
@@ -1555,6 +1558,16 @@
             <label style="display:block;margin-top:8px"><input type="checkbox" id="desktopHudClickThrough"> Click-through (disable to move or resize)</label>
             <div style="margin-top:8px"><button class="btn" id="hudExportJson">Export world JSON</button> <button class="btn" id="hudExportCsv">Export world CSV</button></div>
             <div class="row" style="margin-top:8px;gap:8px;align-items:center;flex-wrap:wrap"><select id="hudDisplaySelect" style="max-width:240px"></select><button class="btn ghost" id="hudMoveDisplay">Move HUD to this screen</button></div>
+            <details style="margin-top:10px"><summary style="cursor:pointer">Pop-out widgets</summary>
+              <div class="muted" style="font-size:.72rem;margin:6px 0">Each opens in its own window next to the HUD and keeps its place, size and opacity.</div>
+              <div id="hudWidgetList" style="display:grid;gap:6px"></div>
+            </details>
+            <details style="margin-top:8px"><summary style="cursor:pointer">Keyboard shortcuts</summary>
+              <div class="muted" style="font-size:.72rem;margin:6px 0">These work while VRChat has focus. Click a box, then press the keys. Backspace clears it.</div>
+              <div id="hudHotkeyList" style="display:grid;gap:6px"></div>
+              <button class="btn ghost" id="hudHotkeyReset" style="margin-top:8px">Restore default shortcuts</button>
+              <div class="muted" id="hudHotkeyOut" style="margin-top:6px;font-size:.76rem" role="status"></div>
+            </details>
             <div id="desktopHudOut" class="muted" style="margin-top:8px">Stopped</div>
           </div>
           <div class="card">
@@ -1641,9 +1654,15 @@
           <div id="vrc2faRow" style="margin-top:10px; display:none">
             <label>2FA code <span class="muted" id="vrc2faHint" style="font-size:.72rem"></span></label>
             <div class="row"><input type="text" id="vrc2faCode" placeholder="123456" autocomplete="off" /><button class="btn" id="vrc2faVerify">Verify</button></div>
+            <button class="btn ghost" id="vrc2faRecovery" style="margin-top:6px;padding:3px 10px;font-size:.74rem">Use a recovery code instead</button>
           </div>
           <label class="switch" style="margin-top:10px"><input type="checkbox" id="vrcAutoStatus"> Auto-apply my VRChat status to Discord</label>
           <div class="muted" id="vrcAcctOut" style="margin-top:8px">Not logged in</div>
+          <details id="vrcAccountsBox" style="margin-top:8px"><summary style="font-size:.82rem;cursor:pointer">👥 Switch accounts</summary>
+            <div class="muted" style="font-size:.74rem;margin:6px 0">Save a login to switch without typing the password again. Only the login session is kept, encrypted for your Windows user; never the password. <b>Logout</b> also removes that account from this list.</div>
+            <div id="vrcAccountList"></div>
+            <div class="row" style="margin-top:8px"><button class="btn ghost" id="vrcAccountSave">Save this login</button><button class="btn ghost" id="vrcAccountAdd">Save it and log in to another</button></div>
+          </details>
           <details style="margin-top:8px"><summary class="muted" style="font-size:.75rem;cursor:pointer">VRChat API traffic <span id="vrcApiTraffic"></span></summary>
             <div class="muted" style="font-size:.72rem;margin-top:4px">All VRChat API requests are queued (at most 2 at once, spaced out) so KitsuNexus doesn't flood VRChat. If VRChat says "slow down" (429), everything pauses until it allows requests again.</div>
             <div id="vrcApiTop" style="font-size:.72rem;margin-top:4px;display:grid;grid-template-columns:1fr auto;gap:2px 10px"></div>
@@ -2440,7 +2459,7 @@
             </div>
             <label style="margin-top:6px" id="photoUpKeyLabel">Key</label>
             <input type="password" id="photoUpKey" autocomplete="off" placeholder="nkvrc_…">
-            <div class="row" style="margin-top:8px;align-items:center;gap:8px"><button class="btn" id="photoUpAdd">Add destination</button><span class="muted" id="photoUpAddOut" style="font-size:.78rem"></span></div>
+            <div class="row" style="margin-top:8px;align-items:center;gap:8px"><button class="btn" id="photoUpAdd">Add destination</button><button class="btn ghost" id="photoUpImport" title="Copies the upload URL and IDs from VRCX Image Discord Uploader. Its key is encrypted for that app, so paste the key again afterwards.">Import from the standalone uploader</button><span class="muted" id="photoUpAddOut" style="font-size:.78rem"></span></div>
           </details>
           <div class="um-sec" style="margin-top:10px">Recent uploads</div>
           <div id="photoUpHistory" class="muted" style="font-size:.76rem;max-height:180px;overflow:auto"></div>
@@ -2462,7 +2481,16 @@
           <div class="row" style="margin-top:8px">
             <input type="text" id="shotGallerySearch" placeholder="Search world / player…" style="max-width:260px">
             <button class="btn" id="shotGalleryLoad">Load</button>
+            <button class="btn ghost" id="shotSelectMode" aria-pressed="false">Select photos</button>
           </div>
+          <div class="row" id="shotSelectBar" style="display:none;margin-top:8px;align-items:center;gap:8px;flex-wrap:wrap">
+            <b id="shotSelectCount">0 selected</b>
+            <button class="btn" id="shotSelectUpload" disabled>📤 Upload to Discord</button>
+            <button class="btn ghost" id="shotSelectUnposted">Select all not posted</button>
+            <button class="btn ghost" id="shotSelectClear">Clear</button>
+            <span class="muted" id="shotSelectOut" style="font-size:.76rem" role="status"></span>
+          </div>
+          <div class="muted" id="shotPostedOut" style="font-size:.74rem;margin-top:6px"></div>
           <div id="shotGalleryGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;margin-top:10px"></div>
           <div class="row" style="margin-top:8px"><button class="btn ghost" id="shotGalleryMore" style="display:none">Load more</button></div>
           <div id="shotGalleryDetail" class="muted" style="margin-top:10px;font-size:.8rem;display:none"></div>
@@ -2709,7 +2737,9 @@
         <div class="card">
           <h3>💾 Backup &amp; data</h3>
           <div class="row"><button class="btn" id="dataExport">Export data</button><button class="btn ghost" id="dataImport">Import data</button></div>
-          <div class="muted" id="dataOut" style="margin-top:6px;font-size:.78rem">Export settings + history to a JSON file (import after a reinstall).</div>
+          <label class="switch" style="margin-top:8px"><input type="checkbox" id="dataSecrets"> Include API keys and passwords in the export</label>
+          <div class="muted" id="dataOut" style="margin-top:6px;font-size:.78rem">Export your settings and history to a JSON file. Importing restores the settings only. Logins are never exported.</div>
+          <button class="btn ghost" id="dataUndo" style="display:none;margin-top:6px">Undo last import</button>
           <div class="row" style="margin-top:8px"><button class="btn ghost" id="favExport">Export favorites</button><button class="btn ghost" id="favImport">Import favorites</button></div>
           <div class="muted" id="favOut" style="margin-top:4px;font-size:.75rem">Backup your favorite worlds &amp; friends to JSON, or restore from a backup.</div>
         </div>
@@ -2779,8 +2809,12 @@
             <label data-i18n="translator.apiKey">API key</label>
             <input type="password" id="translatorApiKey" placeholder="key" />
           </div>
+          <div id="translatorSecretRow" style="margin-top:8px">
+            <label id="translatorSecretLabel">Secret</label>
+            <input type="password" id="translatorApiSecret" placeholder="secret" />
+          </div>
           <div id="translatorRegionRow" style="margin-top:8px">
-            <label>Azure region <span class="muted" style="font-size:.7rem">(the Translator resource's location, e.g. westeurope; blank for global)</span></label>
+            <label>Region <span class="muted" id="translatorRegionHint" style="font-size:.7rem"></span></label>
             <input type="text" id="translatorRegion" placeholder="westeurope" />
           </div>
           <div id="translatorAiRow" class="muted" style="margin-top:8px;font-size:.75rem">Uses the AI provider set in the AI tab (IntelliChat). Free options there: OpenRouter free models, Gemini, Groq, Pollinations…</div>
@@ -2986,7 +3020,7 @@
     <!-- Right friends panel -->
     <aside class="rightbar" id="rightbar">
       <div class="rb-profile">
-        <img id="rbAvatar" src="assets/vrchat.png" alt="" onerror="this.onerror=null;this.src='assets/vrchat.png'" />
+        <img id="rbAvatar" src="assets/vrchat.png" alt="" data-fallback="assets/vrchat.png" />
         <div class="meta" style="min-width:0">
           <div class="nm" id="rbName">Not logged in</div>
           <div class="muted" id="rbStatus" style="font-size:.74rem">VRChat tab → log in</div>
@@ -3178,6 +3212,8 @@
   </div>
 
   <script src="modules/vrchat/tracking/cameraModes.js"></script>
+  <!-- this window's own modules: modules/security/pageModules.js -->
+  <script src="kn-module://app/modules.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

@@ -4,7 +4,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const { createPhotoUploader, buildPayload, baseNameOf, takenAtFromName, rulesHash, nekumiEndpoint, NEKUMI_UPLOAD_URL } = require('../modules/integrations/media/photoUploader')
+const { createPhotoUploader, parseStandaloneSettings, buildPayload, baseNameOf, takenAtFromName, rulesHash, nekumiEndpoint, NEKUMI_UPLOAD_URL } = require('../modules/integrations/media/photoUploader')
 
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex') // enough bytes to be "a file"
 const META = { world: { id: 'wrld_11111111-2222-4333-8444-555555555555', name: 'The Great Pug', instanceId: '123~region(eu)' }, players: [{ id: 'usr_1', displayName: 'Kit [Fox]' }, { id: '', displayName: 'Guest' }] }
@@ -169,4 +169,52 @@ test('off: nothing is watched or uploaded', () => {
   const s = setup({ config: { enabled: false } })
   assert.equal(s.up.start(), false)
   assert.equal(s.up.state().watching, false)
+})
+
+test('checkPosted marks photos from Nekumi /check and local history without posting anything', async () => {
+  const crypto = require('node:crypto')
+  const posted = Buffer.concat([PNG, Buffer.from('one')])
+  const hash = crypto.createHash('sha256').update(posted).digest('hex')
+  const s = setup({ respond: c => c.url.endsWith('/check') ? { status: 200, body: JSON.stringify({ ok: true, posted: [hash] }) } : { status: 200, body: '{}' } })
+  s.up.addDestination({ kind: 'server', name: 'Mine', key: FAKE_SERVER_KEY })
+  s.up.addDestination({ kind: 'webhook', name: 'Hook', key: 'https://discord.com/api/webhooks/123/abc' })
+  const a = path.join(s.dir, photo + '.png'); const b = path.join(s.dir, 'VRChat_2026-12-01_20-00-00.000_1920x1080.png')
+  fs.writeFileSync(a, posted); fs.writeFileSync(b, PNG)
+  const r = await s.up.checkPosted([a, b, path.join(s.dir, 'gone.png')])
+  assert.deepEqual(r, { posted: { [a]: ['Mine'] }, checked: 1, errors: [] })
+  const checks = s.net.calls.filter(c => c.url.endsWith('/check'))
+  assert.equal(checks.length, 1) // never the webhook
+  assert.equal(checks[0].auth, 'Bearer ' + FAKE_SERVER_KEY)
+  assert.deepEqual(Object.keys(JSON.parse(checks[0].body)), ['hashes'])
+  assert.ok(!s.net.calls.some(c => c.url === NEKUMI_UPLOAD_URL))
+})
+
+test('checkPosted reports a server error and keeps local results', async () => {
+  let fail = false
+  const s = setup({ respond: c => c.url.endsWith('/check') && fail ? { status: 429, body: '{"error":"Too many requests"}' } : { status: 200, body: '{}' } })
+  s.up.addDestination({ kind: 'server', name: 'Mine', key: FAKE_SERVER_KEY })
+  const a = path.join(s.dir, photo + '.png'); fs.writeFileSync(a, PNG)
+  await s.up.uploadFile(a); fail = true
+  const r = await s.up.checkPosted([a])
+  assert.deepEqual(r.posted, { [a]: ['Mine'] })
+  assert.match(r.errors[0], /Mine: 429 – Too many requests/)
+})
+
+test('standalone uploader import takes the URL and ids but never its key', async () => {
+  const file = JSON.stringify({ SchemaVersion: 1, WebhookUrl: 'https://bot.example/v1/{serverId}/{channelId}/upload', ServerId: '123456789', ChannelId: '987654321', AuthKeyProtected: 'ENCRYPTED', AuthKey: 'plain-backup-key' })
+  const s = setup()
+  const r = s.up.importDestination('\uFEFF' + file)
+  assert.equal(r.added, true)
+  assert.equal(r.destination.hasKey, false); assert.equal(r.destination.ready, false)
+  assert.equal(r.destination.serverId, '123456789')
+  assert.ok(!/ENCRYPTED|plain-backup-key/.test(JSON.stringify(s.stored())))
+  assert.equal(s.up.importDestination(file).added, false) // pressing it twice adds nothing
+  assert.equal(s.up.updateDestination(r.destination.id, { key: 'newkey' }).ready, true)
+})
+
+test('standalone import maps Nekumi and refuses files it cannot use', () => {
+  assert.equal(parseStandaloneSettings(JSON.stringify({ WebhookUrl: NEKUMI_UPLOAD_URL })).kind, 'server')
+  for (const bad of ['nope', '[]', '{}', '{"WebhookUrl":""}', '{"WebhookUrl":"file:///c:/x"}', '{"WebhookUrl":"https://u:p@host/x"}', '{"WebhookUrl":"https://discord.com/api/webhooks/1/secret"}']) {
+    assert.throws(() => parseStandaloneSettings(bad), err => !/secret/.test(err.message))
+  }
 })

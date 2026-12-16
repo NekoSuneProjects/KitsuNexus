@@ -31,8 +31,7 @@
 // uploads the rolling replay clip to a configured webhook so those friends
 // can see what happened before they arrive.
 
-const path = require('path')
-const fs = require('fs')
+const { blobToBase64 } = require('../../ui/bytes')
 const { detectCue, CHECK_IN_MESSAGES } = require('./emotionCues')
 const { resolveTimezone } = require('./timezones')
 const clockSync = require('../../time/clockSync')
@@ -63,7 +62,7 @@ class JarvisAssistant {
   constructor ({
     transcribeCloud, transcribeLocal, interpretCommand, summarizeSearch, searchWeb,
     speakText,
-    getFriends, getMyLocation, resolveWorldName, getStatus, updateStatus, invite, saveClip,
+    getFriends, getMyLocation, resolveWorldName, getStatus, updateStatus, invite, saveClip, uploadClip,
     getWeather,
     onUpdate = () => {}, getUserMedia, getDisplayMedia
   } = {}) {
@@ -80,6 +79,7 @@ class JarvisAssistant {
     this.updateStatus = updateStatus
     this.invite = invite
     this.saveClip = saveClip
+    this.sendClip = uploadClip
     this.getWeather = getWeather
     this.onUpdate = onUpdate
     this.getUserMedia = getUserMedia || (c => navigator.mediaDevices.getUserMedia(c))
@@ -88,7 +88,7 @@ class JarvisAssistant {
     this.config = {
       wakeWord: 'nova',
       micDeviceId: '',
-      engine: 'cloud', cloudBaseUrl: '', cloudApiKey: '', cloudModel: '', localModel: 'tiny',
+      engine: 'cloud', cloudProvider: '', cloudBaseUrl: '', cloudApiKey: '', cloudModel: '', localModel: 'tiny',
       aiBaseUrl: '', aiApiKey: '', aiModel: '',
       searchProvider: 'searxng', // 'searxng' | 'duckduckgo'
       searxngEndpoint: 'https://search.nekosunevr.co.uk/api/search',
@@ -352,7 +352,7 @@ class JarvisAssistant {
     const audioBase64 = await blobToBase64(blob)
     const r = await this.transcribeCloud({
       audioBase64, mimeType: blob.type,
-      baseUrl: this.config.cloudBaseUrl, apiKey: this.config.cloudApiKey, model: this.config.cloudModel
+      provider: this.config.cloudProvider, baseUrl: this.config.cloudBaseUrl, apiKey: this.config.cloudApiKey, model: this.config.cloudModel
     })
     return String(r?.text || '').trim()
   }
@@ -561,23 +561,19 @@ class JarvisAssistant {
     // Upload the same finished .mp4 that got saved to disk, not the raw
     // segments - uploading the pre-stitch segments would hit the exact same
     // "no container header" problem this whole rework fixes.
-    if (savedPath && this.config.sosWebhook) { await this.uploadClip(savedPath).catch(() => {}) }
+    if (savedPath && this.config.sosWebhook) { await this.uploadClip(savedPath).catch(err => { clipNote = `Sending the clip to Discord failed: ${err.message}.` }) }
 
     const parts = [invited
       ? `SOS sent to ${invited} friend${invited === 1 ? '' : 's'}.`
       : "I tried to send SOS, but couldn't reach your trusted friends - check they're online and on your friends list."]
     if (savedPath) parts.push(`Clip saved to ${savedPath}.`)
-    else if (clipNote) parts.push(clipNote)
+    if (clipNote) parts.push(clipNote)
     await this.respond(parts.join(' '))
   }
 
   async uploadClip (filePath) {
-    const buffer = fs.readFileSync(filePath)
-    const blob = new Blob([buffer], { type: 'video/mp4' })
-    const form = new FormData()
-    form.append('file', blob, path.basename(filePath))
-    form.append('content', `SOS triggered - last ${this.config.replayMinutes} minute(s) before the alert.`)
-    await fetch(this.config.sosWebhook, { method: 'POST', body: form })
+    // The main process reads and sends the file; this page has no file access.
+    await this.sendClip({ file: filePath, webhook: this.config.sosWebhook, minutes: this.config.replayMinutes })
   }
 
   // A single continuously-recorded MediaRecorder stream only has ONE valid
@@ -668,9 +664,6 @@ class JarvisAssistant {
   destroy () { this.setLive(false) }
 }
 
-function blobToBase64 (blob) {
-  return blob.arrayBuffer().then(buffer => Buffer.from(buffer).toString('base64'))
-}
 
 // Whisper (cloud and local) has a well-documented habit of hallucinating a
 // handful of short stock phrases on quiet/near-silent audio - "you" is the

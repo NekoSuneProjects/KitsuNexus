@@ -94,15 +94,18 @@ function openableLink (text) {
   } catch (_) { return null }
 }
 
-function createFrameModes ({ fs, path, picturesDir, now = () => new Date(), copyImage, copyText, ocr, translate, sendChatbox, askAi, decodeQr, postForm, openLink = null }) {
-  // picturesDir may be a function: the main process tells the page where Pictures is.
-  const pictures = () => (typeof picturesDir === 'function' ? picturesDir() : picturesDir) || path.join(require('os').homedir(), 'Pictures')
+function createFrameModes ({ fs, path, picturesDir, savePicture = null, now = () => new Date(), copyImage, copyText, ocr, translate, sendChatbox, askAi, decodeQr, postForm, openLink = null }) {
+  const monthOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 
-  async function save (dir, png) {
+  // folder: 'frames' or 'vrchat'. The page passes savePicture (the main process decides
+  // where Pictures is and writes the file); fs/path/picturesDir are for Node. -> file name
+  async function save (folder, png) {
+    const name = `KitsuNexus_Frame_${stamp(now())}.png`
+    if (savePicture) { await savePicture(folder, name, png); return name }
+    const dir = folder === 'vrchat' ? path.join(picturesDir, 'VRChat', monthOf(now())) : path.join(picturesDir, 'KitsuNexus', 'Frames')
     await fs.promises.mkdir(dir, { recursive: true })
-    const file = path.join(dir, `KitsuNexus_Frame_${stamp(now())}.png`)
-    await fs.promises.writeFile(file, png)
-    return file
+    await fs.promises.writeFile(path.join(dir, name), png)
+    return name
   }
 
   async function readText (shot, settings) {
@@ -113,15 +116,14 @@ function createFrameModes ({ fs, path, picturesDir, now = () => new Date(), copy
 
   const run = {
     async photo (shot) {
-      const file = await save(path.join(pictures(), 'KitsuNexus', 'Frames'), shot.png)
-      try { copyImage(shot.dataUrl) } catch (_) {}
-      return { title: '📸 Photo saved', name: path.basename(file), detail: 'Also copied to your clipboard.' }
+      const name = await save('frames', shot.png)
+      let copied = false
+      try { copied = await copyImage(shot.dataUrl) !== false } catch (_) {}
+      return { title: '📸 Photo saved', name, detail: copied ? 'Also copied to your clipboard.' : 'It could not be copied to your clipboard.' }
     },
     async vrchatPhotos (shot) {
-      const d = now()
-      const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-      const file = await save(path.join(pictures(), 'VRChat', month), shot.png)
-      return { title: '📁 Saved to VRChat photos', name: path.basename(file), detail: `Pictures\\VRChat\\${month}` }
+      const name = await save('vrchat', shot.png)
+      return { title: '📁 Saved to VRChat photos', name, detail: `Pictures\\VRChat\\${monthOf(now())}` }
     },
     async translate (shot, settings) {
       const text = await readText(shot, settings)
@@ -134,7 +136,7 @@ function createFrameModes ({ fs, path, picturesDir, now = () => new Date(), copy
     async qr (shot, settings = {}) {
       const data = await decodeQr(shot.dataUrl)
       if (!data) return { title: '▦ No QR code found', name: 'Nothing to read', detail: 'Fill the frame with the code and try again.' }
-      try { copyText(data) } catch (_) {}
+      try { await copyText(data) } catch (_) {}
       // Links are only opened when you turned that on (Settings), and only http(s).
       const link = openableLink(data)
       if (link && settings.qrOpenLinks && typeof openLink === 'function') {

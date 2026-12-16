@@ -203,10 +203,12 @@ async function verify2fa (code, method) {
 }
 
 function fetchUser () { return core.memo('self', 20000, async () => {
+  const epoch = core.accountEpoch && core.accountEpoch()
   const r = await core.call('getCurrentUser', {}, { method: 'GET', url: '/auth/user' }, 'Could not fetch user')
+  if (core.accountEpoch && core.accountEpoch() !== epoch) return { ok: false, error: 'VRChat account changed. Reload and try again.' }
   if (r.ok && r.data && r.data.id) { core.setCurrentUserId(r.data.id); core.setLoggedIn(true); return { ok: true, user: pickUser(r.data) } }
-  if (r.data && Array.isArray(r.data.requiresTwoFactorAuth)) return { ok: false, needs2fa: true, methods: r.data.requiresTwoFactorAuth }
-  core.setLoggedIn(false); return { ok: false, error: r.error || 'Could not fetch user' }
+  if (r.data && Array.isArray(r.data.requiresTwoFactorAuth)) return { ok: false, needs2fa: true, methods: r.data.requiresTwoFactorAuth, status: r.status }
+  core.setLoggedIn(false); return { ok: false, error: r.error || 'Could not fetch user', status: r.status }
 }) }
 
 function getPublicProfile (id) { return core.memo(`publicProfile:${id}`, 120000, async () => {
@@ -519,10 +521,12 @@ async function getGroupEvents (id) { const r = await core.request('GET', `/group
 function getNotifications () { return core.memo('notifs', 30000, async () => { const r = await core.request('GET', '/auth/user/notifications', { n: 100 }, undefined, 'Could not list notifications'); return r.ok && Array.isArray(r.data) ? { ok: true, notifications: r.data } : { ok: false, error: r.error } }) }
 async function acceptFriendRequest (id) { const r = await simple('PUT', `/auth/user/notifications/${encodeURIComponent(id)}/accept`, undefined, 'Accept failed'); core.invalidate('notifs'); return r.ok ? { ok: true } : r }
 async function hideNotification (id) { const r = await simple('PUT', `/auth/user/notifications/${encodeURIComponent(id)}/hide`, undefined, 'Dismiss failed'); core.invalidate('notifs'); return r.ok ? { ok: true } : r }
-function logout () { imageCache.clear(); core.logout() }
+function logout () { clearAccountData(); core.logout() }
+// Pictures can be private to the account that loaded them.
+function clearAccountData () { imageCache.clear() }
 
 module.exports = {
-  login, verify2fa, fetchUser, mapStatus, isLoggedIn: core.isLoggedIn, logout, invalidate: core.invalidate,
+  login, verify2fa, fetchUser, mapStatus, isLoggedIn: core.isLoggedIn, logout, clearAccountData, invalidate: core.invalidate,
   getFriends, getAllFriends, getUser, getUserBasic, getUsersBasic, getPublicProfile, sendFriendRequest, requestInvite, unfriend, inviteUser, getUserGroups, getUserWorlds,
   getMutualFriends, getFavoriteWorlds, getFavoriteAvatars, getFavoriteGroups, sendBoop, getMyAvatars, getMyWorlds, addFavorite, removeFavorite,
   searchUsers, searchWorlds, searchGroups, getWorld, getWorldName, getGroup, parseInstance,

@@ -1,5 +1,6 @@
 'use strict'
 const { AUDIO_ONLY_VIDEO } = require('../audioOnlyCapture')
+const { blobToBase64 } = require('../../../ui/bytes')
 
 const ROOT = '/avatar/parameters/ShazamOSC/'
 const METADATA = '/avatar/parameters/VRCOSC/Metadata/Modules/YUCP.VIRA.yeusepesmodules.shazamosc'
@@ -269,8 +270,5 @@ class ShazamOscController {
   destroy () { this.stopAudio() }
 }
 
-function blobToBase64 (blob) {
-  return blob.arrayBuffer().then(buffer => Buffer.from(buffer).toString('base64'))
-}
 
 module.exports = { ShazamOscController, trackId, ROOT, METADATA }

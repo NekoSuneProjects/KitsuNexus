@@ -54,7 +54,8 @@ const state = {
   instanceJoins: 0, // people who joined after you arrived (not the ones already there)
   instanceLeaves: 0, // people who left while you were there
   instanceSeen: 0, // different people seen in this instance, you included
-  instancePeak: 0 // most people in the instance at once, you included
+  instancePeak: 0, // most people in the instance at once, you included
+  instanceJoinedAt: 0 // when you arrived (log time, ms), 0 when not in a world
 }
 
 // VRChat logs an OnPlayerJoined for everyone already in the instance right after you arrive;
@@ -64,6 +65,7 @@ let arrivedAt = 0
 const seenPlayers = new Set()
 function resetInstanceCounts (at) {
   arrivedAt = at || 0
+  state.instanceJoinedAt = arrivedAt
   seenPlayers.clear()
   state.instanceJoins = 0
   state.instanceLeaves = 0

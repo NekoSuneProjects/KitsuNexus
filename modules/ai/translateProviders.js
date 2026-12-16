@@ -8,7 +8,9 @@
 const axios = require('axios')
 const { chatOnce, explainError } = require('./aiProviders')
 const { detectLanguageLocal } = require('./langDetect')
+const { translateAmazon, translatePapago, translateBaidu, translateLara } = require('./translateSigned')
 
+// needsSecret: takes two credentials, apiKey (the id) and apiSecret.
 // tier: 'free' (no key) | 'free-key' (free tier with a free key) | 'paid' | 'selfhost'
 const TRANSLATE_PROVIDERS = {
   google_free: { label: 'Google Translate (free, no key)', tier: 'free', needsEndpoint: false, needsKey: false },
@@ -18,6 +20,10 @@ const TRANSLATE_PROVIDERS = {
   microsoft: { label: 'Microsoft Translator (Azure, free tier)', tier: 'free-key', needsEndpoint: false, needsKey: true, needsRegion: true },
   google: { label: 'Google Cloud Translation (free tier key)', tier: 'free-key', needsEndpoint: false, needsKey: true },
   ai: { label: 'AI translation (uses your AI provider: free OpenRouter, Gemini, Groq…)', tier: 'free-key', needsEndpoint: false, needsKey: false },
+  amazon: { label: 'Amazon Translate (AWS key)', tier: 'paid', needsEndpoint: false, needsKey: true, needsSecret: true, needsRegion: true },
+  lara: { label: 'Lara Translate (free monthly allowance)', tier: 'free-key', needsEndpoint: false, needsKey: true, needsSecret: true },
+  baidu: { label: 'Baidu Translate (Chinese account, free allowance)', tier: 'free-key', needsEndpoint: false, needsKey: true, needsSecret: true },
+  papago: { label: 'Papago (Naver Cloud, paid key)', tier: 'paid', needsEndpoint: false, needsKey: true, needsSecret: true },
   yandex: { label: 'Yandex Cloud Translate (paid key)', tier: 'paid', needsEndpoint: false, needsKey: true },
   libretranslate_com: { label: 'LibreTranslate.com (paid key)', tier: 'paid', needsEndpoint: false, needsKey: true, endpoint: 'https://libretranslate.com/translate' },
   libretranslate_custom: { label: 'LibreTranslate (self-hosted)', tier: 'selfhost', needsEndpoint: true, needsKey: false, endpoint: 'http://localhost:5000/translate' },
@@ -211,6 +217,10 @@ async function runProvider (provider, args) {
     case 'lingva': return translateLingva(args)
     case 'apertium': return translateApertium(args)
     case 'yandex': return translateYandex(args)
+    case 'amazon': return translateAmazon(args)
+    case 'papago': return translatePapago(args)
+    case 'baidu': return translateBaidu(args)
+    case 'lara': return translateLara(args)
     case 'ai': return translateAi(args)
     default: throw new Error(`Unknown translation provider: ${provider}`)
   }

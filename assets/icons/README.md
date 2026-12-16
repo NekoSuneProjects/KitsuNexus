@@ -13,13 +13,11 @@ them one at a time.
 
 ## Master style prompt (prepend to every icon)
 
-> Minimal flat line icon, single solid white color (#FFFFFF) on a fully transparent
-> background, centered, thick rounded strokes, consistent 2px-equivalent stroke weight,
-> no text, no drop shadow, no background shape, 256×256, modern UI app icon style. Subject:
+The exact text and the steps are in [AGENT.md](../../AGENT.md) under "Icons and images".
 
 Generate the full sidebar set with the SAME style sentence above so they match, only
-changing the "Subject:" part below. All current sidebar tabs listed here already have
-matching icon files.
+changing the "Subject:" part below. Rows marked *(missing)* still show the
+emoji.
 
 ## Icons (file name → subject prompt)
 
@@ -60,6 +58,10 @@ matching icon files.
 | `tools.png` | Tools | a jigsaw puzzle piece |
 | `settings.png` | Settings | a gear / cog |
 | `docs.png` | Docs / Setup | an open book |
+| `favorites.png` *(missing)* | Favorites | a star with a small heart in its center |
+| `feed.png` *(missing)* | Friend Feed | a vertical activity timeline with three dots and short lines |
+| `ai.png` *(missing)* | AI | a friendly robot head with a small sparkle |
+| `facetracking.png` *(missing)* | Face & Body tracking | a face inside four camera-focus corner brackets |
 | `about.png` | About | a lowercase letter "i" information mark inside a circle |
 | `log.png` | OSC Log | a scroll / lined document list |
 
