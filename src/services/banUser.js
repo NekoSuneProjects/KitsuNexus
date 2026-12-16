@@ -15,8 +15,8 @@ async function banUser (userId, reason, bannedBy) {
 
   // Recorded AFTER erasure precisely so it survives it — otherwise a permanently-banned
   // harasser could immediately re-register under the same email/Discord identity.
-  if (erased.email || erased.discordId) {
-    await BannedIdentity.create({ email: erased.email || null, discordId: erased.discordId || null, reason: reason || null, bannedBy: bannedBy || null })
+  if (erased.email || erased.discordId || erased.oidcSub) {
+    await BannedIdentity.create({ email: erased.email || null, discordId: erased.discordId || null, oidcIssuer: erased.oidcIssuer || null, oidcSub: erased.oidcSub || null, reason: reason || null, bannedBy: bannedBy || null })
   }
 
   // Best-effort: also ban them from the official KitsuNexus guild if we know who they are on
@@ -33,11 +33,12 @@ async function banUser (userId, reason, bannedBy) {
   return { ok: true, erasedEmail: erased.email, erasedDiscordId: erased.discordId }
 }
 
-function isBanned ({ email, discordId } = {}) {
+function isBanned ({ email, discordId, oidcIssuer, oidcSub } = {}) {
   const { Op } = require('sequelize')
   const where = []
   if (email) where.push({ email })
   if (discordId) where.push({ discordId })
+  if (oidcIssuer && oidcSub) where.push({ oidcIssuer, oidcSub })
   if (!where.length) return Promise.resolve(false)
   return BannedIdentity.findOne({ where: { [Op.or]: where } }).then(row => !!row)
 }

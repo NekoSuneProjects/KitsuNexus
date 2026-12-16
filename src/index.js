@@ -29,6 +29,7 @@ const communityBoosterRoutes = require('./routes/communityBooster')
 const zitadelAuthRoutes = require('./routes/zitadelAuth')
 const currentUser = require('./middleware/currentUser')
 const asyncHandler = require('./utils/asyncHandler')
+const requireDeviceToken = require('./middleware/requireDeviceToken')
 const discordBotGateway = require('./discord/discordBotGateway')
 const { createAvatarRelay } = require('./services/avatarRelay')
 const avatarRelay = createAvatarRelay({ authorize: async tokenHash => {
@@ -51,6 +52,9 @@ app.use(helmet({
 app.use(cors())
 app.use(cookieParser())
 app.use(rateLimit({ windowMs: 60000, limit: 120 }))
+// A paired app may send its whole favourites or world history at once; everyone else keeps the
+// 100 KB default. The device token is checked before the big body is read.
+app.use(['/api/favorites/sync', '/api/history/worlds/sync'], asyncHandler(requireDeviceToken), express.json({ limit: '10mb' }))
 app.use(express.json())
 app.use(express.urlencoded({ extended: true }))
 

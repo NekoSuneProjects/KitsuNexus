@@ -11,7 +11,7 @@ async function eraseUserData (userId) {
 
   const discordLink = await DiscordLink.findOne({ where: { userId } })
   const discordId = discordLink ? discordLink.discordId : null
-  const email = user.email
+  const { email, oidcIssuer, oidcSub } = user
 
   await Device.destroy({ where: { userId } })
   await Favorite.destroy({ where: { userId }, force: true }) // force: real erasure, not the usual soft-delete tombstone
@@ -25,7 +25,7 @@ async function eraseUserData (userId) {
   await RankScore.destroy({ where: { userId } })
   await user.destroy()
 
-  return { email, discordId }
+  return { email, discordId, oidcIssuer, oidcSub }
 }
 
 module.exports = { eraseUserData }

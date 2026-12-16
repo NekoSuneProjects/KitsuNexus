@@ -4,6 +4,7 @@ const oidc = require('../auth/zitadelOidc')
 const { resolveUser } = require('../auth/zitadelAccount')
 const { Device, Favorite, STUB_USER_ID } = require('../db')
 const session = require('../auth/session')
+const { isBanned } = require('../services/banUser')
 const asyncHandler = require('../utils/asyncHandler')
 
 const router = express.Router()
@@ -50,6 +51,10 @@ router.get('/auth/zitadel/callback', asyncHandler(async (req, res) => {
     console.warn('[zitadelAuth] login failed:', err.message)
     return res.status(500).send('SSO login failed. Close this window and try again.')
   }
+
+  // Same rule as registering with email or linking Discord (services/banUser.js).
+  const email = payload.email ? String(payload.email).trim().toLowerCase() : null
+  if (await isBanned({ email, oidcIssuer: payload.iss, oidcSub: payload.sub })) return res.status(403).send('This account is not permitted on this server.')
 
   const user = await resolveUser(payload)
   if (user.role === 'owner') {

@@ -14,37 +14,20 @@ const GuildRankRole = require('./models/GuildRankRole')
 const BannedIdentity = require('./models/BannedIdentity')
 const { generateOverlayId } = require('../auth/deviceToken')
 const config = require('../config')
+const { migrate } = require('./migrate')
 
 const STUB_USER_ID = '00000000-0000-0000-0000-000000000001'
 
 async function init () {
-  // No formal migration framework yet (fine for a single self-hosted instance) — but we do NOT
-  // use sync({ alter: true }): on SQLite, "alter" a column by rebuilding the whole table via
-  // CREATE + INSERT SELECT + DROP + RENAME, which both risks data loss if it's interrupted
-  // partway and fails outright once another table (Device, Favorite, DiscordLink, WorldVisit,
-  // ApiKey) holds a foreign key into it, since SQLite won't DROP a table something still
-  // references. Plain sync() only CREATEs tables that don't exist yet — it never touches an
-  // existing table — and addMissingColumns() below handles new model fields with plain,
-  // non-destructive ALTER TABLE ADD COLUMN statements instead.
-  await dropStaleBackupTables()
+  // Versioned changes first (db/migrate.js: renames, retypes, data fixes), then the tables and
+  // columns the models added. Never sync({ alter: true }): SQLite changes a column by rebuilding
+  // the table, which can lose data when interrupted and fails once another table refers to it.
+  await migrate(sequelize)
   await sequelize.sync()
   await addMissingColumns()
   await backfillOverlayIds()
   await syncOfficialRankRolesFromEnv()
   await ensureStubUser()
-}
-
-// Leftover from old deploys that ran sync({ alter: true }) before this version: if that process
-// crashed mid-rebuild, a `<Table>_backup` table can be left behind with stale data in it,
-// tripping up anything that later touches the real table. Harmless to keep clearing this even
-// though nothing creates these tables anymore.
-async function dropStaleBackupTables () {
-  const [tables] = await sequelize.query(
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '%\\_backup' ESCAPE '\\'"
-  )
-  for (const { name } of tables) {
-    await sequelize.query(`DROP TABLE IF EXISTS \`${name}\``)
-  }
 }
 
 // Adds any model field that isn't yet a column on its table — e.g. oidcIssuer/oidcSub/role

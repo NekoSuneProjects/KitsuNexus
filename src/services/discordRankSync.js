@@ -12,9 +12,14 @@ async function syncRankRole (userId, newRankKey) {
   const link = await DiscordLink.findOne({ where: { userId } })
   if (!link || !botGateway.isReady()) return
 
-  for (const guildId of Object.keys(authorizedGuilds.all())) {
-    const mappings = await GuildRankRole.findAll({ where: { guildId } })
-    if (!mappings.length) continue
+  // The official and booster guilds count too: the bot is allowed there by config, so they are
+  // never in the authorized list, and the official guild's roles come from DISCORD_RANK_ROLES.
+  const byGuild = new Map()
+  for (const row of await GuildRankRole.findAll()) {
+    if (!authorizedGuilds.isAuthorized(row.guildId) && !botGateway.isProtectedGuild(row.guildId)) continue
+    byGuild.set(row.guildId, [...(byGuild.get(row.guildId) || []), row])
+  }
+  for (const [guildId, mappings] of byGuild) {
     const roleForRank = Object.fromEntries(mappings.map(m => [m.rankKey, m.discordRoleId]))
     const allRankRoleIds = mappings.map(m => m.discordRoleId)
     const addRoleId = roleForRank[newRankKey] || null

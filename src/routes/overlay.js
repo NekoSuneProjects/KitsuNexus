@@ -185,6 +185,15 @@ function createOverlayHtml (overlayId, defaultStyle, defaultBg) {
       }[char]));
     }
 
+    // The cover as pushed by the app: only web addresses and embedded pictures, safe inside url("") too.
+    function imageUrl(media) {
+      try {
+        const url = new URL(String(media.image || ''));
+        if (!/^https?:$/.test(url.protocol) && !/^data:image[/](png|jpeg|jpg|webp|gif);base64,/i.test(url.href)) return '';
+        return url.href.replace(/["'()<>]/g, c => '%' + c.charCodeAt(0).toString(16));
+      } catch { return ''; }
+    }
+
     function formatTime(ms) {
       const seconds = Math.max(Math.floor((ms || 0) / 1000), 0);
       const minutes = Math.floor(seconds / 60);
@@ -208,8 +217,9 @@ function createOverlayHtml (overlayId, defaultStyle, defaultBg) {
     }
 
     function getArt(media) {
-      if (media.image) {
-        return '<img class="art" src="' + media.image + '" alt="">';
+      const image = imageUrl(media);
+      if (image) {
+        return '<img class="art" src="' + escapeHtml(image) + '" alt="">';
       }
       const letter = escapeHtml((media.title || media.source || '?').slice(0, 1).toUpperCase());
       return '<div class="art fallback-art">' + letter + '</div>';
@@ -257,7 +267,7 @@ function createOverlayHtml (overlayId, defaultStyle, defaultBg) {
 
       if (style === 'youtube') {
         root.innerHTML = '<section class="player youtube' + bgCls + '">' +
-          '<div class="thumb">' + (media.image ? '<img src="' + media.image + '" alt="">' : '<div class="fallback-art">' + data.song.slice(0, 1) + '</div>') + '</div>' +
+          '<div class="thumb">' + (imageUrl(media) ? '<img src="' + escapeHtml(imageUrl(media)) + '" alt="">' : '<div class="fallback-art">' + data.song.slice(0, 1) + '</div>') + '</div>' +
           '<div class="progress-bar"><div class="progress" style="width:' + data.percent + '%"></div></div>' +
           '<div class="content"><div class="song">' + data.song + '</div><div class="artist">' + data.artist + '</div>' +
           '<div class="time"><span>' + data.status + '</span><span>' + formatTime(data.progress) + ' / ' + formatTime(data.duration) + '</span></div></div>' +
@@ -280,7 +290,7 @@ function createOverlayHtml (overlayId, defaultStyle, defaultBg) {
 
       const progressHtml = '<div class="progress-wrap"><div class="progress-bar"><div class="progress" style="width:' + data.percent + '%"></div></div>' +
         '<div class="time"><span>' + formatTime(data.progress) + '</span><span>' + formatTime(data.duration) + '</span></div></div>';
-      const panelStyle = media.image ? ' style="--cover: url(' + media.image + ')"' : '';
+      const panelStyle = imageUrl(media) ? ' style="--cover: url(&quot;' + escapeHtml(imageUrl(media)) + '&quot;)"' : '';
       const contentHtml = data.art +
         '<div class="content"><div class="song">' + data.song + '</div><div class="artist">' + data.artist + '</div>' +
         (data.album ? '<div class="album">' + data.album + '</div>' : '') +
