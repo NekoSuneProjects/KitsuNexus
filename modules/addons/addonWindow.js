@@ -7,6 +7,11 @@ const { createAddonStore } = require('./addonStore')
 
 function createAddonHostFactory ({ BrowserWindow, session, safeStorage, globalShortcut, dir, icon, events, setWristStop, normalizeAccelerator, version }) {
   const byContents = new Map() // webContents -> handler
+  const stops = new Map() // add-on id -> what the wrist bar's Stop button does for it
+  function useWristStop (id, callback) {
+    if (callback) stops.set(id, callback); else stops.delete(id)
+    setWristStop(stops.size ? () => { for (const stop of stops.values()) { try { stop() } catch (_) {} } } : null)
+  }
 
   function makeHost (entry, { id, allowed }) {
     let window = null
@@ -61,7 +66,7 @@ function createAddonHostFactory ({ BrowserWindow, session, safeStorage, globalSh
         shortcuts.clear(); shortcuts.add(accelerator)
         return { ok: true, accelerator }
       },
-      setWristStop: callback => setWristStop(callback)
+      setWristStop: callback => useWristStop(id, callback)
     }
     return {
       api,
@@ -69,7 +74,7 @@ function createAddonHostFactory ({ BrowserWindow, session, safeStorage, globalSh
       dispose () {
         for (const off of cleanups.splice(0)) { try { off() } catch (_) {} }
         for (const s of shortcuts) globalShortcut.unregister(s)
-        shortcuts.clear(); setWristStop(null)
+        shortcuts.clear(); useWristStop(id, null)
         if (window && !window.isDestroyed()) window.destroy()
       }
     }

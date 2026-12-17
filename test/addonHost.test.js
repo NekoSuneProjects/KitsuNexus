@@ -8,7 +8,7 @@ const os = require('node:os')
 const path = require('node:path')
 const zlib = require('node:zlib')
 const { createAddonHost } = require('../modules/addons/addonHost')
-const { createAddonEvents } = require('../modules/addons/addonWindow')
+const { createAddonEvents, createAddonHostFactory } = require('../modules/addons/addonWindow')
 const { createAddonStore } = require('../modules/addons/addonStore')
 const { readPackage } = require('../modules/addons/addonPackage')
 
@@ -119,4 +119,16 @@ test('events reach only those who asked, and demand follows', () => {
   const off = events.subscribe(['osc'], (kind, data) => got.push([kind, data]))
   events.emit('osc', 1); events.emit('heart', 2); off(); events.emit('osc', 3)
   assert.deepEqual(got, [['osc', 1]]); assert.deepEqual(demand, [['osc'], []])
+})
+
+test('one Stop button stops every add-on that uses it', () => {
+  let button = null; const stopped = []
+  const { makeHost } = createAddonHostFactory({ globalShortcut: { unregister () {} }, dir: os.tmpdir(), events: createAddonEvents(), setWristStop: callback => { button = callback } })
+  const [a, b, c] = ['a', 'b', 'c'].map(id => makeHost({}, { id, allowed: () => true }))
+  a.api.setWristStop(() => { stopped.push('a'); throw new Error('x') })
+  b.api.setWristStop(() => stopped.push('b'))
+  c.dispose() // never used it: must not take it away
+  button(); assert.deepEqual(stopped, ['a', 'b'])
+  a.dispose(); button(); assert.deepEqual(stopped, ['a', 'b', 'b'])
+  b.dispose(); assert.equal(button, null)
 })
