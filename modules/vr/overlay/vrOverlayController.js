@@ -298,6 +298,8 @@ function createHandsFrame (api, ctx, settings) {
     if (process.platform !== 'win32') return null
     try { reader ||= require('./gameWindow').createReader(); return reader([], true) } catch (_) { return null }
   }
+  const { translate, fill } = require('../../i18n/pageText')
+  const tl = (text, values) => fill(translate(require('../../i18n/i18n').getPhrases(settings.get('uiLanguage', 'en')), text), values)
   return createHandsFrameService({
     api,
     getSettings: () => normalizeFrameSettings(settings.get('handsFrame', null)),
@@ -309,12 +311,10 @@ function createHandsFrame (api, ctx, settings) {
       const win = ctx.getMainWindow()
       if (!win || win.isDestroyed()) return
       win.webContents.send('handsFrame:shot', { mode, dataUrl: image.dataUrl, picturesDir: app.getPath('pictures'), source: 'vr' })
-      const { translate, fill } = require('../../i18n/pageText')
-      const phrases = require('../../i18n/i18n').getPhrases(settings.get('uiLanguage', 'en'))
-      const tl = (text, values) => fill(translate(phrases, text), values)
       ctx.showCard({ title: tl('📸 Framed'), name: tl('Working on it…'), detail: image.fallback ? tl('Used your screen: {why}', { why: tl(image.fallback) }) : '' })
     },
-    onError: ctx.onError
+    onError: ctx.onError,
+    onShotFailed: err => ctx.showCard({ title: tl('⚠ No picture taken'), name: tl(err.message), detail: '' })
   })
 }
 

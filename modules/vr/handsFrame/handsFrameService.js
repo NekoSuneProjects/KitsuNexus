@@ -8,10 +8,13 @@
 // Nothing here was testable in a headset (none available); the maths and state machine
 // are unit-tested in test/handsFrame.test.js.
 
-const { createFrameDetector, eyeRectToWindow, pixelRect } = require('./frameGeometry')
+const { createFrameDetector, eyeRectToWindow, eyeAspect, pixelRect } = require('./frameGeometry')
 const { multiply, invertRigid, positionOf, matrixFromPose } = require('../overlay/vrLayout')
 
 const TICK_MS = 33
+const QR_PAD = 0.2 // a QR code with a cut corner can't be read: take a bit more than you framed
+const MIN_VISIBLE = 0.02
+const NOT_VISIBLE = 'That part isn\'t visible in the VRChat window on your PC. Look straight at it and try again.'
 const DEFAULT_COLORS = { leftTop: '#ff5ca0', rightTop: '#46dcff' } // pink / cyan
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
 
@@ -46,7 +49,7 @@ function outlinePose (hmdMatrix, leftMatrix, rightMatrix) {
   return { matrix: matrixFromPose(centre, [pitch, yaw, 0]), width, height }
 }
 
-function createHandsFrameService ({ api, getSettings, capture, sendShot, onError = () => {}, setIntervalFn = setInterval, clearIntervalFn = clearInterval }) {
+function createHandsFrameService ({ api, getSettings, capture, sendShot, onError = () => {}, onShotFailed = () => {}, setIntervalFn = setInterval, clearIntervalFn = clearInterval }) {
   const detector = createFrameDetector()
   let timer = null
   let outline = null // { handle, shown, color, aspect }
@@ -79,10 +82,16 @@ function createHandsFrameService ({ api, getSettings, capture, sendShot, onError
     busy = true
     try {
       const mode = frame.slot === 'rightTop' ? settings.rightTopMode : settings.leftTopMode
-      const image = await capture(eyeRectToWindow(frame.rect, settings.calibration))
+      const eye = eyeAspect(projection)
+      const image = await capture(windowAspect => {
+        const rect = eyeRectToWindow(frame.rect, settings.calibration, { eyeAspect: eye, windowAspect }, mode === 'qr' ? QR_PAD : 0)
+        if (rect.w < MIN_VISIBLE || rect.h < MIN_VISIBLE) throw new Error(NOT_VISIBLE)
+        return rect
+      })
       sendShot({ mode, slot: frame.slot, image })
     } catch (err) {
       onError(err)
+      onShotFailed(err)
     } finally { busy = false }
   }
 
@@ -120,7 +129,8 @@ function createHandsFrameService ({ api, getSettings, capture, sendShot, onError
   }
 }
 
-// Grab part of VRChat's window. `rect` is a fraction of the window's client area.
+// Grab part of VRChat's window. `rect` is a fraction of the window's client area, or a
+// function that returns one for the window's shape (width / height).
 // Screen capture (not window capture): Windows can't capture a DirectX game window
 // directly, but the whole screen is fine (same reason as the OCR translator).
 // The VRChat window itself, even when other windows cover it (SteamVR's headset window,
@@ -144,8 +154,9 @@ async function captureVrchatWindow (rect, win, desktopCapturer) {
   return shot.crop(crop)
 }
 
-async function captureVrchatRegion (rect, { desktopCapturer, screen, readGameWindow }) {
+async function captureVrchatRegion (area, { desktopCapturer, screen, readGameWindow }) {
   const win = readGameWindow() // physical pixels { x, y, width, height, hwnd, frame } or null
+  const rect = typeof area === 'function' ? area(win ? win.width / win.height : NaN) : area
   let fallback = win ? '' : 'the VRChat window was not found'
   if (win) {
     try {
@@ -163,13 +174,13 @@ async function captureVrchatRegion (rect, { desktopCapturer, screen, readGameWin
   const real = shot.getSize()
   // VRChat's client area inside that screen image (whole screen if VRChat isn't found).
   const origin = { x: Math.round(display.bounds.x * scale), y: Math.round(display.bounds.y * scale) }
-  const area = win
+  const region = win
     ? { x: win.x - origin.x, y: win.y - origin.y, width: win.width, height: win.height }
     : { x: 0, y: 0, width: real.width, height: real.height }
-  const px = pixelRect(rect, area.width, area.height)
+  const px = pixelRect(rect, region.width, region.height)
   const crop = {
-    x: Math.max(0, Math.min(real.width - 1, area.x + px.x)),
-    y: Math.max(0, Math.min(real.height - 1, area.y + px.y)),
+    x: Math.max(0, Math.min(real.width - 1, region.x + px.x)),
+    y: Math.max(0, Math.min(real.height - 1, region.y + px.y)),
     width: px.width,
     height: px.height
   }

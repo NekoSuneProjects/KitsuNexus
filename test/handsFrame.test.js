@@ -158,7 +158,7 @@ test('service: frame with the triggers, release -> buzz, capture, right mode; di
   }
   let settings = { enabled: true, leftTopMode: 'translate', rightTopMode: 'qr', calibration: { scale: 1, offsetX: 0, offsetY: 0 } }
   const shots = []
-  const svc = S.createHandsFrameService({ api, getSettings: () => settings, capture: async rect => ({ rect }), sendShot: s => shots.push(s), setIntervalFn: () => 1, clearIntervalFn () {} })
+  const svc = S.createHandsFrameService({ api, getSettings: () => settings, capture: async toRect => ({ rect: toRect(1) }), sendShot: s => shots.push(s), setIntervalFn: () => 1, clearIntervalFn () {} })
   svc.tick()
   assert.ok(calls.includes('show'), 'outline visible while framing')
   trig = { 3: 1, 4: 0 }
@@ -231,4 +231,15 @@ test('capture: falling back to the screen says why', async () => {
   assert.match((await shot([{ id: 'window:7:0', thumbnail: { isEmpty: () => true } }], win)).fallback, /empty picture/)
   const none = await shot([], null)
   assert.equal(none.foundVrchat, false); assert.match(none.fallback, /not found/)
+})
+
+test('crop follows the window shape: a widescreen window cuts off the top and bottom of the eye', () => {
+  const near = (r, want) => { for (const k of Object.keys(want)) assert.ok(Math.abs(r[k] - want[k]) < 1e-9, `${k}: ${r[k]} instead of ${want[k]}`) }
+  const r = { x: 0.4, y: 0.4, w: 0.2, h: 0.2 }
+  near(G.eyeRectToWindow(r, {}, { eyeAspect: 1, windowAspect: 2 }), { x: 0.4, y: 0.3, w: 0.2, h: 0.4 })
+  near(G.eyeRectToWindow(r, {}, { eyeAspect: 1, windowAspect: 0.5 }), { x: 0.3, y: 0.4, w: 0.4, h: 0.2 })
+  near(G.eyeRectToWindow(r, {}, { eyeAspect: 1, windowAspect: NaN }), r) // window not found: whole screen
+  near(G.eyeRectToWindow(r, {}, {}, 0.5), { x: 0.3, y: 0.3, w: 0.4, h: 0.4 })
+  assert.equal(G.eyeRectToWindow({ x: 0.4, y: 0, w: 0.2, h: 0.1 }, {}, { eyeAspect: 1, windowAspect: 2 }).h, 0) // above the window
+  assert.equal(G.eyeAspect({ left: -1, right: 1, top: -1.25, bottom: 0.75 }), 1)
 })

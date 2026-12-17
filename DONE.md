@@ -53,6 +53,7 @@ Finished items moved out of [TODO.md](TODO.md), under the same headings. Partly 
 - [x] Hand frame: "frame colour" setting, one colour for each hand on top.
 - [x] Hand frame: when VRChat's own window can't be captured and the screen is used instead, the reason is logged and shown on the VR card and in the desktop test (window not listed, empty picture, size unknown, not found).
 - [x] Hand frame OCR: 2% is cut off each side before reading text, so stray characters at the frame edge ("Pp", "pr") are dropped.
+- [x] Hand frame: the crop follows the VRChat window's shape (widescreen windows lost the top and bottom), QR mode takes 20% extra around the frame, and a failed capture shows a card in VR (1.0.86). Checked with a simulated eye picture and a real QR code, not on a headset. Picture guide: `docs/hand-frame-guide.png`.
 - [x] VR overlay: the controller gives a short buzz when the laser pointer clicks (not felt on a real controller yet).
 - [x] VR frames no longer go through PNG files (SetOverlayFromFile): they use a Direct3D 11 texture, or SetOverlayRaw where Direct3D is missing.
 - [x] Jarvis SOS clip upload: a clip over Discord's 10 MB limit is sent as a smaller copy (lower resolution and bitrate; for very long clips only the last minutes). The saved clip stays full quality. Checked with the real ffmpeg and a stand-in for Discord.

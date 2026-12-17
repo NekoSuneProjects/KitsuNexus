@@ -36,6 +36,7 @@
       "!.git/**",
       "!.github/**",
       "!test/**",
+      "!docs/**",
       "!ton_re/**",
       "!unity/**",
       "!updater/**",

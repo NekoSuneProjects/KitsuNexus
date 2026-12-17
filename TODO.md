@@ -87,6 +87,10 @@ Moved here from [docs/VRCHAT_FEATURE_ROADMAP.md](docs/VRCHAT_FEATURE_ROADMAP.md)
 
 ## Other open items
 
+- [ ] Links inside explanations are dark blue on the dark background and almost unreadable (AI, Discord, Stats, Heart Rate, Docs / Setup, VRChat Tools). `index.html` has no colour for plain `<a>` links. Seen while taking the README pictures.
+- [ ] Light theme: the white sidebar icons, the "Friends" Quick Access icon and the event icons are invisible on the light background (the PNGs are solid white).
+- [ ] Windows 10 shows an empty box for newer emoji: 🫂 Friend Den title, 🪟 Window layout and Window activity, 🩷/🩵 in the Hand frame card. Use older emoji or the icons in `assets/icons/`.
+- [ ] After switching language, "just now / 1m ago" next to VRChat News keeps the old language until the next minute (`updateNewsAge`).
 - [ ] Chatbox "Now playing" line with paused music shows "Not playing" followed by the paused song's progress bar and time (`renderer.js` ~948 and ~997 fill `songBar`/`songTime` without checking whether it plays). Either leave the bar out or show the song as paused.
 
 ### Discord

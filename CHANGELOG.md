@@ -6,6 +6,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [1.0.86] - 2026-12-01
 
 ### Added
+- **A README with pictures**: an About table, every feature with what it needs, pictures of all 41 pages, and step-by-step guides, including how to hold your hands for the hand frame. Everyone shown in the pictures is made up. The pictures are not part of the installer.
 - **Choose how the chatbox clock looks** (Chatbox tab → Multi-line chatbox → Clock format): 24-hour, 12-hour, or both on the same line, like "22:30 / 10:30 PM". It also applies to `{time}` in your status presets, and `{time24}` and `{time12}` always show that one format.
 - **Tongue tracking with your webcam** (Face, Hands & Body tab): download the small tongue model there once, and avatars made for face tracking stick their tongue out when you do. It needs a tongue that is clearly out; just the tip is not enough. Nothing leaves your PC.
 - **Much more of the app is translated** in German, Spanish, French, Portuguese, Russian, Japanese, Chinese, Korean, Polish, Dutch and Italian: buttons, labels, headings, the main explanations, the setup guides, the questions KitsuNexus asks before it deletes or changes something, group moderation and most status messages ("Invite sent", "Uploading…"). Some longer texts are still English. The translations were not checked by native speakers, so please report odd ones.
@@ -309,6 +310,7 @@ This project follows [Semantic Versioning](https://semver.org/).
   Windows voice.
 
 ### Fixed
+- **Hand frame took the wrong part of the picture.** On a widescreen VRChat window the top and bottom of what you framed were cut off, so QR codes couldn't be read and text went missing. It now follows the shape of the window, takes a little extra around QR codes, and shows a card when nothing could be captured.
 - **Names are no longer translated.** With the app in another language, a song called "Settings" or a friend called "Music" could show up translated on the Home, Music and friends panels.
 - KitsuNexus could crash while closing if a camera had just been used. It now waits a moment for the camera to close.
 - Cloud Sync failed for big favourite lists and long world histories. They are now sent in small pieces.

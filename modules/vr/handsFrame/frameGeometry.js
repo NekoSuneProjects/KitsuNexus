@@ -79,14 +79,29 @@ function createFrameDetector () {
 // Eye image -> VRChat's desktop window. VRChat mirrors one eye into its window, cropped
 // to the window's shape; `calibration` (Settings) nudges the mapping:
 //   { offsetX, offsetY } shift (fraction of the window), scale (zoom around the centre).
-function eyeRectToWindow (rect, calibration = {}) {
+// `view` = { eyeAspect, windowAspect } (width / height). The eye image is about square and
+// the window usually isn't: VRChat fills the window and cuts off what doesn't fit, top and
+// bottom on a widescreen window. So a window pixel row covers less of the eye than 1:1.
+// `pad` widens the result on every side (share of its own size).
+function eyeRectToWindow (rect, calibration = {}, view = {}, pad = 0) {
+  const ratio = view.windowAspect / view.eyeAspect
+  const known = Number.isFinite(ratio) && ratio > 0.2 && ratio < 5
+  const zoomX = known && ratio < 1 ? 1 / ratio : 1
+  const zoomY = known && ratio > 1 ? ratio : 1
   const scale = Number.isFinite(calibration.scale) && calibration.scale > 0.2 ? calibration.scale : 1
   const ox = Number.isFinite(calibration.offsetX) ? calibration.offsetX : 0
   const oy = Number.isFinite(calibration.offsetY) ? calibration.offsetY : 0
-  const map = (v, o) => (v - 0.5) * scale + 0.5 + o
-  const x0 = clamp01(map(rect.x, ox)); const x1 = clamp01(map(rect.x + rect.w, ox))
-  const y0 = clamp01(map(rect.y, oy)); const y1 = clamp01(map(rect.y + rect.h, oy))
+  const map = (v, o, zoom) => (v - 0.5) * scale * zoom + 0.5 + o
+  const px = rect.w * pad; const py = rect.h * pad
+  const x0 = clamp01(map(rect.x - px, ox, zoomX)); const x1 = clamp01(map(rect.x + rect.w + px, ox, zoomX))
+  const y0 = clamp01(map(rect.y - py, oy, zoomY)); const y1 = clamp01(map(rect.y + rect.h + py, oy, zoomY))
   return { x: x0, y: y0, w: Math.max(0, x1 - x0), h: Math.max(0, y1 - y0) }
+}
+
+// Width / height of one eye's image, from its raw projection tangents.
+function eyeAspect (projection) {
+  if (!projection) return NaN
+  return Math.abs(projection.right - projection.left) / Math.abs(projection.bottom - projection.top)
 }
 
 // Fractional rect -> whole pixels inside a width x height image.
@@ -96,4 +111,4 @@ function pixelRect (rect, width, height) {
   return { x, y, width: Math.max(1, Math.min(width - x, Math.round(rect.w * width))), height: Math.max(1, Math.min(height - y, Math.round(rect.h * height))) }
 }
 
-module.exports = { projectToImage, toHeadSpace, frameRect, createFrameDetector, eyeRectToWindow, pixelRect, TRIGGER_ON, TRIGGER_OFF }
+module.exports = { projectToImage, toHeadSpace, frameRect, createFrameDetector, eyeRectToWindow, eyeAspect, pixelRect, TRIGGER_ON, TRIGGER_OFF }
