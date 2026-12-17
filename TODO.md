@@ -17,7 +17,7 @@ are tracked in the category sections below, not listed separately.
 
 ## Independent KitsuNexus HUD work
 
-- [ ] Interface translation: have native speakers check the 11 phrase files in `modules/i18n/phrases/` (about 1,710 phrases each, written without one), and translate what is still English: the rarer explanations that have links, code or bold text in the middle (about 80 pieces, mostly setup details), the less common status texts with several numbers or names in them (write them as `tl('Invited {a}/{b}', { a, b })`), error messages from the main process, and the 90 smaller languages, which only have the sidebar and tagged labels.
+- [ ] Interface translation: have native speakers check the 11 phrase files in `modules/i18n/phrases/` (about 1,950 phrases each, written without one). Still English: error messages from the main process, a few rare status texts with several numbers or names in them (write them as `tl('Invited {a}/{b}', { a, b })`), provider and product names, the old contributor notes in the hidden FumikoEcho window, and the 90 smaller languages, which only have the sidebar and tagged labels.
 - [ ] Verify mass-departure detection against a live VRChat incident; departures alone cannot confirm the cause.
 
 - [ ] Verify staff/block-list join alerts with a live signed-in VRChat session (including blocked-player log visibility); desktop notifications do not appear inside a VR headset.
@@ -86,12 +86,6 @@ Moved here from [docs/VRCHAT_FEATURE_ROADMAP.md](docs/VRCHAT_FEATURE_ROADMAP.md)
 ---
 
 ## Other open items
-
-- [ ] Links inside explanations are dark blue on the dark background and almost unreadable (AI, Discord, Stats, Heart Rate, Docs / Setup, VRChat Tools). `index.html` has no colour for plain `<a>` links. Seen while taking the README pictures.
-- [ ] Light theme: the white sidebar icons, the "Friends" Quick Access icon and the event icons are invisible on the light background (the PNGs are solid white).
-- [ ] Windows 10 shows an empty box for newer emoji: 🫂 Friend Den title, 🪟 Window layout and Window activity, 🩷/🩵 in the Hand frame card. Use older emoji or the icons in `assets/icons/`.
-- [ ] After switching language, "just now / 1m ago" next to VRChat News keeps the old language until the next minute (`updateNewsAge`).
-- [ ] Chatbox "Now playing" line with paused music shows "Not playing" followed by the paused song's progress bar and time (`renderer.js` ~948 and ~997 fill `songBar`/`songTime` without checking whether it plays). Either leave the bar out or show the song as paused.
 
 ### Discord
 
@@ -197,20 +191,6 @@ opt-in cloud sync on top, not a replacement for local-first Favorites.
 
 - [ ] Headset: try **Playspace Shift** (Overlay → VR Overlay → "Playspace Shift and buttons"). Check that the world follows your hand, the boundary walls stay on the real walls, "Put me back" works, and that closing KitsuNexus while shifted puts you back.
 - [~] **VR gear battery**: batteries, low-battery warnings, base stations, tracked/connected state and "headset on your head" are read from SteamVR itself (`openvrApi.devices()`, never starts SteamVR). Tested with stand-in devices and with SteamVR closed; check the values with a real headset on.
-
----
-
-## 🎨 UI / layout
-
-### Full layout overhaul (feature request)
-
-- Still open from: **VRChat Quick Launch tab** (MVP) — multi-profile simultaneous VRChat launching via
-  VRChat's `--profile=N` flag, matching the multi-account launcher tooling VRCX/VRCNext-adjacent
-  community tools provide. See `modules/vrchat/launcher/quickLaunch.js` + the `#quicklaunch` tab.
-  Covers: profiles (add/remove/VR toggle/description), Debug GUI / SDK log / UDON log / max FPS /
-  free-text custom params, Instance info (Create/Join/Local/None, Create shares one instance
-  across every profile launched together), Launch / Launch-all (2s stagger). Auto-detects the
-  VRChat exe via the registered `vrchat://` protocol handler, with a manual Browse override.
 
 ---
 

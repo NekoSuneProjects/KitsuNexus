@@ -16,8 +16,7 @@ them one at a time.
 The exact text and the steps are in [AGENT.md](../../AGENT.md) under "Icons and images".
 
 Generate the full sidebar set with the SAME style sentence above so they match, only
-changing the "Subject:" part below. Rows marked *(missing)* still show the
-emoji.
+changing the "Subject:" part below.
 
 ## Icons (file name → subject prompt)
 
@@ -58,10 +57,10 @@ emoji.
 | `tools.png` | Tools | a jigsaw puzzle piece |
 | `settings.png` | Settings | a gear / cog |
 | `docs.png` | Docs / Setup | an open book |
-| `favorites.png` *(missing)* | Favorites | a star with a small heart in its center |
-| `feed.png` *(missing)* | Friend Feed | a vertical activity timeline with three dots and short lines |
-| `ai.png` *(missing)* | AI | a friendly robot head with a small sparkle |
-| `facetracking.png` *(missing)* | Face & Body tracking | a face inside four camera-focus corner brackets |
+| `favorites.png` | Favorites | a star with a small heart in its center |
+| `feed.png` | Friend Feed | a vertical activity timeline with three dots and short lines |
+| `ai.png` | AI | a friendly robot head with a small sparkle |
+| `facetracking.png` | Face & Body tracking | a face inside four camera-focus corner brackets |
 | `about.png` | About | a lowercase letter "i" information mark inside a circle |
 | `log.png` | OSC Log | a scroll / lined document list |
 

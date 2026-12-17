@@ -1115,6 +1115,19 @@ e.g. the TTS engine fields, which already save correctly through `TTS_ALL_FIELD_
 
 ---
 
+## Other open items
+
+- [x] Links inside explanations were dark blue on the dark background. `index.html` now gives plain links the theme's accent colour (checked for contrast in all 16 themes).
+- [x] Light theme: the white sidebar icons and the "Friends" Quick Access icon are dark there now.
+- [x] Windows 10 showed an empty box for newer emoji (Friend Den, Window layout, Window activity, Hand frame, ToN Tablet OSC, group IDs, the window line in the chatbox). Replaced by older emoji.
+- [x] "just now / 1m ago" next to VRChat News changes language right away (`applyLanguage` calls `updateNewsAge`).
+- [x] Chatbox "Now playing" with paused music: no progress bar or time next to "Not playing" (`songTimeline` in `renderer.js`, tested in `test/songTimeline.test.js`).
+- [x] The longer explanations with links, code or bold text, about 70 status texts with numbers or names in them, and the Friends panel's headings and locations are translated in the 11 bigger languages.
+- [x] Avatar Scaling button in Quick Access on Home; it opens the OSC Apps tab at that card (`data-card` on the button).
+- [x] Sidebar icons for Favorites, Friend Feed, AI and Face & Body tracking.
+
+---
+
 ## ⚙️ Setup reminders
 
 - [x] Enforce local-history expiry on reads and CSV exports; add validated retention configuration method.

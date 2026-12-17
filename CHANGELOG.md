@@ -10,6 +10,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **Choose how the chatbox clock looks** (Chatbox tab → Multi-line chatbox → Clock format): 24-hour, 12-hour, or both on the same line, like "22:30 / 10:30 PM". It also applies to `{time}` in your status presets, and `{time24}` and `{time12}` always show that one format.
 - **Tongue tracking with your webcam** (Face, Hands & Body tab): download the small tongue model there once, and avatars made for face tracking stick their tongue out when you do. It needs a tongue that is clearly out; just the tip is not enough. Nothing leaves your PC.
 - **Much more of the app is translated** in German, Spanish, French, Portuguese, Russian, Japanese, Chinese, Korean, Polish, Dutch and Italian: buttons, labels, headings, the main explanations, the setup guides, the questions KitsuNexus asks before it deletes or changes something, group moderation and most status messages ("Invite sent", "Uploading…"). Some longer texts are still English. The translations were not checked by native speakers, so please report odd ones.
+- **More translated in the same 11 languages**: the setup explanations with links and code in them, the avatar parameter lists, many status messages, and the Friends panel.
+- **Avatar Scaling in Quick Access** on Home: one click takes you straight to its card.
+- **New sidebar icons** for Favorites, Friend Feed, AI and Face, Hands & Body, in place of emoji.
 - **The HUD speaks your language too**: the desktop HUD, its separate overlays and the VR panels and wrist bar are translated in the same 11 languages and switch as soon as you change the language in Settings.
 - **Safety and friend alerts in your language**: IP grabber warnings, staff and blocked-player alerts, lobby crash warnings and friend alerts.
 - **Hand frame results in your language**: the cards you see in VR after framing a photo, a translation or a QR code.
@@ -310,6 +313,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   Windows voice.
 
 ### Fixed
+- **Links are readable again**: links inside explanations were dark blue on a dark background. They now use your theme's colour.
+- **Icons show up on the Light theme**: the sidebar icons and the Friends button on Home were white on a light background.
+- **No more empty boxes on Windows 10**: a few headings, and the window line in the chatbox, used emoji that Windows 10 doesn't have.
+- **Paused music no longer leaves its progress bar behind**: the chatbox showed "Not playing" followed by the paused song's bar and time.
+- **The age next to VRChat News changes language right away**, not a minute later.
 - **Hand frame took the wrong part of the picture.** On a widescreen VRChat window the top and bottom of what you framed were cut off, so QR codes couldn't be read and text went missing. It now follows the shape of the window, takes a little extra around QR codes, and shows a card when nothing could be captured.
 - **Names are no longer translated.** With the app in another language, a song called "Settings" or a friend called "Music" could show up translated on the Home, Music and friends panels.
 - KitsuNexus could crash while closing if a camera had just been used. It now waits a moment for the camera to close.

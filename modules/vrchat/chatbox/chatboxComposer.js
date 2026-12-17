@@ -249,7 +249,7 @@ class ChatboxComposer {
         return `💗 ${d.hr}${extra.length ? ' | ' + extra.join(' | ') : ' bpm'}`
       }
       case 'weather': return d.weather ? `🌦 ${d.weather}` : ''
-      case 'window': { const w = this.windowText(); return w ? `🪟 ${w}` : '' }
+      case 'window': { const w = this.windowText(); return w ? `👀 ${w}` : '' }
       case 'ton': {
         if (d.tonRoundActive) {
           const parts = [d.tonRound || 'Round', d.tonTerror].filter(Boolean)

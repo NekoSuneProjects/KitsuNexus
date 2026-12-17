@@ -3712,7 +3712,7 @@ ipcMain.handle('vr:start', () => {
     if (!settings.get('vrBatteryWarn', true)) return
     for (const d of lowBattery.update(s.devices, Math.min(50, Math.max(5, Number(settings.get('vrBatteryLevel', 20)) || 20)) / 100)) {
       const name = { hmd: 'Headset', left: 'Left controller', right: 'Right controller', tracker: 'Tracker' }[d.role] || d.name || 'A VR device'
-      Promise.resolve(vrNotify.notify('🪫 Low VR battery', `${name}: ${Math.round(d.battery * 100)}% left`, settings.get('tonNotifyMode', 'auto'))).catch(() => {})
+      Promise.resolve(vrNotify.notify('🔋 Low VR battery', `${name}: ${Math.round(d.battery * 100)}% left`, settings.get('tonNotifyMode', 'auto'))).catch(() => {})
     }
   })
   return true

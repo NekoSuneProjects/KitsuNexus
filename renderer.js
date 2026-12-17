@@ -102,7 +102,7 @@ const clockSync = require('./modules/time/clockSync')
     render()
     if (raw && !tz) {
       $('clockOverrideTz').value = ''
-      $('clockSyncOut').textContent = `"${raw}" isn't a known timezone - using automatic.\n` + $('clockSyncOut').textContent
+      $('clockSyncOut').textContent = tl('"{name}" isn\'t a known timezone - using automatic.', { name: raw }) + '\n' + $('clockSyncOut').textContent
     }
   })
   $('clockSyncNow')?.addEventListener('click', async () => {
@@ -512,6 +512,8 @@ async function applyLanguage (lang) {
     if (i18nStrings[key] != null) el.placeholder = i18nStrings[key]
   })
   showPttConsent()
+  updateNewsAge()
+  if (rbFriendsLoaded) renderRightbar()
   document.querySelectorAll('.navbtn[data-tab]').forEach(btn => {
     const key = 'nav.' + btn.dataset.tab
     const lbl = btn.querySelector('.lbl')
@@ -666,6 +668,16 @@ function buildSong (m) {
   if (m.status && m.status !== 'Playing' &&
       !(m.status === 'Unknown' && ['spotify-window-title', 'spotify-accessibility'].includes(m.detectionMethod))) return ''
   return [m.artist, m.title].filter(Boolean).join(' - ')
+}
+// The chatbox tokens and Now playing line. A paused song reads "Not playing", so it has no bar or time either.
+function songTimeline (m, progress = mediaProgressInfo(m)) {
+  const on = !!buildSong(m)
+  return {
+    songTime: on ? progress.time : '',
+    songProgress: on ? progress.progress : '',
+    songDuration: on ? progress.duration : '',
+    songBar: on ? progress.bar : ''
+  }
 }
 function formatMediaTime (ms) {
   const total = Math.max(0, Math.floor((Number(ms) || 0) / 1000))
@@ -836,7 +848,7 @@ let avatarScalingSaveTimer = null
 function renderAvatarScalingState (s) {
   $('avatarScalingSlider').value = avatarScaleToSlider(s.scale)
   $('avatarScalingValue').value = formatAvatarScale(s.scale)
-  setText('avatarScalingOut', s.connected ? `Avatar scaling on - ${formatAvatarScale(s.scale)}m` : tl('Avatar scaling is off'))
+  setText('avatarScalingOut', s.connected ? tl('Avatar scaling on - {scale}m', { scale: formatAvatarScale(s.scale) }) : tl('Avatar scaling is off'))
   // Debounced: this fires on every slider-drag tick and every 50ms while a
   // hold-to-scale hotkey is held, so save at most twice a second rather
   // than writing the settings file on every single tick.
@@ -891,7 +903,7 @@ async function recordAvatarScalingKey (slot) {
   const btn = slot === 'up' ? $('avatarScalingRecordUp') : $('avatarScalingRecordDown')
   const label = slot === 'up' ? $('avatarScalingKeyUp') : $('avatarScalingKeyDown')
   btn.disabled = true
-  setText('avatarScalingOut', `Press a key for scale-${slot}...`)
+  setText('avatarScalingOut', slot === 'up' ? tl('Press a key for scale up...') : tl('Press a key for scale down...'))
   const result = await api.avatarScalingRecordKey()
   btn.disabled = false
   if (!result) { setText('avatarScalingOut', tl('No key captured (timed out) - you can still use the slider')); return }
@@ -900,7 +912,7 @@ async function recordAvatarScalingKey (slot) {
   label.textContent = result.name
   await api.saveSetting('avatarScalingHotkeys', avatarScalingHotkeys)
   if ($('avatarScalingEnable').checked) await api.avatarScalingSetHotkeys(avatarScalingHotkeys)
-  setText('avatarScalingOut', `Scale-${slot} key set to ${result.name}`)
+  setText('avatarScalingOut', slot === 'up' ? tl('Scale up key set to {key}', { key: result.name }) : tl('Scale down key set to {key}', { key: result.name }))
 }
 $('avatarScalingRecordUp').addEventListener('click', () => recordAvatarScalingKey('up'))
 $('avatarScalingRecordDown').addEventListener('click', () => recordAvatarScalingKey('down'))
@@ -943,16 +955,12 @@ async function refreshNowPlaying () {
     renderNowPlaying(m)
     publishSpotiState(m)
     const song = buildSong(m)
-    const progress = mediaProgressInfo(m)
     composer.update({
       song: song || 'Not playing',
       artist: (m && m.found && m.artist) ? m.artist : '',
       title: (m && m.found && m.title) ? m.title : '',
       songSource: (m && m.found && m.source) ? m.source : '',
-      songTime: (m && m.found) ? progress.time : '',
-      songProgress: (m && m.found) ? progress.progress : '',
-      songDuration: (m && m.found) ? progress.duration : '',
-      songBar: (m && m.found) ? progress.bar : ''
+      ...songTimeline(m)
     })
     lastKatText = song
     if (katText) katText.setText(song)
@@ -992,15 +1000,11 @@ async function refreshSpotifyLive () {
     lastNowPlayingMedia = updated
     renderNowPlaying(updated)
     publishSpotiState(updated)
-    const progress = mediaProgressInfo(updated)
     composer.update({
       song: buildSong(updated) || 'Not playing',
       artist: updated.artist,
       title: updated.title,
-      songTime: progress.time,
-      songProgress: progress.progress,
-      songDuration: progress.duration,
-      songBar: progress.bar
+      ...songTimeline(updated)
     })
     if (changedTrack) {
       const song = buildSong(updated)
@@ -1028,7 +1032,7 @@ function tickNowPlayingProgress () {
   const progress = mediaProgressInfo(m)
   setText('nowPlayingTime', progress.time ? `${progress.progress} / ${progress.duration}` : tl('No timeline available'))
   if ($('nowPlayingProgress')) $('nowPlayingProgress').style.width = `${Math.round(progress.pct * 100)}%`
-  composer.update({ songTime: progress.time, songProgress: progress.progress, songDuration: progress.duration, songBar: progress.bar })
+  composer.update(songTimeline(m, progress))
 }
 setInterval(tickNowPlayingProgress, 1000)
 
@@ -1134,7 +1138,7 @@ $('enableReceive').addEventListener('change', async e => {
     if (!on || $('paramList').offsetParent === null) return
     const s = await api.oscParamsList(); if (!on) return
     rows = s.rows
-    setText('paramOut', s.avatar ? `${s.avatar.name || s.avatar.id}: ${rows.length} parameters, ${rows.filter(r => r.value !== null).length} received` : tl('Waiting for VRChat. Turn on OSC in its action menu, then change avatar if nothing shows.'))
+    setText('paramOut', s.avatar ? tl('{name}: {total} parameters, {received} received', { name: s.avatar.name || s.avatar.id, total: rows.length, received: rows.filter(r => r.value !== null).length }) : tl('Waiting for VRChat. Turn on OSC in its action menu, then change avatar if nothing shows.'))
     draw()
   }
   setInterval(poll, 500)
@@ -1150,7 +1154,7 @@ $('enableReceive').addEventListener('change', async e => {
     const value = await promptDialog(tl('New value for {name} ({range})', { name: r.name, range: r.type === 'Bool' ? tl('true or false') : tl('{a} to {b}', r.type === 'Int' ? { a: 0, b: 255 } : { a: -1, b: 1 }) }), r.value === null ? '' : String(r.value))
     if (value === null || value === undefined || value === '') return
     const done = await api.oscParamsSet(r.address, value)
-    setText('paramOut', done.ok ? `Sent ${r.name} = ${value}` : done.error)
+    setText('paramOut', done.ok ? tl('Sent {name} = {value}', { name: r.name, value }) : done.error)
   })
 }
 $('clearLog').addEventListener('click', () => { logBuffer = []; logDirty = true; $('oscLogText').value = ''; oscHistory = []; updateOscGraph() })
@@ -1270,12 +1274,12 @@ $('liveTypingBubble').addEventListener('change', e => api.saveSetting('liveTypin
 liveTyping.onPreview = trimmed => setText('liveTypingPreview', trimmed)
 $('liveTypingInput').addEventListener('input', e => {
   const v = e.target.value
-  setText('liveTypingCount', `${v.length} chars${v.length > 144 ? ' (over 144 - VRChat will show the end, prefixed with "…")' : ''}`)
+  setText('liveTypingCount', v.length > 144 ? tl('{n} chars (over 144 - VRChat will show the end, prefixed with "…")', { n: v.length }) : tl('{n} chars', { n: v.length }))
   liveTyping.setText(v)
 })
 $('liveTypingClear').addEventListener('click', () => {
   $('liveTypingInput').value = ''
-  setText('liveTypingCount', '0 chars')
+  setText('liveTypingCount', tl('{n} chars', { n: 0 }))
   liveTyping.setText('')
 })
 $('liveTypingTranslate').addEventListener('change', async e => {
@@ -1326,7 +1330,7 @@ function updatePreview () {
   if (rotLine && composer.rotationPosition === 'top') lines.push(rotLine + (rot.length > 1 ? '  ⟳' : ''))
   lines = lines.concat(fixed)
   if (rotLine && composer.rotationPosition === 'bottom') lines.push(rotLine + (rot.length > 1 ? '  ⟳' : ''))
-  $('chatPreview').textContent = lines.join('\n') || '(nothing enabled)'
+  $('chatPreview').textContent = lines.join('\n') || tl('(nothing enabled)')
 }
 
 $('rotationPos').addEventListener('change', async e => {
@@ -1371,7 +1375,7 @@ setInterval(() => {
 api.on('tiktok:update', s => {
   setPill('tiktokState', s.connected, 'live', s.error ? 'error' : 'offline')
   setText('tiktokFollowers', (s.followers || 0).toLocaleString())
-  setText('tiktokMeta', `${s.viewers || 0} viewers · +${s.newFollows || 0} new${s.error ? ' · ' + s.error : ''}`)
+  setText('tiktokMeta', tl('{viewers} viewers · +{follows} new', { viewers: s.viewers || 0, follows: s.newFollows || 0 }) + (s.error ? ' · ' + s.error : ''))
   composer.update({
     tiktokFollowers: s.followers || 0, tiktokViewers: s.viewers || 0,
     tiktokLikes: s.likes || 0, tiktokNew: s.newFollows || 0, tiktokLive: !!s.connected
@@ -1387,7 +1391,7 @@ $('tiktokDisconnect').addEventListener('click', () => api.tiktokDisconnect())
 // Follower count without being live (reads the public profile).
 api.on('tiktok:followers', s => {
   setText('tiktokFollowers', (s.followers || 0).toLocaleString())
-  setText('tiktokMeta', s.connected ? `followers · ${(s.likes || 0).toLocaleString()} likes · ${s.videos || 0} videos` : (s.error || tl('followers')))
+  setText('tiktokMeta', s.connected ? tl('followers · {likes} likes · {videos} videos', { likes: (s.likes || 0).toLocaleString(), videos: s.videos || 0 }) : (s.error || tl('followers')))
   if (s.followers) {
     setPill('tiktokState', true, 'tracking')
     composer.update({ tiktokFollowers: s.followers, tiktokLikes: s.likes || 0, tiktokVideos: s.videos || 0 })
@@ -1638,7 +1642,7 @@ $('hrPulsoidAuthorize').addEventListener('click', async () => {
     $('pulsoidToken').value = result.accessToken
     setText('hrPulsoidAuthHint', tl('Pulsoid read token authorized and saved.'))
   } catch (err) {
-    $('hrPulsoidAuthHint').textContent = `Pulsoid authorization failed: ${err.message}`
+    $('hrPulsoidAuthHint').textContent = tl('Pulsoid authorization failed: {error}', { error: err.message })
   } finally {
     button.disabled = false
   }
@@ -2226,13 +2230,13 @@ $('hrStart').addEventListener('click', async () => {
     deviceProviderRunning = c.provider === 'device' && !!result?.ok
     if (result && result.ok === false) {
       setPill('hrState', false, '', 'offline')
-      setText('hrSub', `Could not start receiver: ${result.error}`)
+      setText('hrSub', tl('Could not start receiver: {error}', { error: result.error }))
     } else if (c.provider === 'device') {
-      setText('hrSub', `waiting at ${result.endpoint}`)
+      setText('hrSub', tl('waiting at {address}', { address: result.endpoint }))
     }
   } catch (err) {
     setPill('hrState', false, '', 'offline')
-    setText('hrSub', `Could not start heart rate: ${err.message}`)
+    setText('hrSub', tl('Could not start heart rate: {error}', { error: err.message }))
   }
 })
 $('hrStop').addEventListener('click', async () => {
@@ -2317,7 +2321,7 @@ function renderLocker () {
   if (!selected) return
   const license = selected.ownershipPackage.license
   setText('lockerAvatarName', license.avatarName)
-  setText('lockerAvatarCreator', `Verified package by ${license.creatorDisplayName}`)
+  setText('lockerAvatarCreator', tl('Verified package by {name}', { name: license.creatorDisplayName }))
   setText('lockerAvatarId', license.avatarId)
   setText('lockerAvatarMode', selected.unlockMode)
   $('lockerAvatarMode').className = `pill ${selected.unlockMode === 'locked' ? 'off' : 'on'}`
@@ -2469,7 +2473,7 @@ function renderTonAchievements (s) {
   const nowSet = new Set(computed.filter(a => a.unlocked).map(a => a.name))
   if (tonUnlockedSeen) {
     computed.filter(a => a.unlocked && !tonUnlockedSeen.has(a.name))
-      .forEach(a => setText('tonOut', `🏆 Achievement unlocked: ${a.icon} ${a.name}!`))
+      .forEach(a => setText('tonOut', tl('🏆 Achievement unlocked: {name}!', { name: `${a.icon} ${a.name}` })))
   }
   tonUnlockedSeen = nowSet
   const badge = a => {
@@ -2692,11 +2696,11 @@ if ($('tonResetAll')) $('tonResetAll').addEventListener('click', async () => {
     renderTonBoard()
     loadTonPlayer()
     loadTonRoundHistory()
-    setText('tonCacheInfo', `🗑 Reset done · cleared unlocks, seen & ${r.rounds} round(s) of history`)
+    setText('tonCacheInfo', tl('🗑 Reset done · cleared unlocks, seen & {n} round(s) of history', { n: r.rounds }))
   }
 })
 if ($('tonExport')) $('tonExport').addEventListener('click', async () => { const r = await api.tonExport(); if (r && r.ok) setText('tonCacheInfo', tl('Exported to ') + r.path) })
-if ($('tonImport')) $('tonImport').addEventListener('click', async () => { const r = await api.tonImport(); if (r && r.ok) { setText('tonCacheInfo', `Imported · ${r.terrors} terrors seen`); loadTonPlayer() } })
+if ($('tonImport')) $('tonImport').addEventListener('click', async () => { const r = await api.tonImport(); if (r && r.ok) { setText('tonCacheInfo', tl('Imported · {n} terrors seen', { n: r.terrors })); loadTonPlayer() } })
 
 api.on('ton:round', () => { loadTonRoundHistory(); loadTonPlayer() })
 
@@ -2704,7 +2708,7 @@ api.on('ton:round', () => { loadTonRoundHistory(); loadTonPlayer() })
 api.on('ton:unlocksUpdated', async s => {
   await loadTonUnlocks()
   if (tonCat === 'achievements') renderTonBoard()
-  setText('tonCacheInfo', `🏆 ${(s && s.added) || 0} achievement(s) marked from your latest save`)
+  setText('tonCacheInfo', tl('🏆 {n} achievement(s) marked from your latest save', { n: (s && s.added) || 0 }))
 })
 
 // Live achievement unlock from the game (WS TRACKER event) — light it up instantly.
@@ -2712,7 +2716,7 @@ api.on('ton:achievement', name => {
   tonUnlock.achievements.add(name); tonUnlock.achievements.add(String(name).toLowerCase())
   if (tonCat === 'achievements') renderTonBoard()
   setText('tonOut', `🏆 Achievement unlocked: ${name}!`)
-  setText('tonCacheInfo', `🏆 Unlocked: ${name}`)
+  setText('tonCacheInfo', tl('🏆 Unlocked: {name}', { name }))
 })
 
 // Save backups — dated copies of the in-game save code (captured from the WS).
@@ -2736,7 +2740,7 @@ if ($('tonSavesList')) $('tonSavesList').addEventListener('click', async ev => {
   if (btn) { btn.textContent = tl('Copied ✓'); setTimeout(() => { btn.textContent = tl('Copy') }, 1500) }
 })
 if ($('tonSavesClear')) $('tonSavesClear').addEventListener('click', async () => { await api.tonSavesClear(); loadTonSaves() })
-api.on('ton:save', s => { loadTonSaves(); setText('tonCacheInfo', s.caughtUp ? `💾 Backed up ${s.caughtUp} earlier save code(s) from this session's VRChat log` : `💾 Save backed up · ${clockSync.formatTime(new Date(s.ts), { hour: 'numeric', minute: '2-digit', second: '2-digit' })}`) })
+api.on('ton:save', s => { loadTonSaves(); setText('tonCacheInfo', s.caughtUp ? tl('💾 Backed up {n} earlier save code(s) from this session\'s VRChat log', { n: s.caughtUp }) : tl('💾 Save backed up · {time}', { time: clockSync.formatTime(new Date(s.ts), { hour: 'numeric', minute: '2-digit', second: '2-digit' }) })) })
 
 // Switch the board to the achievements view so freshly-applied unlocks are visible.
 function tonShowAchievements () {
@@ -2759,7 +2763,7 @@ if ($('tonSaveImportBtn')) $('tonSaveImportBtn').addEventListener('click', async
   // Auto-decode the achievements from the pasted code and apply matched ones.
   const dec = await api.tonDecodeUnlocks({ code })
   if (!dec || !dec.ok) {
-    if (msg) msg.textContent = `✓ Saved (${r.length} chars), but couldn't read achievements.`
+    if (msg) msg.textContent = tl('✓ Saved ({n} chars), but couldn\'t read achievements.', { n: r.length })
     return
   }
   let added = 0
@@ -2999,7 +3003,7 @@ function renderAvUp (st) {
   }
   const a = st.attribution
   const who = a.source === 'bot' ? 'anonymous KitsuNexus ID' : a.source === 'rpc' ? `your Discord account (${a.id})` : `Discord ID ${a.id}`
-  setText('avUpOut', [st.enabled ? `${st.uniqueSent} avatar IDs shared · ${st.queued} queued` : tl('Off - nothing is uploaded.'), `Credited to: ${who}`, a.note].filter(Boolean).join(' · '))
+  setText('avUpOut', [st.enabled ? tl('{n} avatar IDs shared · {queued} queued', { n: st.uniqueSent, queued: st.queued }) : tl('Off - nothing is uploaded.'), tl('Credited to: {name}', { name: who }), a.note].filter(Boolean).join(' · '))
 }
 function refreshAvUp () { api.avatarUploadStatus().then(renderAvUp).catch(() => {}) }
 api.getSetting('avatarUpload', {}).then(cfg => {
@@ -3504,7 +3508,7 @@ async function restoreShazamOsc () {
   try {
     const providers = await api.oscAppsRecognitionProviders()
     setText('shazamProviderState', `AudD SDK ready · ACRCloud ready · node-shazam ${providers.nodeShazam ? 'available' : 'not installed (optional GPL-2.0 fallback)'}`)
-  } catch (err) { setText('shazamProviderState', `Provider check failed: ${err.message}`) }
+  } catch (err) { setText('shazamProviderState', tl('Provider check failed: {error}', { error: err.message })) }
 }
 const realisticLeash = new RealisticOscLeashController({
   sendInput: (address, value, type) => sendParam(address, value, type),
@@ -3719,8 +3723,8 @@ async function loadOscCaptureSources () {
     // OS/compositor never returned a capture list (e.g. no Wayland portal) -
     // still falls back to "Primary display" above, but surface why nothing
     // else showed up instead of silently looking like there's just one screen.
-    setText('oscQrOut', result.error ? `Could not list capture sources: ${result.error}` : '')
-  } catch (err) { setText('oscQrOut', `Could not list capture sources: ${err.message}`) }
+    setText('oscQrOut', result.error ? tl('Could not list capture sources: {error}', { error: result.error }) : '')
+  } catch (err) { setText('oscQrOut', tl('Could not list capture sources: {error}', { error: err.message })) }
 }
 
 /* ---------------- tools: Emerald Sound System (rf_ESS) ---------------- */
@@ -3811,7 +3815,7 @@ document.querySelectorAll('.ess-bool').forEach(cb => cb.addEventListener('change
     const status = d.needsRules ? '⚠ review the rules first' : (!d.hasKey ? '⚠ no key' : (d.ready ? '✓ ready' : 'paused'))
     top.append(toggle, el('b', { textContent: d.name }), el('span', { className: 'pill', textContent: d.kindLabel }), el('span', { className: 'muted', textContent: status }))
     const info = el('div', { className: 'muted' }); info.style.cssText = 'font-size:.76rem;margin-top:3px'
-    info.textContent = [d.where, d.visibility === 'public' ? tl('Public') : d.visibility === 'private' ? tl('Private') : '', `${d.keyType}: ${d.keyHint}`, d.rules.length && !d.needsRules ? `${d.rules.length} rule(s) accepted` : '', d.infoError ? `⚠ ${d.infoError}` : ''].filter(Boolean).join('  ·  ')
+    info.textContent = [d.where, d.visibility === 'public' ? tl('Public') : d.visibility === 'private' ? tl('Private') : '', `${d.keyType}: ${d.keyHint}`, d.rules.length && !d.needsRules ? tl('{n} rule(s) accepted', { n: d.rules.length }) : '', d.infoError ? `⚠ ${d.infoError}` : ''].filter(Boolean).join('  ·  ')
     const actions = el('div', { className: 'row' }); actions.style.cssText = 'gap:6px;margin-top:6px;flex-wrap:wrap'
     const out = el('span', { className: 'muted' }); out.style.fontSize = '.76rem'
     const btn = (label, fn, cls = 'btn ghost') => { const b = el('button', { className: cls, textContent: label }); b.style.cssText = 'padding:3px 10px;font-size:.75rem'; b.addEventListener('click', fn); return b }
@@ -3819,16 +3823,16 @@ document.querySelectorAll('.ess-bool').forEach(cb => cb.addEventListener('change
     if (d.needsRules) {
       const rules = el('ol'); rules.style.cssText = 'margin:6px 0 0 18px;font-size:.78rem'
       for (const r of d.rules) rules.append(el('li', { textContent: r }))
-      row.append(el('div', { className: 'muted', textContent: `${d.where || d.name} has rules for posted photos. Uploads to it are paused until you accept them (and again if they change):` }), rules)
-      actions.append(btn('Accept rules', async () => { await api.photoUploadAcceptRules(d.id); refresh() }, 'btn'))
+      row.append(el('div', { className: 'muted', textContent: tl('{name} has rules for posted photos. Uploads to it are paused until you accept them (and again if they change):', { name: d.where || d.name }) }), rules)
+      actions.append(btn(tl('Accept rules'), async () => { await api.photoUploadAcceptRules(d.id); refresh() }, 'btn'))
     }
     actions.append(
-      btn('Test', async () => { out.textContent = tl('Checking…'); const r = await api.photoUploadTest(d.id); out.textContent = (r.ok ? '✓ ' : '✗ ') + r.message; refresh(false) }),
-      btn('Change key', async () => {
+      btn(tl('Test'), async () => { out.textContent = tl('Checking…'); const r = await api.photoUploadTest(d.id); out.textContent = (r.ok ? '✓ ' : '✗ ') + r.message; refresh(false) }),
+      btn(tl('Change key'), async () => {
         const key = await promptDialog(d.kind === 'webhook' ? tl('New webhook URL for {name}:', { name: d.name }) : tl('New key for {name}:', { name: d.name }))
         if (key && key.trim()) { const r = await api.photoUploadUpdateDestination(d.id, { key: key.trim() }); out.textContent = r.ok ? tl('Key updated') : r.error; refresh() }
       }),
-      btn('Remove', async () => { if (confirm(`Remove ${d.name}?`)) { await api.photoUploadRemoveDestination(d.id); refresh() } }),
+      btn(tl('Remove'), async () => { if (confirm(tl('Remove {name}?', { name: d.name }))) { await api.photoUploadRemoveDestination(d.id); refresh() } }),
       out)
     row.append(actions)
     return row
@@ -3852,7 +3856,7 @@ document.querySelectorAll('.ess-bool').forEach(cb => cb.addEventListener('change
     $('photoUpMeta').checked = s.includeMetadata
     $('photoUpPlayers').checked = s.includePlayers
     setPill('photoUpState', s.watching, 'on', 'off')
-    setText('photoUpActivity', s.activity + (s.queued ? ` · ${s.queued} waiting` : ''))
+    setText('photoUpActivity', s.activity + (s.queued ? ' · ' + tl('{n} waiting', { n: s.queued }) : ''))
     if (redrawDests) {
       const box = $('photoUpDests'); box.replaceChildren()
       if (!s.destinations.length) box.append(el('div', { className: 'muted', textContent: 'No destinations yet - add one below.' }))
@@ -3871,13 +3875,13 @@ document.querySelectorAll('.ess-bool').forEach(cb => cb.addEventListener('change
     })
     if (!r.ok) { setText('photoUpAddOut', r.error); return }
     for (const id of ['photoUpName', 'photoUpKey', 'photoUpUrl', 'photoUpServerId', 'photoUpChannelId']) $(id).value = ''
-    setText('photoUpAddOut', `✓ Added ${r.destination.name} - checking the server…`)
+    setText('photoUpAddOut', tl('✓ Added {name} - checking the server…', { name: r.destination.name }))
     refresh()
   })
   $('photoUpImport').addEventListener('click', async () => {
     const r = await api.photoUploadImport()
     if (r.cancelled) return
-    setText('photoUpAddOut', !r.ok ? r.error : r.added ? `✓ Imported ${r.destination.name}. Now press “Change key” on it and paste its key.` : `${r.destination.name} is already in the list.`)
+    setText('photoUpAddOut', !r.ok ? r.error : r.added ? tl('✓ Imported {name}. Now press “Change key” on it and paste its key.', { name: r.destination.name }) : tl('{name} is already in the list.', { name: r.destination.name }))
     refresh()
   })
   api.on('photoUpload:event', e => {
@@ -3934,7 +3938,7 @@ document.querySelectorAll('.ess-bool').forEach(cb => cb.addEventListener('change
     const r = await api.photoUploadCheckPosted(list.map(it => it.path)).catch(err => ({ posted: {}, errors: [err.message] }))
     if (my !== token) return
     Object.assign(posted, r.posted)
-    setText('shotPostedOut', (r.errors || []).length ? 'Could not check some destinations: ' + r.errors.join(' · ') : '')
+    setText('shotPostedOut', (r.errors || []).length ? tl('Could not check some destinations: {errors}', { errors: r.errors.join(' · ') }) : '')
     paintCards()
   }
   async function uploadSelected () {
@@ -3953,7 +3957,7 @@ document.querySelectorAll('.ess-bool').forEach(cb => cb.addEventListener('change
       if (!r.ok && /^No ready upload destination/.test(lastError)) break // every other photo would fail the same way
     }
     uploading = false; paintCards()
-    setText('shotSelectOut', `${ok} posted${failed ? `, ${failed} failed (${lastError}). Failed photos stay selected.` : ''}${stopUpload ? ' · stopped' : ''}`)
+    setText('shotSelectOut', tl('{n} posted', { n: ok }) + (failed ? ', ' + tl('{n} failed ({error}). Failed photos stay selected.', { n: failed, error: lastError }) : '') + (stopUpload ? ' · ' + tl('stopped') : ''))
   }
   const showDetail = it => {
     const m = it.meta || {}; const el = $('shotGalleryDetail'); el.style.display = ''
@@ -4001,7 +4005,7 @@ document.querySelectorAll('.ess-bool').forEach(cb => cb.addEventListener('change
     offset += r.items.length
     paintCards()
     if (r.items.length) checkPosted(r.items, my)
-    setText('shotGalleryCount', `${r.total} photo${r.total === 1 ? '' : 's'}${query ? ` matching "${query}"` : ''}`)
+    setText('shotGalleryCount', query ? tl('{n} photo(s) matching "{query}"', { n: r.total, query }) : tl('{n} photo(s)', { n: r.total }))
     $('shotGalleryMore').style.display = offset < r.total ? '' : 'none'
     if (!r.total) grid.innerHTML = `<div class="muted">${query ? tl('No photos match.') : 'No VRChat screenshots found in ' + esc(r.dir || 'the photos folder') + '.'}</div>`
   }
@@ -4029,7 +4033,7 @@ document.querySelectorAll('.ess-bool').forEach(cb => cb.addEventListener('change
   $('shotGalleryLoad').addEventListener('click', () => load(true))
   $('shotGallerySearch').addEventListener('keydown', e => { if (e.key === 'Enter') load(true) })
   $('shotGalleryMore').addEventListener('click', () => load(false))
-  api.on('screenshots:progress', p => { if (loading && query) setText('shotGalleryCount', `searching… ${p.done}/${p.total} (first search reads each photo once)`) })
+  api.on('screenshots:progress', p => { if (loading && query) setText('shotGalleryCount', tl('searching… {done}/{total} (first search reads each photo once)', { done: p.done, total: p.total })) })
 })()
 
 if ($('screenshotMetaEnable')) {
@@ -4165,7 +4169,7 @@ $('vrcAccountAdd').addEventListener('click', async () => {
 async function renderApiTraffic () {
   if (!$('vrcApiTraffic') || $('vrchat').offsetParent === null) return
   const s = await api.vrchatApiStats().catch(() => null); if (!s) return
-  $('vrcApiTraffic').textContent = ` - ${s.lastMinute}/min, ${s.last10Minutes} in 10 min${s.queued ? `, ${s.queued} queued` : ''}${s.rateLimited ? ` · ⏸ paused by VRChat for ${s.rateLimitedForSeconds}s` : ''}${s.times429 ? ` · ${s.times429}× told to slow down` : ''}`
+  $('vrcApiTraffic').textContent = ' - ' + tl('{a}/min, {b} in 10 min', { a: s.lastMinute, b: s.last10Minutes }) + (s.queued ? ', ' + tl('{n} queued', { n: s.queued }) : '') + (s.rateLimited ? ' · ' + tl('⏸ paused by VRChat for {n}s', { n: s.rateLimitedForSeconds }) : '') + (s.times429 ? ' · ' + tl('{n}× told to slow down', { n: s.times429 }) : '')
   const top = $('vrcApiTop'); top.textContent = ''
   for (const t of s.topLast10Minutes) {
     const a = document.createElement('span'); a.textContent = t.endpoint; a.style.fontFamily = 'monospace'
@@ -4200,8 +4204,8 @@ function applyWeather () {
 api.on('weather:update', s => {
   if (s && s.ok) {
     const weatherText = `${s.desc} · ${s.temp}${s.unit} (feels ${s.feels}${s.unit}) · wind ${s.wind} ${s.windUnit}`
-    setText('weatherOut', `${s.desc} · ${s.temp}${s.unit} (feels ${s.feels}${s.unit})`)
-    setText('weatherSub', `${s.city} · wind ${s.wind} ${s.windUnit} · toggle Weather on the Chatbox tab, or use {weather} in a preset`)
+    setText('weatherOut', tl('{weather} · {temp} (feels {feels})', { weather: s.desc, temp: `${s.temp}${s.unit}`, feels: `${s.feels}${s.unit}` }))
+    setText('weatherSub', tl('{city} · wind {wind} · toggle Weather on the Chatbox tab, or use {token} in a preset', { city: s.city, wind: `${s.wind} ${s.windUnit}`, token: '{weather}' }))
     composer.update({ weather: weatherText })
   } else { setText('weatherOut', ' - '); if (s && s.error) setText('weatherSub', s.error) }
 })
@@ -4286,7 +4290,7 @@ api.on('bot:update', s => {
     sendParam('/avatar/parameters/VRCOSC/Discord/Deafen', !!s.selfDeaf, 'bool')
     sendParam('/avatar/parameters/VRCOSC/Discord/ChannelUserCount', Number(s.userCount) || 0, 'int')
     sendParam('/avatar/parameters/VRCOSC/Discord/VoiceConnectionState', s.inVoice ? 1 : 0, 'int')
-    setText('discordOscOut', s.connected ? (s.inVoice ? `${s.channelName} · ${s.userCount || 0} users` : tl('Connected · not in voice')) : (s.error ? tl('Error: ') + s.error : tl('Waiting for Discord Voice Bot')))
+    setText('discordOscOut', s.connected ? (s.inVoice ? tl('{name} · {n} users', { name: s.channelName, n: s.userCount || 0 }) : tl('Connected · not in voice')) : (s.error ? tl('Error: ') + s.error : tl('Waiting for Discord Voice Bot')))
   }
   if (!s.connected) { if (s.error) setText('botOut', tl('Error: ') + s.error); return }
   const bits = []
@@ -4303,7 +4307,7 @@ api.on('bot:update', s => {
 function spOut (r) {
   const ok = !!(r && r.ok)
   setPill('soundpadState', ok, 'on'); $('soundpadState').textContent = ok ? 'ok' : 'error'
-  setText('soundpadOut', ok ? 'OK' : ('Error: ' + ((r && r.error) || 'Soundpad not running?')))
+  setText('soundpadOut', ok ? 'OK' : (tl('Error: ') + ((r && r.error) || tl('Soundpad not running?'))))
 }
 $('soundpadPlay').addEventListener('click', async () => spOut(await api.soundpadCmd('play', parseInt($('soundpadIndex').value, 10) || 1)))
 $('soundpadStop').addEventListener('click', async () => spOut(await api.soundpadCmd('stop')))
@@ -4499,7 +4503,7 @@ $('spotiJamJoin').addEventListener('click', () => {
 })
 $('spotiJamCreate').addEventListener('click', () => {
   api.openExternal('https://open.spotify.com/')
-  setText('spotiOscOut', 'Spotify opened · use the current-device menu and choose Start a Jam, then paste its invite link here.')
+  setText('spotiOscOut', tl('Spotify opened · use the current-device menu and choose Start a Jam, then paste its invite link here.'))
 })
 
 /* ---------------- vrchat maintenance tools ---------------- */
@@ -4654,16 +4658,16 @@ const INSTANCE_LABEL = { public: 'Public', 'friends+': 'Friends+', friends: 'Fri
 // lazily into the .wn span) + the instance type.
 const worldNameCache = {}
 function fmtLocation (loc) {
-  if (!loc || loc === 'offline') return 'Offline'
-  if (loc === 'traveling') return '✈️ Traveling'
+  if (!loc || loc === 'offline') return tl('Offline')
+  if (loc === 'traveling') return tl('✈️ Traveling')
   const i = parseLoc(loc)
-  if (i.private || loc === 'private') return '🔒 In private world'
+  if (i.private || loc === 'private') return tl('🔒 In private world')
   if (i.joinable && i.worldId) {
-    const tl = INSTANCE_LABEL[i.type] || ''
+    const typeLabel = INSTANCE_LABEL[i.type] || ''
     const cached = worldNameCache[i.worldId]
-    return `🌐 <span class="wn"${cached ? '' : ` data-world="${esc(i.worldId)}"`}>${cached ? esc(cached) : '…'}</span>${tl ? ` <span class="muted" style="font-size:.72rem">(${tl})</span>` : ''}`
+    return `🌐 <span class="wn"${cached ? '' : ` data-world="${esc(i.worldId)}"`}>${cached ? esc(cached) : '…'}</span>${typeLabel ? ` <span class="muted" style="font-size:.72rem">(${typeLabel})</span>` : ''}`
   }
-  if (String(loc).startsWith('wrld_')) return '🌐 In a world'
+  if (String(loc).startsWith('wrld_')) return tl('🌐 In a world')
   return esc(loc)
 }
 // Fill in world names for any .wn[data-world] spans (memoised; parallel for
@@ -4672,19 +4676,19 @@ async function resolveWorldNames (root) {
   const allSpans = [...(root || document).querySelectorAll('.wn[data-world]')]
   const ids = [...new Set(allSpans.map(s => s.dataset.world))]
   // Resolve uncached IDs in parallel instead of sequentially
-  const uncached = ids.filter(id => !worldNameCache[id])
+  const uncached = ids.filter(id => worldNameCache[id] === undefined)
   if (uncached.length) {
     const results = await Promise.allSettled(uncached.map(id =>
-      api.vrchatWorldName(id).then(r => ({ id, name: (r && r.ok && r.name) ? r.name : 'In a world' }))
+      api.vrchatWorldName(id).then(r => ({ id, name: (r && r.ok && r.name) ? r.name : '' }))
     ))
     for (const r of results) {
       if (r.status === 'fulfilled') worldNameCache[r.value.id] = r.value.name
-      else worldNameCache[uncached[results.indexOf(r)]] = 'In a world'
+      else worldNameCache[uncached[results.indexOf(r)]] = ''
     }
   }
   // One DOM pass to apply all names
   allSpans.forEach(s => {
-    const name = worldNameCache[s.dataset.world] || 'In a world'
+    const name = worldNameCache[s.dataset.world] || tl('In a world')
     s.textContent = name
     s.removeAttribute('data-world')
   })
@@ -4702,7 +4706,7 @@ async function loadFriends () {
   setText('friendCount', `${onlineN}/${r.expected || fr.length}`)
   // Surface any friends VRChat's API still wouldn't return, so the count is honest.
   const prevNote = document.getElementById('fdMissingNote'); if (prevNote) prevNote.remove()
-  if (r.stillMissing) { const note = document.createElement('div'); note.id = 'fdMissingNote'; note.className = 'muted'; note.style.cssText = 'font-size:.72rem;margin-bottom:4px'; note.textContent = `${r.stillMissing} friend(s) couldn't be loaded from VRChat right now.`; el.before(note) }
+  if (r.stillMissing) { const note = document.createElement('div'); note.id = 'fdMissingNote'; note.className = 'muted'; note.style.cssText = 'font-size:.72rem;margin-bottom:4px'; note.textContent = tl('{n} friend(s) couldn\'t be loaded from VRChat right now.', { n: r.stillMissing }); el.before(note) }
   if (!fr.length) { el.textContent = tl('No friends found.'); return }
   _pageState.friendden = 0
   renderPaged(el, fr, 60, f => {
@@ -4710,7 +4714,7 @@ async function loadFriends () {
     const dot = st === 'offline' ? '⚫' : (st === 'active' ? '🌐' : (STATUS_DOT[String(f.status || '').toLowerCase()] || '🟢'))
     const name = esc(f.displayName || '?')
     const desc = f.statusDescription ? ' · ' + esc(f.statusDescription) : ''
-    const loc = st === 'active' ? 'On the website' : (st === 'offline' ? 'Offline' : fmtLocation(f.location))
+    const loc = st === 'active' ? tl('On the website') : (st === 'offline' ? tl('Offline') : fmtLocation(f.location))
     return `<div class="fd-friend" data-id="${esc(f.id)}" style="padding:3px 0;cursor:pointer">${dot} <b>${name}</b> ${langBadges(f.languages)} ${rankPill(f.communityRank, { minTier: 4 })} - ${loc}${desc}</div>`
   }, 'friendden', null, resolveWorldNames)
 }
@@ -4948,7 +4952,7 @@ async function doAvatarSearch (next = false) {
   avState.avatars.push(...r.avatars.filter(a => !known.has(a.id)))
   avState.more = r.more
   renderAvatarResults()
-  setText('avOut', [`${avState.avatars.length} avatars`, ...(next ? [] : r.counts.map(c => `${c.source}: ${c.count}`)), ...r.failed.map(f => `${f.source} failed: ${f.error}`)].join(' · '))
+  setText('avOut', [tl('{n} avatars', { n: avState.avatars.length }), ...(next ? [] : r.counts.map(c => `${c.source}: ${c.count}`)), ...r.failed.map(f => tl('{name} failed: {error}', { name: f.source, error: f.error }))].join(' · '))
 }
 $('avSearch').addEventListener('click', () => doAvatarSearch())
 $('avQuery').addEventListener('keydown', e => { if (e.key === 'Enter') doAvatarSearch() })
@@ -5086,7 +5090,7 @@ async function pastNamesBlock (currentName) {
   const past = []; const seen = new Set(); let cur = String(currentName).toLowerCase()
   while (prevOf.has(cur) && !seen.has(cur) && past.length < 20) { seen.add(cur); const old = prevOf.get(cur); past.push(old); cur = String(old).toLowerCase() }
   if (!past.length) return ''
-  return `<div class="um-sec">Previously known as</div><div class="row" style="flex-wrap:wrap;gap:6px">${past.map(n => `<span class="tagchip" title="Former display name">🪪 ${esc(n)}</span>`).join('')}</div>`
+  return `<div class="um-sec">Previously known as</div><div class="row" style="flex-wrap:wrap;gap:6px">${past.map(n => `<span class="tagchip" title="Former display name">🏷️ ${esc(n)}</span>`).join('')}</div>`
 }
 $('histRefresh').addEventListener('click', loadHistory)
 $('histType').addEventListener('change', loadHistory)
@@ -5219,7 +5223,7 @@ api.on('vrchat:pipeline', ({ status }) => setText('feedPipeline', 'live feed: ' 
     .forEach(id => $(id).addEventListener('change', save))
   api.on('friend:alert', a => {
     toast(`<b>${a.kind === 'join' ? '🚪' : '🟢'} ${esc(a.title)}</b><br>${esc(a.body)}`)
-    setText('friendAlertsOut', `Last alert: ${a.title} · ${clockSync.formatTime(new Date(a.at), { hour: '2-digit', minute: '2-digit' })}`)
+    setText('friendAlertsOut', tl('Last alert: {title} · {time}', { title: a.title, time: clockSync.formatTime(new Date(a.at), { hour: '2-digit', minute: '2-digit' }) }))
   })
 })()
 
@@ -5358,7 +5362,7 @@ function bindWorldInstance (worldId) {
     if (!r.ok) { setText('instOut', tl('Error: ') + (r.error || 'failed')); return }
     lastInstance = r
     await api.vrchatInviteSelf(r.location)
-    setText('instOut', `✅ Created + self-invited. Link: https://vrchat.com/home/launch?worldId=${worldId}&instanceId=${encodeURIComponent(r.instanceId)}`)
+    setText('instOut', tl('✅ Created + self-invited. Link: {link}', { link: `https://vrchat.com/home/launch?worldId=${worldId}&instanceId=${encodeURIComponent(r.instanceId)}` }))
   })
   $('instInvite').addEventListener('click', async () => {
     let loc = lastInstance && lastInstance.location
@@ -5622,7 +5626,7 @@ function rbFriendRow (f) {
   const name = esc(f.displayName || '?')
   // fmtLocation returns safe HTML (the .wn world-name span, with its own escaping) —
   // do NOT re-escape it or the span shows up as literal text.
-  const loc = st === 'active' ? '🌐 On the website' : (st === 'offline' ? '⚫ Offline' : fmtLocation(f.location))
+  const loc = st === 'active' ? tl('🌐 On the website') : (st === 'offline' ? tl('⚫ Offline') : fmtLocation(f.location))
   const ava = `<img class="ava" src="${imgAttr(f.image || 'assets/logo.png')}" referrerpolicy="no-referrer" loading="lazy" decoding="async" data-fallback="assets/logo.png" />`
   return `<div class="rb-friend" data-id="${esc(f.id)}">${ava}<span class="dot" style="background:${color}"></span><div class="meta grow"><div class="nm">${name} ${langBadges(f.languages)} ${rankPill(f.communityRank, { minTier: 5 })}</div><div class="lo">${loc}</div></div></div>`
 }
@@ -5633,12 +5637,12 @@ function rbSection (key, title, friends) {
   // the left-hand Friends menu.
   const rows = collapsed
     ? ''
-    : (friends.map(rbFriendRow).join('') || '<div class="muted" style="padding:4px 6px;font-size:.78rem">None</div>')
+    : (friends.map(rbFriendRow).join('') || '<div class="muted" style="padding:4px 6px;font-size:.78rem">' + esc(tl('None')) + '</div>')
   return `<div class="rb-group rb-toggle" data-grp="${esc(key)}">${collapsed ? '▸' : '▾'} ${esc(title)} - ${friends.length}</div>${rows}`
 }
 function renderRightbar () {
   const sections = friendSections({ ...rbFriendsCache, favorites: favFriendIds, groups: favFriendGroups, groupNames: favGroupNames, location: window.__myLocation || '', query: $('rbSearch').value || '' })
-  $('rbFriends').innerHTML = sections.map(section => rbSection(section.key, section.title, section.friends)).join('')
+  $('rbFriends').innerHTML = sections.map(section => rbSection(section.key, section.key.startsWith('fav:') ? section.title : tl(section.title), section.friends)).join('')
   resolveWorldNames($('rbFriends'))
 }
 async function loadRightbar () {
@@ -5726,7 +5730,7 @@ $('userModalClose').addEventListener('click', closeUserModal)
 $('userModal').addEventListener('click', e => { if (e.target === $('userModal')) closeUserModal() })
 function umLocationLine (u) {
   if (u.location && u.location !== 'offline') return `📍 ${fmtLocation(u.location)}`
-  return u.state === 'online' ? '🟢 Active on the website' : '⚫ Offline'
+  return u.state === 'online' ? tl('🟢 Active on the website') : tl('⚫ Offline')
 }
 // Self-invite / copy-URL for a user's instance — only when it's a joinable
 // (non-private) instance. Private instances just point to Request Invite.
@@ -5865,7 +5869,7 @@ async function renderMTab (tab) {
         if (meets.length && $('umTabBody')) {
           const last = clockSync.format(new Date(meets[0].ts), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
           const note = document.createElement('div'); note.className = 'muted'; note.style.cssText = 'font-size:.78rem;margin-top:6px'
-          note.textContent = `🐾 Seen together ${meets.length}× · last ${last}`
+          note.textContent = tl('🐾 Seen together {n}× · last {date}', { n: meets.length, date: last })
           $('umTabBody').appendChild(note)
         }
       })
@@ -6186,7 +6190,7 @@ async function checkForUpdatesNow () {
       `You have: v${r.current}${r.currentIsNightly ? ' (nightly)' : ''}`
     ].join('  ·  '))
   }
-  if (!r || !r.ok) { if (el) el.textContent = `Could not check${r && r.error ? ': ' + r.error : ' (offline?)'}.`; return }
+  if (!r || !r.ok) { if (el) el.textContent = r && r.error ? tl('Could not check: {error}.', { error: r.error }) : tl('Could not check (offline?).'); return }
   if (r.available) { if (el) el.textContent = tl('🎉 v{n} is available!', { n: r.latest + (r.latestIsNightly ? ' (nightly)' : '') }); showUpdate(r); return }
   if (el) {
     el.textContent = r.channel === 'stable' && r.currentIsNightly
@@ -6354,7 +6358,7 @@ $('peBioLoad').addEventListener('click', async () => {
   const i = $('peBioPreset').value; if (i === '') return
   const p = (await api.getSetting('bioPresets', []))[i]; if (!p) return
   $('peBio').value = p.bio || ''
-  setText('peOut', `📋 Loaded "${p.name}" into the editor - Save profile to apply.`)
+  setText('peOut', tl('📋 Loaded "{name}" into the editor - Save profile to apply.', { name: p.name }))
 })
 $('peBioDel').addEventListener('click', async () => {
   const i = $('peBioPreset').value; if (i === '') return
@@ -6556,7 +6560,7 @@ $('favExport').addEventListener('click', async () => {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a'); a.href = url; a.download = 'nekosune-favorites.json'; a.click()
   URL.revokeObjectURL(url)
-  setText('favOut', `✅ Exported ${friends.ok ? friends.ids.length : 0} friend favs + ${worlds.ok ? worlds.worlds.length : 0} world favs.`)
+  setText('favOut', tl('✅ Exported {a} friend favs + {b} world favs.', { a: friends.ok ? friends.ids.length : 0, b: worlds.ok ? worlds.worlds.length : 0 }))
 })
 
 $('favImport').addEventListener('click', () => {
@@ -6892,7 +6896,7 @@ $('favAddBtn').addEventListener('click', async () => {
     else { const r = await api.vrchatUser(id); if (r.ok) { displayName = r.user.displayName; imageUrl = r.user.userIcon || r.user.currentAvatarThumbnailImageUrl || '' } }
   } catch (_) {}
   const r = await api.localFavAdd({ type: type === 'friend' ? 'friend' : type, vrchatId: id, displayName, imageUrl, note })
-  setText('favAddOut', r.ok ? `✅ Added "${displayName}" to Local Favorites` : tl('Error: ') + (r.error || 'failed'))
+  setText('favAddOut', r.ok ? tl('✅ Added "{name}" to Local Favorites', { name: displayName }) : tl('Error: ') + (r.error || 'failed'))
   if (r.ok) { $('favAddId').value = ''; $('favAddNote').value = ''; if ($('favSourceTab').value === 'local') loadFavoritesPage() }
 })
 
@@ -7411,7 +7415,7 @@ async function init () {
   // Drive the existing controls so saved tokens/IDs are reused (no manual clicks).
   // Runs in the background (after the optional delay) and reports what
   // actually started, so it's visible whether auto-start worked.
-  runAutoStart(as).catch(err => setText('autoStartOut', 'Auto-start error: ' + (err.message || err)))
+  runAutoStart(as).catch(err => setText('autoStartOut', tl('Auto-start error: {error}', { error: err.message || err })))
 
   refreshNowPlaying()
 }
@@ -7490,12 +7494,12 @@ async function mountAiPicker (container, prefix, onChange) {
     models = r.models
     const free = models.filter(m => m.free).length
     renderModels()
-    setText(prefix + 'Out', `${models.length} models${free ? ` (${free} free ★)` : ''} - pick one in the Model box.`)
+    setText(prefix + 'Out', free ? tl('{n} models ({free} free ★) - pick one in the Model box.', { n: models.length, free }) : tl('{n} models - pick one in the Model box.', { n: models.length }))
   })
   el('Test').addEventListener('click', async () => {
     setText(prefix + 'Out', tl('Testing…'))
     const r = await api.aiTest(get()).catch(err => ({ ok: false, error: err.message }))
-    setText(prefix + 'Out', r.ok ? `✅ Works (${r.ms} ms): "${r.reply}"` : `❌ ${r.error}`)
+    setText(prefix + 'Out', r.ok ? tl('✅ Works ({ms} ms): "{reply}"', { ms: r.ms, reply: r.reply }) : `❌ ${r.error}`)
   })
   return {
     get,
@@ -8040,8 +8044,8 @@ async function applyRvc (result, rvc) {
     const audio = await audioToWavBase64(result.audio, result.mime)
     const r = await api.rvcConvert({ endpoint: rvc.endpoint, model: rvc.model, pitch: rvc.pitch, method: rvc.method, indexRate: rvc.indexRate, protect: rvc.protect, audio })
     if (r && r.ok) { setText('rvcOut', ''); return { audio: r.audio, mime: r.mime } }
-    setText('rvcOut', `⚠ RVC: ${(r && r.error) || 'failed'} - played the normal voice`)
-  } catch (err) { setText('rvcOut', `⚠ RVC: ${err.message} - played the normal voice`) }
+    setText('rvcOut', tl('⚠ RVC: {error} - played the normal voice', { error: (r && r.error) || 'failed' }))
+  } catch (err) { setText('rvcOut', tl('⚠ RVC: {error} - played the normal voice', { error: err.message })) }
   return result
 }
 
@@ -8092,9 +8096,9 @@ async function speakWithSettings (text) {
   async function loadModels () {
     setText('rvcOut', tl('Asking the RVC server for its models…'))
     const r = await api.rvcModels($('rvcEndpoint').value.trim() || 'http://localhost:5050')
-    if (!r.ok) { setText('rvcOut', `⚠ ${r.error} - is rvc-python running?`); return }
+    if (!r.ok) { setText('rvcOut', tl('⚠ {error} - is rvc-python running?', { error: r.error })); return }
     $('rvcModelList').replaceChildren(...r.models.map(m => new Option(m, m)))
-    setText('rvcOut', r.models.length ? `${r.models.length} model(s): ${r.models.join(', ')}` : tl('The server has no models yet - put one in its rvc_models folder.'))
+    setText('rvcOut', r.models.length ? tl('{n} model(s): {names}', { n: r.models.length, names: r.models.join(', ') }) : tl('The server has no models yet - put one in its rvc_models folder.'))
     if (!$('rvcModel').value && r.models.length === 1) { $('rvcModel').value = r.models[0]; save() }
   }
   async function save () { const c = read(); await api.saveSetting('ttsRvc', c); show(c) }
@@ -8245,7 +8249,7 @@ api.on('stt:downloadProgress', data => {
   $('sttLocalProgressWrap').style.display = 'block'
   $('sttLocalProgressBar').style.width = `${pct}%`
   const mb = v => (v / 1e6).toFixed(1)
-  setText('sttLocalProgressText', data?.total ? `Downloading ${data.file || 'model'}… ${pct}% (${mb(data.loaded || 0)} / ${mb(data.total)} MB)` : `Downloading ${data?.file || 'model'}…`)
+  setText('sttLocalProgressText', data?.total ? tl('Downloading {name}…', { name: data.file || 'model' }) + ` ${pct}% (${mb(data.loaded || 0)} / ${mb(data.total)} MB)` : tl('Downloading {name}…', { name: data?.file || 'model' }))
   if (pct >= 100) setTimeout(() => { if ($('sttLocalProgressWrap')) $('sttLocalProgressWrap').style.display = 'none' }, 2000)
 })
 $('sttToggle').addEventListener('click', async () => {
@@ -8758,6 +8762,9 @@ document.querySelectorAll('.home-quickbtn[data-goto]').forEach(btn => {
   btn.addEventListener('click', () => {
     const tab = document.querySelector(`[data-tab="${btn.dataset.goto}"]`)
     if (tab) tab.click()
+    // Some buttons lead to one card on a page with several.
+    const card = btn.dataset.card && $(btn.dataset.card)
+    if (card) requestAnimationFrame(() => card.scrollIntoView({ block: 'start' }))
   })
 })
 
@@ -9150,7 +9157,7 @@ if ($('qlProfiles')) {
       out.textContent = tl('Launching…')
       qlSaveProfiles()
       const r = await api.quickLaunchLaunch(p, qlReadInstanceInfo())
-      out.textContent = r.ok ? `✅ Launched (pid ${r.pid})` : `✗ ${r.error || 'failed'}`
+      out.textContent = r.ok ? tl('✅ Launched (pid {pid})', { pid: r.pid }) : `✗ ${r.error || 'failed'}`
     }
   })
 }

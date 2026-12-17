@@ -317,7 +317,7 @@ Click a group to open it, and a picture to see it full size. The VR panels pictu
 </details>
 
 <details>
-<summary><b>Themes and languages</b> (7)</summary>
+<summary><b>Themes and languages</b> (8)</summary>
 
 <table>
 <tr>
@@ -330,11 +330,11 @@ Click a group to open it, and a picture to see it full size. The VR panels pictu
 </tr>
 <tr>
 <td width="50%" align="center"><a href="docs/screenshots/theme-blackpurple.webp"><img src="docs/screenshots/theme-blackpurple.webp" alt="Black and Purple page" width="100%"></a><br><b>Black and Purple</b></td>
-<td width="50%" align="center"><a href="docs/screenshots/language-german.webp"><img src="docs/screenshots/language-german.webp" alt="German page" width="100%"></a><br><b>German</b></td>
+<td width="50%" align="center"><a href="docs/screenshots/theme-light.webp"><img src="docs/screenshots/theme-light.webp" alt="Light page" width="100%"></a><br><b>Light</b></td>
 </tr>
 <tr>
+<td width="50%" align="center"><a href="docs/screenshots/language-german.webp"><img src="docs/screenshots/language-german.webp" alt="German page" width="100%"></a><br><b>German</b></td>
 <td width="50%" align="center"><a href="docs/screenshots/language-japanese.webp"><img src="docs/screenshots/language-japanese.webp" alt="Japanese page" width="100%"></a><br><b>Japanese</b></td>
-<td width="50%"></td>
 </tr>
 </table>
 

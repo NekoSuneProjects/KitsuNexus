@@ -197,6 +197,11 @@
     .brand { display:flex; align-items:center; gap:10px; padding: 8px 6px 14px; }
     .brand h1 { display:block; font-size:.88rem; font-weight:800; margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .brand img { width:30px; height:30px; border-radius:8px; box-shadow:0 0 14px -4px var(--accent); flex-shrink:0; }
+    /* Links without a class of their own; the browser's dark blue can't be read on dark themes. */
+    :where(a) { color:var(--accent2); }
+    html[data-theme="halloween"] :where(a), html[data-theme="light"] :where(a) { color:var(--accent); }
+    /* The icon files are solid white: turn them dark on the light theme, except on the coloured active button. */
+    html[data-theme="light"] .navbtn:not(.active) .ico.has-img, html[data-theme="light"] .home-quickbtn img { filter:brightness(0) opacity(.72); }
     .brand .dot { display:none; }
     .navbtn { display:flex; align-items:center; justify-content:flex-start; width:100%; height:38px; padding:0 10px; gap:10px; border:none; border-radius:10px;
       background:transparent; color:var(--muted); cursor:pointer; font-size:1.05rem; transition:.15s; position:relative; }
@@ -379,7 +384,7 @@
       <button class="navbtn" data-tab="radar"><span class="ico">🛰</span><span class="lbl">Radar</span></button>
       <button class="navbtn" data-tab="search"><span class="ico">🔍</span><span class="lbl">Search</span></button>
       <div class="navlabel" data-i18n="navGroup.social">Friends &amp; Social</div>
-      <button class="navbtn" data-tab="friendden"><span class="ico">🫂</span><span class="lbl">Friend Den</span></button>
+      <button class="navbtn" data-tab="friendden"><span class="ico">👥</span><span class="lbl">Friend Den</span></button>
       <button class="navbtn" data-tab="ranks"><span class="ico">🏅</span><span class="lbl">Community Ranks</span></button>
       <button class="navbtn" data-tab="eventscout"><span class="ico">🔭</span><span class="lbl">Event Scout</span></button>
       <button class="navbtn" data-tab="pawprints"><span class="ico">🐾</span><span class="lbl">Pawprints</span></button>
@@ -503,7 +508,7 @@
         <div class="metric-row" style="margin-bottom:16px" data-widget="metrics">
           <div class="metric-tile"><small>🟢 Friends Online</small><b id="homeFriendsOnline"> - </b></div>
           <div class="metric-tile"><small>🌐 VRChat Players</small><b id="homeVrcOnline"> - </b></div>
-          <div class="metric-tile"><small>🖥 · 🥽 Steam · Quest</small><b id="homeVrcPlatforms"> - </b></div>
+          <div class="metric-tile"><small>🖥️ · 🥽 Steam · Quest</small><b id="homeVrcPlatforms"> - </b></div>
         </div>
         <div class="card" style="margin-bottom:16px" data-widget="quick">
           <h3>🚀 Quick Access</h3>
@@ -512,6 +517,7 @@
             <button class="home-quickbtn" data-goto="nowplaying">🎵<span>Music</span></button>
             <button class="home-quickbtn" data-goto="heartrate">❤️<span>Heart Rate</span></button>
             <button class="home-quickbtn" data-goto="vrchat">🦊<span>VRChat</span></button>
+            <button class="home-quickbtn" data-goto="oscapps" data-card="avatarScalingCard">📏<span data-i18n="avatarScaling.title">Avatar Scaling</span></button>
             <button class="home-quickbtn" data-goto="friendden"><img src="assets/icons/friendden.png" alt="" style="width:1.35em;height:1.35em;object-fit:contain"><span>Friends</span></button>
             <button class="home-quickbtn" data-goto="search">🔍<span>Search</span></button>
             <button class="home-quickbtn" data-goto="history">📜<span>History</span></button>
@@ -1218,7 +1224,7 @@
             <div id="netOut" class="muted" style="margin-top:10px"> - </div>
           </div>
           <div class="card">
-            <h3>🪟 Window activity <span class="pill" id="winState">off</span></h3>
+            <h3>👀 Window activity <span class="pill" id="winState">off</span></h3>
             <label class="switch"><input type="checkbox" id="enableWindow"> Track active window</label>
             <label class="switch"><input type="checkbox" id="winShowTitle"> Show full window title (not just the app name)</label>
             <div id="winOut" class="muted" style="margin-top:10px"> - </div>
@@ -1641,8 +1647,8 @@
             <div class="muted" style="font-size:.72rem;margin-bottom:8px">In VR, hold up both controllers like a picture frame, hold both triggers, line it up, and let go. The part of VRChat inside your hands is captured. Which hand is on top picks what happens.</div>
             <label class="switch"><input type="checkbox" id="hfEnabled"> Turn on the hand frame</label>
             <div class="row" style="gap:10px;margin-top:10px;flex-wrap:wrap">
-              <label style="flex:1;min-width:180px">🩷 Left hand on top<select id="hfLeftTopMode"></select><input type="color" id="hfLeftColor" value="#ff5ca0" title="Colour of the frame" style="margin-top:6px"></label>
-              <label style="flex:1;min-width:180px">🩵 Right hand on top<select id="hfRightTopMode"></select><input type="color" id="hfRightColor" value="#46dcff" title="Colour of the frame" style="margin-top:6px"></label>
+              <label style="flex:1;min-width:180px">💗 Left hand on top<select id="hfLeftTopMode"></select><input type="color" id="hfLeftColor" value="#ff5ca0" title="Colour of the frame" style="margin-top:6px"></label>
+              <label style="flex:1;min-width:180px">💙 Right hand on top<select id="hfRightTopMode"></select><input type="color" id="hfRightColor" value="#46dcff" title="Colour of the frame" style="margin-top:6px"></label>
             </div>
             <label class="switch" style="margin-top:10px"><input type="checkbox" id="hfToChatbox"> Send translations to the VRChat chatbox</label>
             <label class="switch" style="margin-top:6px" title="QR codes in worlds can point anywhere, including scam pages. Only http(s) links are opened; anything else is just copied."><input type="checkbox" id="hfQrOpenLinks"> Scan QR: open links in my browser (off: links are only copied)</label>
@@ -1805,7 +1811,7 @@
           <datalist id="qlMidiDevices"></datalist>
         </div>
         <div class="card">
-          <h3>🪟 Window layout</h3>
+          <h3>📐 Window layout</h3>
           <div class="muted" style="font-size:.75rem;margin-bottom:8px">Tile every open VRChat window in a grid on one screen. VRChat must be running in a window (not exclusive fullscreen) to be moved.</div>
           <div class="row" style="flex-wrap:wrap;gap:8px;align-items:center">
             <label style="margin:0">Screen</label><select id="qlTileDisplay" style="max-width:260px"></select>
@@ -2093,7 +2099,7 @@
             <div class="muted" id="paramOut" style="margin-top:6px;font-size:.78rem"></div>
           </div>
 
-          <div class="card">
+          <div class="card" id="avatarScalingCard">
             <h3>📏 <span data-i18n="avatarScaling.title">Avatar Scaling</span> <span class="muted" style="font-size:.72rem" data-i18n="avatarScaling.subtitle">(VRChat's native OSC height scaling - works on any avatar)</span></h3>
             <label class="switch"><input type="checkbox" id="avatarScalingEnable"> <span data-i18n="avatarScaling.enable">Enable avatar scaling</span></label>
             <div class="row" style="margin-top:10px;align-items:center;gap:8px">
@@ -2173,7 +2179,7 @@
       <!-- FRIEND DEN -->
       <section id="friendden" class="tabpanel">
         <div class="card">
-          <h3>🫂 Friend Den <span class="pill" id="friendCount">0</span></h3>
+          <h3>👥 Friend Den <span class="pill" id="friendCount">0</span></h3>
           <div class="muted" style="font-size:.75rem;margin-bottom:8px">All your friends (online first), where they are, and the languages they speak 🏳️ - via the VRChat API. The count shows online / total friends on your account. Needs VRChat login (VRChat tab).</div>
           <div class="row"><button class="btn" id="friendRefresh">Refresh</button><label class="switch" style="margin:0"><input type="checkbox" id="friendAuto" checked> Auto-refresh (60s)</label></div>
           <div id="friendList" class="muted" style="margin-top:10px;max-height:460px;overflow:auto;font-size:.84rem">Not loaded.</div>
@@ -2485,7 +2491,7 @@
         </div>
 
         <div class="card">
-          <h3>🪧 ToN Tablet OSC <span class="muted" style="font-size:.72rem">(drive Terror Tablet / Gridring from ToN tracking)</span></h3>
+          <h3>📟 ToN Tablet OSC <span class="muted" style="font-size:.72rem">(drive Terror Tablet / Gridring from ToN tracking)</span></h3>
           <div class="muted" style="font-size:.75rem;margin-bottom:8px">Forwards the core ToN state (round type, terror, map, item, alive, started) to your avatar's <code>ToN_</code> params - drives both the Terror Tablet and Gridring. ToNSaveManager still drives the full terror-grid buffer. Needs the ToN connection on (Terrors tab).</div>
           <label class="switch"><input type="checkbox" id="tonOscEnable"> Send ToN params to avatar</label>
           <div class="row" style="margin-top:8px"><button class="btn" id="tonOscRefresh" style="padding:4px 10px;font-size:.75rem">Resend now</button><button class="btn ghost" id="tonOscRaw" style="padding:4px 10px;font-size:.75rem">Show raw WS</button></div>
@@ -2783,7 +2789,7 @@
             <label class="switch"><input type="checkbox" id="autoHeartrate"> ❤️ Heart rate</label>
             <label class="switch"><input type="checkbox" id="autoStats"> 🖥 Component stats</label>
             <label class="switch"><input type="checkbox" id="autoNet"> 🌐 Network stats</label>
-            <label class="switch"><input type="checkbox" id="autoWindow"> 🪟 Window activity</label>
+            <label class="switch"><input type="checkbox" id="autoWindow"> 👀 Window activity</label>
             <label class="switch"><input type="checkbox" id="autoTon"> 👻 Terrors of Nowhere</label>
             <label class="switch"><input type="checkbox" id="autoTikTokFollowers"> TikTok followers</label>
             <label class="switch"><input type="checkbox" id="autoTwitch"> 🟣 Twitch followers</label>
