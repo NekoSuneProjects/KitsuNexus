@@ -61,6 +61,9 @@ changing the "Subject:" part below.
 | `feed.png` | Friend Feed | a vertical activity timeline with three dots and short lines |
 | `ai.png` | AI | a friendly robot head with a small sparkle |
 | `facetracking.png` | Face & Body tracking | a face inside four camera-focus corner brackets |
+| `chatglobal.svg` | Global Chat | a globe inside a speech bubble |
+| `chatdms.svg` | Direct Messages | two overlapping speech bubbles |
+| `chatfriends.svg` | Chat Friends | two people side by side with a small speech bubble above them |
 | `about.png` | About | a lowercase letter "i" information mark inside a circle |
 | `log.png` | OSC Log | a scroll / lined document list |
 

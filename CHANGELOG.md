@@ -6,6 +6,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [1.0.86] - 2026-12-01
 
 ### Added
+- **Chat** (three new pages in the side menu): talk with everyone on your paired server in Global Chat, send direct messages, see who is online, and add or remove chat friends. Invite people to your world with one button: they get a card with the world's picture and a Join button. You can appear offline, take direct messages from friends only, block people and report messages. Off until you join, and it needs an updated server.
+- **Back up Terrors of Nowhere to the cloud** (Settings → Cloud Sync → Sync Terrors of Nowhere): achievements, terrors, maps, items, save codes and rounds are kept on your paired server. After a reset or on a new PC, connect again and they come back. Copy a save code on the website too, under Dashboard → Terrors.
 - **A README with pictures**: an About table, every feature with what it needs, pictures of all 41 pages, and step-by-step guides, including how to hold your hands for the hand frame. Everyone shown in the pictures is made up. The pictures are not part of the installer.
 - **Choose how the chatbox clock looks** (Chatbox tab → Multi-line chatbox → Clock format): 24-hour, 12-hour, or both on the same line, like "22:30 / 10:30 PM". It also applies to `{time}` in your status presets, and `{time24}` and `{time12}` always show that one format.
 - **Tongue tracking with your webcam** (Face, Hands & Body tab): download the small tongue model there once, and avatars made for face tracking stick their tongue out when you do. It needs a tongue that is clearly out; just the tip is not enough. Nothing leaves your PC.

@@ -10,6 +10,8 @@ Legend: `[x]` done · `[~]` partial · `[ ]` todo
 
 Nothing is missing right now (checked 2026-12-17).
 
+- [x] `chatglobal.svg`, `chatdms.svg` and `chatfriends.svg` — Global Chat, Direct Messages, Chat Friends
+
 - [x] `favorites.png`, `feed.png`, `ai.png` and `facetracking.png` — Favorites, Friend Feed, AI, Face & Body tracking
 - [x] Full sidebar icon set generated and matches the table in `assets/icons/README.md`
 - [x] **`quicklaunch.png`** — new "Quick Launch" tab (VRChat multi-profile launcher). Subject

@@ -15,6 +15,7 @@ const { ID, MAX_BYTES, readPackage, createKeyPair, openKey } = require('./addonP
 
 const RENEW_MS = 10 * 60 * 1000
 const RETRY_MS = 60 * 1000
+const LOOK_MS = 20 * 1000
 const MAX_LEASE_MS = 15 * 60 * 1000
 
 async function request ({ baseUrl, token }, route, body) {
@@ -41,6 +42,7 @@ function createAddonHost ({ getPairing, dir, makeHost, http = request, read = re
   let checking = null
   let again = false
   let pairedTo = ''
+  let askedAt = -Infinity
   const keyOf = p => p && p.baseUrl && p.token ? `${p.baseUrl}\n${p.token}` : ''
 
   function unload (id) {
@@ -70,7 +72,7 @@ function createAddonHost ({ getPairing, dir, makeHost, http = request, read = re
     if (pack.id !== offer.id || pack.version !== offer.version) throw new Error('Wrong add-on package')
     if (keyOf(getPairing()) !== pairedTo) return
     unload(offer.id)
-    const entry = { version: pack.version, title: pack.title, html: pack.html, until }
+    const entry = { version: pack.version, title: pack.title, html: pack.html, icon: pack.icon, until }
     entry.host = makeHost(entry, { id: pack.id, allowed: () => now() < entry.until })
     try {
       const module = { exports: {} }
@@ -85,7 +87,7 @@ function createAddonHost ({ getPairing, dir, makeHost, http = request, read = re
     const pairing = getPairing()
     if (keyOf(pairing) !== pairedTo) { unloadAll(); pairedTo = keyOf(pairing) }
     if (!pairedTo) return RENEW_MS
-    const asked = now(); const keys = createKeyPair()
+    const asked = askedAt = now(); const keys = createKeyPair()
     let answer
     try { answer = await http(pairing, '/api/addons/session', { key: keys.publicKey }) } catch (err) {
       if ([401, 403, 404].includes(err.status)) { unloadAll(); return RENEW_MS } // not offered to this account
@@ -119,8 +121,11 @@ function createAddonHost ({ getPairing, dir, makeHost, http = request, read = re
 
   return {
     refresh,
-    list: () => [...loaded].map(([id, e]) => ({ id, title: e.title })),
-    open: id => { const e = loaded.get(String(id)); if (e) e.host.open(); return !!e },
+    // Someone is looking at the list: ask now instead of at the next 10-minute check.
+    look: () => now() - askedAt < LOOK_MS ? checking : refresh(),
+    list: () => [...loaded].map(([id, e]) => ({ id, title: e.title, icon: e.icon })),
+    // Places one add-on on the app's page ({ x, y, width, height }) and takes the others off; null: none.
+    show (id, bounds, look) { for (const [name, e] of loaded) e.host.place(name === id ? bounds : null, look) },
     // Pairing removed or app closing.
     stop () { clearTimer(timer); timer = null; unloadAll() }
   }

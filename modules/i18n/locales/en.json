@@ -48,7 +48,6 @@
   "navGroup.tools": "Tools",
   "navGroup.integrations": "Integrations",
   "navGroup.general": "General",
-
   "common.save": "Save",
   "common.cancel": "Cancel",
   "common.enable": "Enable",
@@ -60,7 +59,6 @@
   "common.send": "Send",
   "common.clear": "Clear",
   "common.record": "Record",
-
   "avatarScaling.title": "Avatar Scaling",
   "avatarScaling.subtitle": "VRChat's native OSC height scaling — works on any avatar",
   "avatarScaling.enable": "Enable avatar scaling",
@@ -72,7 +70,6 @@
   "avatarScaling.recordDown": "Record scale-down key",
   "avatarScaling.hotkeyHint": "Hotkeys work globally (even while VRChat has focus). If a key won't record, you can still use the slider above.",
   "avatarScaling.off": "Avatar scaling is off",
-
   "translator.title": "Translator",
   "translator.provider": "Provider",
   "translator.endpoint": "Endpoint URL",
@@ -82,17 +79,18 @@
   "translator.targetLang": "Target language",
   "translator.aiGrammarFix": "Fix grammar with AI first (uses the IntelliChat provider above)",
   "translator.note": "Used by the Live Typing chatbox translation option and anywhere else in the app that offers \"Translate before sending.\"",
-
   "liveTyping.title": "Live Typing",
   "liveTyping.subtitle": "sends as you type, like VRChat's own chatbox",
   "liveTyping.placeholder": "Type here — this sends to the chatbox automatically every few seconds as you type. Keep typing past 144 chars; VRChat will show '…' + the end of your message.",
   "liveTyping.previewLabel": "Preview (what VRChat will show):",
   "liveTyping.translateLabel": "Translate before sending (uses Translator settings)",
-
   "languagePicker.title": "Choose your language",
   "languagePicker.subtitle": "You can change this later in Settings.",
   "languagePicker.continue": "Continue",
-
   "settingsLanguage.title": "Language",
-  "settingsLanguage.label": "App language"
+  "settingsLanguage.label": "App language",
+  "nav.chatglobal": "Global Chat",
+  "nav.chatdms": "Direct Messages",
+  "nav.chatfriends": "Chat Friends",
+  "navGroup.chat": "Chat"
 }

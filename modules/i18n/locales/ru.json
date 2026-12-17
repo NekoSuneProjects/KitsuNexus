@@ -88,5 +88,9 @@
   "languagePicker.subtitle": "Вы можете изменить это позже в настройках.",
   "languagePicker.continue": "Продолжить",
   "settingsLanguage.title": "Язык",
-  "settingsLanguage.label": "Язык приложения"
+  "settingsLanguage.label": "Язык приложения",
+  "nav.chatglobal": "Общий чат",
+  "nav.chatdms": "Личные сообщения",
+  "nav.chatfriends": "Друзья по чату",
+  "navGroup.chat": "Чат"
 }

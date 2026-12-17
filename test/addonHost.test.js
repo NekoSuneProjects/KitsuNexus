@@ -56,13 +56,22 @@ function setup (pack = build()) {
 test('loads an offered add-on, keeps only the encrypted file, and downloads it once', async () => {
   const c = setup()
   await c.host.refresh()
-  assert.deepEqual(c.host.list(), [{ id: 'demo', title: 'Demo' }])
+  assert.deepEqual(c.host.list(), [{ id: 'demo', title: 'Demo', icon: '' }])
   await c.host.refresh()
   assert.deepEqual(c.log, ['on', 'lease'])
   assert.equal(c.downloads, 1)
   assert.deepEqual(fs.readdirSync(c.dir), ['demo.kna'])
   const onDisk = fs.readFileSync(path.join(c.dir, 'demo.kna'))
   assert.ok(!onDisk.includes('activate') && !onDisk.includes('Demo') && !onDisk.includes(c.pack.key))
+})
+
+test('looking at the settings asks again, but not more than every 20 seconds', async () => {
+  const c = setup(); c.status = 404
+  await c.host.refresh()
+  c.status = 200; c.time = 19000; await c.host.look()
+  assert.deepEqual(c.host.list(), [])
+  c.time = 20000; await c.host.look()
+  assert.equal(c.host.list().length, 1)
 })
 
 test('the lease runs out while the server is unreachable; a "no" or unpairing unloads', async () => {
@@ -119,6 +128,28 @@ test('events reach only those who asked, and demand follows', () => {
   const off = events.subscribe(['osc'], (kind, data) => got.push([kind, data]))
   events.emit('osc', 1); events.emit('heart', 2); off(); events.emit('osc', 3)
   assert.deepEqual(got, [['osc', 1]]); assert.deepEqual(demand, [['osc'], []])
+})
+
+test('two add-ons can share a shortcut, and it stays until the last one leaves', () => {
+  const real = new Map(); const pressed = []
+  const globalShortcut = { register: (k, fn) => { if (k === 'Taken' || real.has(k)) return false; real.set(k, fn); return true }, isRegistered: k => real.has(k), unregister: k => real.delete(k) }
+  const { makeHost } = createAddonHostFactory({ globalShortcut, dir: os.tmpdir(), events: createAddonEvents(), setWristStop () {}, normalizeAccelerator: k => k })
+  const [a, b] = ['a', 'b'].map(id => makeHost({}, { id, allowed: () => true }))
+  assert.equal(a.api.setShortcut('F8', () => { pressed.push('a'); throw new Error('x') }).ok, true)
+  assert.equal(b.api.setShortcut('F8', () => pressed.push('b')).ok, true)
+  real.get('F8')(); assert.deepEqual(pressed, ['a', 'b'])
+  assert.equal(b.api.setShortcut('Taken', () => {}).ok, false) // keeps the old one
+  a.dispose(); real.get('F8')(); assert.deepEqual(pressed, ['a', 'b', 'b'])
+  assert.equal(b.api.setShortcut('F9', () => {}).ok, true); assert.deepEqual([...real.keys()], ['F9'])
+  b.dispose(); assert.equal(real.size, 0)
+})
+
+test('an add-on can set avatar parameters only, and only with access', () => {
+  const sent = []; let access = true
+  const { makeHost } = createAddonHostFactory({ globalShortcut: {}, dir: os.tmpdir(), events: createAddonEvents(), setWristStop () {}, sendParam: (...a) => sent.push(a) })
+  const { api } = makeHost({}, { id: 'a', allowed: () => access })
+  api.sendOsc('My/Param_1', true); api.sendOsc('x', 'text'); api.sendOsc('a?b', 1); access = false; api.sendOsc('My/Param_1', true)
+  assert.deepEqual(sent, [['My/Param_1', true]])
 })
 
 test('one Stop button stops every add-on that uses it', () => {

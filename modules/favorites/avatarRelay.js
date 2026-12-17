@@ -1,12 +1,12 @@
 'use strict'
 
 const AVATAR_ID = /^avtr_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-function relayUrl (baseUrl) {
+function relayUrl (baseUrl, path = '/api/relay/desktop') {
   const url = new URL(baseUrl)
   if (url.username || url.password || url.search || url.hash ||
-    (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))) throw new Error('Avatar relay needs HTTPS (HTTP is allowed on localhost).')
+    (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))) throw new Error('The server needs HTTPS (HTTP is allowed on localhost).')
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-  url.pathname = url.pathname.replace(/\/+$/, '') + '/api/relay/desktop'
+  url.pathname = url.pathname.replace(/\/+$/, '') + path
   return url.toString()
 }
 function createAvatarRelay ({ getConfig, api, onStatus = () => {}, now = Date.now, makeSocket = (url, options) => new (require('ws'))(url, options) }) {

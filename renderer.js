@@ -2696,7 +2696,8 @@ if ($('tonResetAll')) $('tonResetAll').addEventListener('click', async () => {
     renderTonBoard()
     loadTonPlayer()
     loadTonRoundHistory()
-    setText('tonCacheInfo', tl('🗑 Reset done · cleared unlocks, seen & {n} round(s) of history', { n: r.rounds }))
+    setText('tonCacheInfo', tl('🗑 Reset done · cleared unlocks, seen & {n} round(s) of history', { n: r.rounds }) + (r.cloudOff ? ' · ' + tl('Cloud sync for Terrors is now off, so your cloud copy stays.') : ''))
+    refreshTonCloud()
   }
 })
 if ($('tonExport')) $('tonExport').addEventListener('click', async () => { const r = await api.tonExport(); if (r && r.ok) setText('tonCacheInfo', tl('Exported to ') + r.path) })
@@ -6946,6 +6947,7 @@ $('localFavImportVrcx').addEventListener('click', async () => {
 let cloudSyncPollTimer = null
 async function refreshCloudSyncUi () {
   const s = await api.cloudSyncStatus()
+  refreshTonCloud()
   $('avatarRelayEnabled').checked = !!await api.getSetting('cloudSync.avatarRelayEnabled', false)
   clearInterval(cloudSyncPollTimer); cloudSyncPollTimer = null
   $('cloudSyncPairing').style.display = 'none'
@@ -6966,19 +6968,75 @@ refreshCloudSyncUi()
 api.getSetting('cloudSync.avatarRelayEnabled', false).then(value => { $('avatarRelayEnabled').checked = !!value })
 api.avatarRelayStatus().then(state => setText('avatarRelayState', state.message))
 api.on('avatarRelay:status', state => setText('avatarRelayState', state.message))
-// Add-ons the paired server offers to this account; the card stays hidden without any.
+// Add-ons the paired server offers to this account: each gets a button in the side menu. Its page
+// is drawn by the main process over #addonFrame, and knows nothing of what lies above it here.
+const addonShown = { id: null, sent: '' }
+function placeAddon () {
+  const frame = $('addonFrame')
+  let bounds = null
+  if (addonShown.id && $('addonView').classList.contains('active')) {
+    const top = frame.getBoundingClientRect().top + document.querySelector('.main').scrollTop
+    frame.style.height = `${Math.max(240, window.innerHeight - top - 22)}px`
+    const r = frame.getBoundingClientRect()
+    // Step aside for a dialog or the notification list of the app itself.
+    const free = [[0.5, 0.5], [0.95, 0.05]].every(([x, y]) => frame.contains(document.elementFromPoint(r.left + r.width * x, r.top + r.height * y)))
+    if (free) bounds = { x: r.left, y: r.top, width: r.width, height: r.height }
+  } else addonShown.id = null
+  const style = getComputedStyle(document.documentElement)
+  const look = bounds && Object.fromEntries(['bg', 'bg2', 'panel', 'panel2', 'border', 'text', 'muted', 'accent', 'accent2', 'good', 'bad'].map(k => [k, style.getPropertyValue('--' + k).trim()]))
+  if (look) look.light = document.documentElement.dataset.theme === 'light'
+  const key = JSON.stringify([addonShown.id, bounds, look])
+  if (key !== addonShown.sent) { addonShown.sent = key; api.addonsShow(addonShown.id, bounds, look) }
+}
+function openAddon (btn) {
+  document.querySelectorAll('.navbtn.active, .tabpanel.active').forEach(el => el.classList.remove('active'))
+  btn.classList.add('active'); $('addonView').classList.add('active')
+  document.querySelector('.main').scrollTop = 0
+  $('pageTitle').textContent = btn.querySelector('.lbl').textContent
+  addonShown.id = btn.dataset.addon
+  placeAddon()
+}
+setInterval(() => { if (addonShown.id) placeAddon() }, 150)
+window.addEventListener('resize', () => { if (addonShown.id) placeAddon() })
+document.querySelector('.sidebar').addEventListener('click', () => { if (addonShown.id) placeAddon() }) // another page was chosen
 function showAddons (list) {
-  $('addonsPanel').style.display = list.length ? '' : 'none'
-  $('addonsList').replaceChildren(...list.map(a => {
-    const open = document.createElement('button')
-    open.className = 'btn'
-    open.textContent = a.title
-    open.addEventListener('click', () => api.addonsOpen(a.id))
-    return open
+  if (addonShown.id && !list.some(a => a.id === addonShown.id)) document.querySelector('.navbtn[data-tab="home"]').click()
+  const label = document.createElement('div')
+  label.className = 'navlabel'; label.textContent = tl('Add-ons')
+  $('addonsNav').replaceChildren(...(list.length ? [label] : []), ...list.map(a => {
+    const btn = document.createElement('button')
+    btn.className = 'navbtn'; btn.dataset.addon = a.id
+    btn.classList.toggle('active', a.id === addonShown.id)
+    const ico = document.createElement('span'); ico.className = 'ico has-img'
+    // As an image an SVG can't run anything. The app's own puzzle piece when it brings none.
+    ico.style.backgroundImage = `url("${a.icon ? 'data:image/svg+xml,' + encodeURIComponent(a.icon) : 'assets/icons/tools.png'}")`
+    const lbl = document.createElement('span'); lbl.className = 'lbl'; lbl.textContent = a.title
+    btn.append(ico, lbl)
+    btn.addEventListener('click', () => openAddon(btn))
+    return btn
   }))
+  addonShown.sent = '' // a renewed add-on has to be placed again
 }
 api.on('addons:changed', showAddons)
+api.addonsShow(null, null) // after a reload nothing may be left lying over the page
 api.addonsList().then(showAddons)
+window.addEventListener('focus', () => api.addonsLook())
+
+/* ---------------- Cloud Sync: Terrors of Nowhere ---------------- */
+async function refreshTonCloud () {
+  const s = await api.tonCloudStatus()
+  $('tonCloudEnabled').checked = s.enabled
+  setText('tonCloudOut', s.lastSyncAt ? tl('Last synced {time}', { time: clockSync.formatDateTime(new Date(s.lastSyncAt)) }) : tl('Not synced yet.'))
+}
+async function runTonCloud (action) {
+  setText('tonCloudOut', tl('Syncing…'))
+  const r = await action()
+  setText('tonCloudOut', r.ok ? tl('✅ Synced - {a} pushed, {b} pulled.', { a: r.pushed, b: r.pulled }) : tl('Error: ') + (r.error === 'outdated' ? tl('This server can’t store Terrors of Nowhere data yet. It needs an update.') : r.error))
+}
+$('tonCloudEnabled').addEventListener('change', e => e.target.checked ? runTonCloud(() => api.tonCloudSetEnabled(true)) : api.tonCloudSetEnabled(false).then(refreshTonCloud))
+$('tonCloudNow').addEventListener('click', () => runTonCloud(() => api.tonCloudSync()))
+$('tonCloudRestore').addEventListener('click', () => { $('tonCloudEnabled').checked = true; runTonCloud(() => api.tonCloudRestore()) })
+api.on('ton:cloudPulled', debounce(async () => { await loadTonUnlocks(); renderTonBoard(); loadTonPlayer(); loadTonSaves(); loadTonRoundHistory() }, 300))
 $('avatarRelayEnabled').addEventListener('change', event => api.saveSetting('cloudSync.avatarRelayEnabled', event.target.checked))
 $('cloudSyncConnect').addEventListener('click', async () => {
   const url = $('cloudSyncUrl').value.trim()

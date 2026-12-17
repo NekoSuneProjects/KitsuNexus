@@ -92,6 +92,7 @@ function disconnect () {
   settings.set('cloudSync.enabled', false)
   settings.set('cloudSync.lastSyncAt', 0)
   settings.set('cloudSync.historyEnabled', false)
+  settings.set('tonCloud.enabled', false)
   settings.set('cloudSync.historyLastSyncAt', 0)
   settings.set('cloudSync.role', '')
   settings.set('cloudSync.overlayUrl', '')

@@ -328,6 +328,28 @@ function mergeWorldVisit (worldId, worldName, ts) {
   persist()
 }
 
+// Terrors of Nowhere rounds for Cloud Sync: those added after event `id`, oldest first.
+const roundDetail = e => { try { return JSON.parse(e.detail || '{}') || {} } catch (_) { return {} } }
+function listRoundsAfter (id) {
+  if (!db) return []
+  const list = after => rows("SELECT id,ts,name,detail,world FROM events WHERE type = 'ton_round' AND id > :id ORDER BY id", { ':id': after })
+  // A history file that was replaced counts from the start again.
+  const newest = scalar("SELECT MAX(id) AS v FROM events WHERE type = 'ton_round'")
+  return list(newest < id ? 0 : id || 0).map(e => { const d = roundDetail(e); return { id: e.id, ts: e.ts, roundType: e.name || '', terror: d.terror || '', map: d.map || e.world || '', result: d.result || '', seconds: d.dur || 0 } })
+}
+// Returns how many were new. A round is the same round when it ended at the same moment.
+function mergeRounds (list) {
+  if (!db) return 0
+  const known = new Set(rows("SELECT ts FROM events WHERE type = 'ton_round'").map(e => e.ts)); let added = 0
+  for (const r of Array.isArray(list) ? list : []) {
+    if (!r || !(r.ts > 0) || known.has(r.ts)) continue
+    known.add(r.ts); added++
+    db.run('INSERT INTO events (ts,type,name,detail,world,world_id,group_id) VALUES (?,?,?,?,?,?,?)', [r.ts, 'ton_round', r.roundType || 'Round', JSON.stringify({ terror: r.terror, map: r.map, result: r.result, dur: r.seconds }), r.map || '', '', ''])
+  }
+  if (added) { trimEvents(); persist() }
+  return added
+}
+
 function clear () {
   if (!db) return
   db.run('DELETE FROM events')
@@ -453,4 +475,4 @@ async function importVrcx (filePath) {
 
 function close () { try { if (db) { saveDb(db, dbPath) } } catch (_) {} }
 
-module.exports = { userIdForName, pruneOlderThan, exportEvents, importEvents, init, log, list, logFeed, listFeed, clearFeed, instanceEvent, listInstances, instanceTimeline, playersMet, listWorldVisitsSince, mergeWorldVisit, countGroupInstanceVisits, clear, clearType, close, importVrcx, upsertNotif, listNotifs, unreadNotifCount, markAllNotifsRead, removeNotif, reconcileNotifs, clearNotifs }
+module.exports = { userIdForName, pruneOlderThan, exportEvents, importEvents, init, log, list, logFeed, listFeed, clearFeed, instanceEvent, listInstances, instanceTimeline, playersMet, listRoundsAfter, mergeRounds, listWorldVisitsSince, mergeWorldVisit, countGroupInstanceVisits, clear, clearType, close, importVrcx, upsertNotif, listNotifs, unreadNotifCount, markAllNotifsRead, removeNotif, reconcileNotifs, clearNotifs }

@@ -30,8 +30,8 @@ function readPackage (buffer, key, { publicKey = PUBLIC_KEY } = {}) {
   decipher.setAAD(buffer.subarray(0, headerEnd))
   decipher.setAuthTag(signed.subarray(-16))
   const body = Buffer.concat([decipher.update(signed.subarray(headerEnd, -16)), decipher.final()])
-  const { title, code, html } = JSON.parse(zlib.gunzipSync(body, { maxOutputLength: 32 * 1024 * 1024 }).toString('utf8'))
-  return { id: header.id, version: String(header.version), title: String(title), code: String(code), html: String(html) }
+  const { title, code, html, icon } = JSON.parse(zlib.gunzipSync(body, { maxOutputLength: 32 * 1024 * 1024 }).toString('utf8'))
+  return { id: header.id, version: String(header.version), title: String(title), code: String(code), html: String(html), icon: /^<svg[\s>]/.test(icon) && icon.length < 8192 ? icon : '' }
 }
 
 // One-time key pair for a session, and opening what the server sealed to it.

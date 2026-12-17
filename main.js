@@ -376,6 +376,21 @@ const avatarRelay = require('./modules/favorites/avatarRelay').createAvatarRelay
   onStatus: state => push('avatarRelay:status', state)
 })
 ipcMain.handle('avatarRelay:status', () => avatarRelay.status())
+// Chat with other people on the paired server. Off until the user joins on one of its pages.
+const chatClient = require('./modules/chat/chatClient').createChatClient({
+  getConfig: () => ({ ...cloudSync.relayConfig(), enabled: settings.get('chat.enabled') === true }),
+  onEvent: packet => push('chat:event', packet),
+  onStatus: status => push('chat:status', status)
+})
+const chatState = () => ({ status: chatClient.status(), hello: chatClient.hello(), paired: cloudSync.isPaired() })
+ipcMain.handle('chat:state', event => fromMainWindow(event) ? chatState() : null)
+ipcMain.handle('chat:join', (event, on) => {
+  if (!fromMainWindow(event)) return null
+  settings.set('chat.enabled', on === true); chatClient.reconcile()
+  return chatState()
+})
+ipcMain.handle('chat:request', (event, op, data) => fromMainWindow(event) ? chatClient.request(String(op), { ...data }) : { ok: false, error: 'Not allowed' })
+ipcMain.handle('chat:myWorld', () => { const w = getVrcWorld(); return { ok: !!(w.inWorld && w.worldId && w.instanceId), worldId: w.worldId, instanceId: w.instanceId, worldName: w.worldName || 'VRChat world' } })
 const avatarLocker = require('./modules/avatarlocker/avatarLockerModule')
 const ruskLaserdome = require('./modules/integrations/osc/laserdome/ruskLaserdome')
 const { recognizeAudio, getProviderStatus } = require('./modules/integrations/osc/recognition/songRecognition')
@@ -524,13 +539,14 @@ const addonEvents = require('./modules/addons/addonWindow').createAddonEvents(wa
 })
 const addonDir = path.join(app.getPath('userData'), 'addons')
 const addonWindows = require('./modules/addons/addonWindow').createAddonHostFactory({
-  BrowserWindow,
+  WebContentsView: require('electron').WebContentsView,
+  getWindow: () => mainWindow,
   session: require('electron').session,
   safeStorage,
   globalShortcut: require('electron').globalShortcut,
   dir: addonDir,
-  icon: APP_ICON_PATH,
   events: addonEvents,
+  sendParam: (name, value) => osc.sendParam(`/avatar/parameters/${name}`, value, typeof value === 'boolean' ? 'bool' : 'float'),
   setWristStop: callback => vrOverlay.setStopButton(callback),
   normalizeAccelerator: hudHotkeys.normalizeAccelerator,
   version: app.getVersion()
@@ -542,7 +558,8 @@ const addons = require('./modules/addons/addonHost').createAddonHost({
   onChange: () => push('addons:changed', addons.list())
 })
 ipcMain.handle('addons:list', event => fromMainWindow(event) ? addons.list() : [])
-ipcMain.handle('addons:open', (event, id) => fromMainWindow(event) && addons.open(id))
+ipcMain.on('addons:look', event => { if (fromMainWindow(event)) addons.look() })
+ipcMain.on('addons:show', (event, id, bounds, look) => { if (fromMainWindow(event)) addons.show(id, bounds, look) })
 ipcMain.handle('addons:call', addonWindows.handleCall)
 
 function createTray () {
@@ -729,6 +746,7 @@ app.whenReady().then(async () => {
   } catch (err) { console.warn('settings migration:', err.message) }
   createWindow()
   avatarRelay.start()
+  chatClient.reconcile()
   // Keep every clock in step with Windows' own timezone/DST rules (Electron's
   // bundled tzdata predates the 2026 Canadian changes - see clockSync.js).
   clockSync.setOverrideTimeZone(settings.get('clock.overrideTimeZone', ''))
@@ -774,6 +792,7 @@ app.whenReady().then(async () => {
     if (s.paired) cloudSync.refreshMe().catch(() => {})
     if (s.paired && s.enabled) cloudSync.syncNow().catch(() => {})
     if (s.paired && s.historyEnabled) cloudSync.syncWorldHistory().catch(() => {})
+    if (s.paired && tonCloud.enabled()) tonCloud.sync()
   }, 300000)
   // OBS overlay now lives server-side (kitsunexus-server's public /overlay/<id> page) instead
   // of a local HTTP server — this just keeps it fed. 5s (not the 5min interval above) so the
@@ -917,6 +936,7 @@ app.on('activate', () => {
 app.on('before-quit', () => {
   addons.stop()
   avatarRelay.stop()
+  chatClient.stop()
   clearInterval(joinAlertPoll)
   joinSafetyAlerts.stop()
   massLeaveAlerts.stop()
@@ -1305,6 +1325,7 @@ function tonRecordSeen (s) {
     clearTimeout(tonSeenSaveTimer)
     tonSeenSaveTimer = setTimeout(() => {
       settings.set('tonSeenTerrors', [...tonSeenTerrors]); settings.set('tonSeenMaps', [...tonSeenMaps])
+      tonCloud.touch()
     }, 3000)
   }
 }
@@ -1315,6 +1336,7 @@ function onTonUpdate (s) { tonWsConnected = !!s.connected; tonRecordSeen(s); if 
 function tonLogRound (rec) {
   gamelog.log('ton_round', rec.roundType || 'Round',
     JSON.stringify({ terror: rec.terror, map: rec.map, result: rec.result, dur: rec.durationSec }), rec.map || '', '', '', rec.at)
+  tonCloud.touch()
 }
 function tonOnRound (rec) {
   tonLogRound(rec)
@@ -1373,7 +1395,7 @@ function tonHandleSaveCode (code, { at, backup = true } = {}) {
     if (dec && dec.ok && Array.isArray(dec.matched) && dec.matched.length) {
       let added = 0
       dec.matched.forEach(n => { if (!tonUnlockAch.has(n)) { tonUnlockAch.add(n); added++ } })
-      if (added) { settings.set('tonUnlockAch', [...tonUnlockAch]); push('ton:unlocksUpdated', { added, unlocked: dec.unlockedCount }) }
+      if (added) { settings.set('tonUnlockAch', [...tonUnlockAch]); tonCloud.touch(); push('ton:unlocksUpdated', { added, unlocked: dec.unlockedCount }) }
     }
   } catch (_) { /* decode is best-effort */ }
   if (rec) push('ton:save', { ts: rec.ts, length: code.length })
@@ -1385,7 +1407,7 @@ ipcMain.handle('ton:start', (e, opts) => {
     onRound: tonOnRound,
     // Live achievement unlock from the game — mark it, persist, alert, tell renderer.
     onAchievement: name => {
-      if (!tonUnlockAch.has(name)) { tonUnlockAch.add(name); settings.set('tonUnlockAch', [...tonUnlockAch]) }
+      if (!tonUnlockAch.has(name)) { tonUnlockAch.add(name); settings.set('tonUnlockAch', [...tonUnlockAch]); tonCloud.touch() }
       push('ton:achievement', name)
       if (settings.get('tonNotify', true)) vrNotify.notify('🏆 ToN Achievement Unlocked', name, settings.get('tonNotifyMode', 'auto'), tonArtIcon('ach', name))
     },
@@ -1726,6 +1748,7 @@ ipcMain.handle('ton:toggleUnlock', (e, { category, key } = {}) => {
   const set = tonSetFor(category); if (!set || !key) return false
   if (set.has(key)) set.delete(key); else set.add(key)
   settings.set(tonKeyFor(category), [...set])
+  tonCloud.touch()
   return set.has(key)
 })
 
@@ -1733,6 +1756,11 @@ ipcMain.handle('ton:toggleUnlock', (e, { category, key } = {}) => {
 let tonSaves = null
 function tonSavesFile () { return path.join(app.getPath('userData'), 'ton-saves.json') }
 function tonLoadSaves () { if (tonSaves) return; try { tonSaves = JSON.parse(fs.readFileSync(tonSavesFile(), 'utf8')) } catch (_) { tonSaves = [] } }
+function tonStoreSaves () {
+  tonSaves.sort((a, b) => b.ts - a.ts)
+  if (tonSaves.length > 200) tonSaves.length = 200 // keep the 200 most recent backups
+  try { fs.writeFileSync(tonSavesFile(), JSON.stringify(tonSaves)) } catch (err) { console.warn('ton-saves write:', err.message) }
+}
 function tonAddSave (code, at) {
   code = String(code || '').trim(); if (!code) return null
   tonLoadSaves()
@@ -1743,11 +1771,50 @@ function tonAddSave (code, at) {
   while (tonSaves.some(x => x.ts === ts)) ts++
   const rec = { ts, code }
   tonSaves.push(rec)
-  tonSaves.sort((a, b) => b.ts - a.ts)
-  if (tonSaves.length > 200) tonSaves.length = 200 // keep the 200 most recent backups
-  try { fs.writeFileSync(tonSavesFile(), JSON.stringify(tonSaves)) } catch (err) { console.warn('ton-saves write:', err.message) }
+  tonStoreSaves()
+  tonCloud.touch()
   return rec
 }
+// Backup of all this on the paired server (modules/integrations/ton/tonCloudSync.js).
+const TON_CATEGORIES = ['achievements', 'items', 'rounds', 'terrors', 'locations']
+const tonCloud = require('./modules/integrations/ton/tonCloudSync').createTonCloudSync({
+  settings,
+  pairing: () => ({ baseUrl: cloudSync.status().baseUrl, token: settings.get('cloudSync.token', ''), key: cloudSync.pairingKey() }),
+  pushInParts: cloudSync.pushInParts,
+  onUnpaired: () => cloudSync.disconnect(),
+  store: {
+    ready: async () => { await gamelog.ensure(); tonLoadSaves() },
+    marks: () => Object.fromEntries(TON_CATEGORIES.map(c => [c, [...tonSetFor(c)]])),
+    changeMarks (add, remove) {
+      let changed = false
+      for (const c of TON_CATEGORIES) {
+        if (!add[c].length && !remove[c].length) continue
+        const set = tonSetFor(c)
+        for (const n of remove[c]) set.delete(n)
+        for (const n of add[c]) set.add(n)
+        settings.set(tonKeyFor(c), [...set]); changed = true
+      }
+      if (changed) push('ton:cloudPulled')
+    },
+    saves: () => tonSaves,
+    addSaves (list) {
+      const known = new Set(tonSaves.map(s => s.code)); let added = 0
+      for (const { ts, code } of list) {
+        if (known.has(code) || !tonSaveCodec.isSaveCode(code)) continue
+        let id = ts
+        while (tonSaves.some(x => x.ts === id)) id++
+        known.add(code); tonSaves.push({ ts: id, code }); added++
+      }
+      if (!added) return 0
+      tonStoreSaves()
+      tonUpdateLifetime(tonSaves[0].code, tonSaves[0].ts)
+      push('ton:cloudPulled')
+      return added
+    },
+    roundsAfter: id => gamelog.listRoundsAfter(id),
+    addRounds (list) { const added = gamelog.mergeRounds(list); if (added) push('ton:cloudPulled'); return added }
+  }
+})
 ipcMain.handle('ton:saves', () => { tonLoadSaves(); return tonSaves.map(s => ({ ts: s.ts, length: (s.code || '').length, preview: (s.code || '').slice(0, 24) })) })
 ipcMain.handle('ton:saveCode', (e, ts) => { tonLoadSaves(); const s = tonSaves.find(x => x.ts === ts); return s ? s.code : '' })
 ipcMain.handle('ton:savesClear', () => { tonSaves = []; try { fs.writeFileSync(tonSavesFile(), '[]') } catch (_) {} return true })
@@ -1765,7 +1832,7 @@ historyHandle('ton:resetAll', (e, opts = {}) => {
   settings.set('tonHistoryClearedAt', Date.now()) // VRChat's log still has them: don't read them back in
   let saves = 0
   if (opts.saves) { tonLoadSaves(); saves = tonSaves.length; tonSaves = []; try { fs.writeFileSync(tonSavesFile(), '[]') } catch (_) {} }
-  return { ok: true, rounds, saves }
+  return { ok: true, rounds, saves, cloudOff: tonCloud.stopAndForget() }
 })
 
 // Import a manually-pasted save code (e.g. from ToNSaveManager or another PC) and
@@ -1799,7 +1866,7 @@ ipcMain.handle('ton:applyUnlocks', (e, { names } = {}) => {
   if (!Array.isArray(names) || !names.length) return { ok: false, error: 'nothing to apply' }
   let added = 0
   names.forEach(n => { if (n && !tonUnlockAch.has(n)) { tonUnlockAch.add(n); added++ } })
-  if (added) settings.set('tonUnlockAch', [...tonUnlockAch])
+  if (added) { settings.set('tonUnlockAch', [...tonUnlockAch]); tonCloud.touch() }
   return { ok: true, added, total: names.length }
 })
 ipcMain.handle('app:clipboardImage', (e, dataUrl) => {
@@ -1878,6 +1945,7 @@ historyHandle('ton:import', async () => {
       const existing = new Set(gamelog.list({ type: 'ton_round', limit: 5000 }).map(e => e.ts))
       data.history.forEach(h => { if (h && h.ts && !existing.has(h.ts)) gamelog.log('ton_round', h.name || 'Round', h.detail || '{}', h.world || '', '', '', Number(h.ts)) })
     }
+    tonCloud.touch()
     return { ok: true, terrors: tonSeenTerrors.size, maps: tonSeenMaps.size }
   } catch (err) { return { ok: false, error: err.message } }
 })
@@ -2790,6 +2858,7 @@ ipcMain.handle('cloudsync:pollPairing', async () => {
   if (result.paired) {
     kitsunexusSafety.refresh({ force: true }).catch(() => {})
     avatarRelay.reconcile()
+    chatClient.reconcile()
     addons.refresh()
     stopTwitch()
     twitchInteractive.stop(false)
@@ -2799,7 +2868,9 @@ ipcMain.handle('cloudsync:pollPairing', async () => {
 })
 ipcMain.handle('cloudsync:disconnect', () => {
   const result = cloudSync.disconnect()
+  settings.set('chat.enabled', false) // another server is another chat
   avatarRelay.reconcile()
+  chatClient.reconcile()
   addons.refresh()
   clearServerTwitch()
   return result
@@ -2808,6 +2879,10 @@ ipcMain.handle('cloudsync:setEnabled', (e, enabled) => cloudSync.setEnabled(enab
 ipcMain.handle('cloudsync:syncNow', () => cloudSync.syncNow())
 ipcMain.handle('cloudsync:setHistoryEnabled', (e, enabled) => cloudSync.setHistoryEnabled(enabled))
 ipcMain.handle('cloudsync:syncHistoryNow', () => cloudSync.syncWorldHistory())
+ipcMain.handle('tonCloud:status', () => tonCloud.status())
+ipcMain.handle('tonCloud:setEnabled', (e, on) => { tonCloud.setEnabled(!!on); return on ? tonCloud.sync() : { ok: true } })
+ipcMain.handle('tonCloud:sync', () => tonCloud.sync())
+ipcMain.handle('tonCloud:restore', () => { tonCloud.setEnabled(true); return tonCloud.restore() })
 ipcMain.handle('cloudsync:isOwner', () => cloudSync.isOwner())
 ipcMain.handle('cloudsync:refreshMe', () => cloudSync.refreshMe())
 

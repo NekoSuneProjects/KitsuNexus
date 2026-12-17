@@ -88,5 +88,9 @@
   "languagePicker.subtitle": "後で設定から変更できます。",
   "languagePicker.continue": "続ける",
   "settingsLanguage.title": "言語",
-  "settingsLanguage.label": "アプリの言語"
+  "settingsLanguage.label": "アプリの言語",
+  "nav.chatglobal": "グローバルチャット",
+  "nav.chatdms": "ダイレクトメッセージ",
+  "nav.chatfriends": "チャットフレンド",
+  "navGroup.chat": "チャット"
 }
