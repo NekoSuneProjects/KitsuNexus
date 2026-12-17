@@ -382,7 +382,7 @@ const chatClient = require('./modules/chat/chatClient').createChatClient({
   onEvent: packet => push('chat:event', packet),
   onStatus: status => push('chat:status', status)
 })
-const chatState = () => ({ status: chatClient.status(), hello: chatClient.hello(), paired: cloudSync.isPaired() })
+const chatState = () => ({ status: chatClient.status(), hello: chatClient.hello(), paired: cloudSync.isPaired(), site: cloudSync.status().baseUrl })
 ipcMain.handle('chat:state', event => fromMainWindow(event) ? chatState() : null)
 ipcMain.handle('chat:join', (event, on) => {
   if (!fromMainWindow(event)) return null
@@ -390,6 +390,48 @@ ipcMain.handle('chat:join', (event, on) => {
   return chatState()
 })
 ipcMain.handle('chat:request', (event, op, data) => fromMainWindow(event) ? chatClient.request(String(op), { ...data }) : { ok: false, error: 'Not allowed' })
+// The server gets only the id and name of the VRChat account, never its login.
+ipcMain.handle('chat:linkVrchat', async (event, on) => {
+  if (!fromMainWindow(event)) return { ok: false, error: 'Not allowed' }
+  if (!on) return chatClient.request('link', { vrchatId: null })
+  const me = await vrchatApi.fetchUser()
+  if (!me.ok) return { ok: false, error: 'Log in on the VRChat tab first.' }
+  const r = await chatClient.request('link', { vrchatId: me.user.id, name: me.user.displayName })
+  staffRecognition.reset()
+  return r
+})
+// Which VRChat friends are in the chat.
+ipcMain.handle('chat:findFriends', async event => {
+  if (!fromMainWindow(event)) return { ok: false, error: 'Not allowed' }
+  const all = await vrchatApi.getAllFriends()
+  if (!all.ok) return { ok: false, error: 'Log in on the VRChat tab first.' }
+  const ids = [...new Set([...(all.friends || []), ...(all.online || []), ...(all.offline || [])].map(f => f.id))]
+  const people = []
+  for (let i = 0; i < ids.length && i < 2250; i += 150) { // 15 requests: the server allows 20 a minute
+    const r = await chatClient.request('find', { ids: ids.slice(i, i + 150) })
+    if (!r.ok) return r
+    people.push(...r.people)
+  }
+  return { ok: true, people }
+})
+// Somebody called you: shown in VR (XSOverlay or OVR Toolkit) or as a Windows notification.
+ipcMain.handle('chat:ping', (event, title, body) => {
+  if (!fromMainWindow(event)) return false
+  vrNotify.notify(String(title).slice(0, 80), String(body).slice(0, 200), 'auto').catch(() => {})
+  return true
+})
+// Saves a picture somebody shared. Only VRChat's own files, like the server checks too.
+ipcMain.handle('chat:savePicture', async (event, url, name) => {
+  if (!fromMainWindow(event) || !/^https:\/\/api\.vrchat\.cloud\/api\/1\/(file|image)\/file_[\w-]+\/[\w/]+$/.test(url || '')) return { ok: false, error: 'Not allowed' }
+  const image = await vrchatApi.imageData(url)
+  const type = image.ok && /^data:image\/(png|jpeg|webp|gif);base64,/.exec(image.data)
+  if (!type) return { ok: false, error: image.error || 'This isn’t a picture.' }
+  const extension = type[1] === 'jpeg' ? 'jpg' : type[1]
+  const file = String(name || '').replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 60) || 'VRChat picture'
+  const r = await dialog.showSaveDialog(mainWindow, { defaultPath: path.join(app.getPath('pictures'), `${file}.${extension}`), filters: [{ name: extension.toUpperCase(), extensions: [extension] }] })
+  if (r.canceled || !r.filePath) return { ok: false, cancelled: true }
+  try { await fs.promises.writeFile(r.filePath, Buffer.from(image.data.slice(type[0].length), 'base64')); return { ok: true } } catch (err) { return { ok: false, error: err.message } }
+})
 ipcMain.handle('chat:myWorld', () => { const w = getVrcWorld(); return { ok: !!(w.inWorld && w.worldId && w.instanceId), worldId: w.worldId, instanceId: w.instanceId, worldName: w.worldName || 'VRChat world' } })
 const avatarLocker = require('./modules/avatarlocker/avatarLockerModule')
 const ruskLaserdome = require('./modules/integrations/osc/laserdome/ruskLaserdome')
@@ -803,6 +845,7 @@ app.whenReady().then(async () => {
   // Community Ranks (KitsuNexus OG ranks) — only spin up the store when the
   // master toggle is on. Dormant DB is retained when off (it just isn't loaded).
   if (settings.get('communityRanks', {}).enabled) {
+    ranks.setStaffPoints(settings.get('communityRanks.staffPoints', 0))
     ranks.init(app.getPath('userData'))
       .then(ok => { if (ok) setTimeout(refreshSelfRank, 18000) }) // stagger after VRChat pollers
       .catch(err => console.warn('ranks init:', err.message))
@@ -2869,6 +2912,7 @@ ipcMain.handle('cloudsync:pollPairing', async () => {
 ipcMain.handle('cloudsync:disconnect', () => {
   const result = cloudSync.disconnect()
   settings.set('chat.enabled', false) // another server is another chat
+  staffRecognition.reset(); ranks.setStaffPoints(0)
   avatarRelay.reconcile()
   chatClient.reconcile()
   addons.refresh()
@@ -3863,6 +3907,19 @@ async function refreshSelfRank () {
   }
   return payload
 }
+// Staff members of the paired server in your world: a point each, once a day.
+const staffRecognition = require('./modules/ranks/staffRecognition').createStaffRecognition({
+  request: met => cloudSync.staffRecognition(met),
+  getWorld: () => getVrcWorld(),
+  onPoints: (points, added) => {
+    const changed = points !== settings.get('communityRanks.staffPoints', 0)
+    if (changed) settings.set('communityRanks.staffPoints', points)
+    ranks.setStaffPoints(points)
+    if (added) push('ranks:staffMet', added)
+    if (changed) refreshSelfRank().then(r => push('ranks:update', r)).catch(() => {})
+  }
+})
+setInterval(() => { if (ranksCfg().enabled && cloudSync.isPaired()) staffRecognition.tick().catch(err => console.warn('staff recognition:', err.message)) }, 60000).unref()
 // Ensure the store is up when the feature is toggled on at runtime (not just boot).
 async function ensureRanksReady () {
   if (ranks.isReady()) return true

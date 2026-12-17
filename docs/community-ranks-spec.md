@@ -112,7 +112,7 @@ sat(n, cap, k) = cap * (1 - exp(-n / k))
 | Community contributions | `min(120, Σ contributionPoints)` | Weighted, staff-verifiable (see 2.4). |
 | Event participation | `sat(verifiedEvents, 80, 8)` | Only **verified** attendance; caps the value of grinding events. |
 | Community reputation | `clamp(50 + repNet, 0, 100)` | Starts neutral at 50; endorsements raise, sanctions lower. |
-| Staff / mod recognition | `recognitionTier * 25` (max 50) | 0 = none, 1 = community helper, 2 = staff/mod. Manual, audited. |
+| Staff / mod recognition | `recognitionTier * 25 + staffPoints` (max 50) | Tier: 0 = none, 1 = community helper, 2 = staff/mod. Manual, audited. `staffPoints`: one for each staff member of the paired server met in a world, once a day. |
 
 ### 2.3 Creator activity (recency-weighted)
 

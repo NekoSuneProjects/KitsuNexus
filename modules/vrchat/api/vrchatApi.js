@@ -326,19 +326,20 @@ function bestFileUrl (f) { const v = (f.versions || []).filter(x => x.file && x.
 async function getInventory (tag) { const r = await core.request('GET', '/files', { tag, n: 60 }, undefined, `Could not load ${tag}`); return r.ok && Array.isArray(r.data) ? { ok: true, items: r.data.map(f => ({ id: f.id, name: f.name || tag, url: bestFileUrl(f) })).filter(i => i.url) } : { ok: false, error: r.error } }
 async function getPrints () { let id = core.getCurrentUserId(); if (!id) { const u = await fetchUser(); if (!u.ok) return u; id = core.getCurrentUserId() } const r = await core.request('GET', `/prints/user/${encodeURIComponent(id)}`, { n: 60 }, undefined, 'Could not load prints'); return r.ok && Array.isArray(r.data) ? { ok: true, items: r.data.map(p => ({ id: p.id, name: p.note || 'Print', url: p.files && (p.files.image || p.files.fileUrl) || p.image || '' })).filter(i => i.url) } : { ok: false, error: r.error } }
 const imageCache = new Map()
+// The VRChat login only ever goes to VRChat: pictures can also come from other sites.
+const isVrchatHost = url => { try { const u = new URL(url); return u.protocol === 'https:' && /(^|\.)vrchat\.(cloud|com)$/.test(u.hostname) } catch (_) { return false } }
 async function imageData (url) {
   if (!url) return { ok: false, error: 'no url' }; if (imageCache.has(url)) return { ok: true, data: imageCache.get(url) }
   // Only VRChat's own (auth-gated) file URLs go through the API pacer; CDN/other hosts don't.
   const fetchIt = async () => {
     try {
-      const r = await axios.get(url, { headers: { 'User-Agent': `${core.APP.name}/${core.APP.version} (${core.APP.contact})`, Cookie: core.persistedCookieHeader() }, responseType: 'arraybuffer', validateStatus: () => true, timeout: 20000 })
+      const r = await axios.get(url, { headers: { 'User-Agent': `${core.APP.name}/${core.APP.version} (${core.APP.contact})`, ...(isVrchatHost(url) ? { Cookie: core.persistedCookieHeader() } : {}) }, responseType: 'arraybuffer', validateStatus: () => true, timeout: 20000, maxContentLength: 25 * 1024 * 1024 })
       if (r.status === 429) { core.noteRateLimit(parseInt(r.headers['retry-after'], 10)); return { ok: false, error: 'HTTP 429', status: 429 } }
       if (r.status !== 200) return { ok: false, error: `HTTP ${r.status}` }
       const out = `data:${r.headers['content-type'] || 'image/png'};base64,${Buffer.from(r.data).toString('base64')}`; if (imageCache.size < 300) imageCache.set(url, out); return { ok: true, data: out }
     } catch (e) { return { ok: false, error: e.message || 'Image request failed' } }
   }
-  let host = ''; try { host = new URL(url).hostname } catch (_) {}
-  return /(^|\.)vrchat\.(cloud|com)$/.test(host) ? core.paced(`GET ${new URL(url).pathname.replace(/^\/api\/1/, '')}`, fetchIt) : fetchIt()
+  return isVrchatHost(url) ? core.paced(`GET ${new URL(url).pathname.replace(/^\/api\/1/, '')}`, fetchIt) : fetchIt()
 }
 
 async function getAvatar (id) { const r = await core.request('GET', `/avatars/${encodeURIComponent(id)}`, undefined, undefined, 'Could not load avatar'); if (!r.ok || !r.data || !r.data.id) return { ok: false, error: r.error }; const a = r.data; return { ok: true, avatar: { id: a.id, name: a.name, description: a.description, image: a.thumbnailImageUrl || a.imageUrl, authorName: a.authorName, authorId: a.authorId, releaseStatus: a.releaseStatus, platforms: [...new Set((a.unityPackages || []).map(p => p.platform).filter(Boolean))], performance: [...new Set((a.unityPackages || []).map(p => p.performanceRating).filter(Boolean))], created: a.created_at, updated: a.updated_at } } }
@@ -530,7 +531,7 @@ async function getFavoriteAvatars () {
 }
 async function getFavoriteGroups (type = 'world') { const r = await core.request('GET', '/favorite/groups', { type, n: 25 }, undefined, 'Could not load favorite groups'); return r.ok && Array.isArray(r.data) ? { ok: true, groups: r.data.map(g => ({ name: g.name, displayName: g.displayName })) } : { ok: false, error: r.error } }
 async function getMyGroups () { let id = core.getCurrentUserId(); if (!id) { const u = await fetchUser(); if (!u.ok) return u; id = core.getCurrentUserId() } return getUserGroups(id) }
-async function getGroupEvents (id) { const r = await core.request('GET', `/groups/${encodeURIComponent(id)}/events`, { n: 20 }, undefined, 'Could not list events'); const a = r.ok ? (Array.isArray(r.data) ? r.data : r.data && r.data.results || []) : []; return r.ok ? { ok: true, events: a.map(e => ({ id: e.id, title: e.title || e.name, startsAt: e.startsAt || e.startTime, description: e.description, groupId: id })) } : { ok: false, error: r.error } }
+async function getGroupEvents (id) { const r = await core.request('GET', `/groups/${encodeURIComponent(id)}/events`, { n: 20 }, undefined, 'Could not list events'); const a = r.ok ? (Array.isArray(r.data) ? r.data : r.data && r.data.results || []) : []; return r.ok ? { ok: true, events: a.map(e => ({ id: e.id, title: e.title || e.name, startsAt: e.startsAt || e.startTime, endsAt: e.endsAt || e.endTime || null, description: e.description, groupId: id })) } : { ok: false, error: r.error } }
 function getNotifications () { return core.memo('notifs', 30000, async () => { const r = await core.request('GET', '/auth/user/notifications', { n: 100 }, undefined, 'Could not list notifications'); return r.ok && Array.isArray(r.data) ? { ok: true, notifications: r.data } : { ok: false, error: r.error } }) }
 async function acceptFriendRequest (id) { const r = await simple('PUT', `/auth/user/notifications/${encodeURIComponent(id)}/accept`, undefined, 'Accept failed'); core.invalidate('notifs'); return r.ok ? { ok: true } : r }
 async function hideNotification (id) { const r = await simple('PUT', `/auth/user/notifications/${encodeURIComponent(id)}/hide`, undefined, 'Dismiss failed'); core.invalidate('notifs'); return r.ok ? { ok: true } : r }

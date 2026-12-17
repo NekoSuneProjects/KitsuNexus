@@ -14,7 +14,7 @@ function createChatClient ({ getConfig, onEvent, onStatus = () => {}, makeSocket
   let tries = 0
   let n = 0
   let hello = null
-  let state = 'off' // off | unpaired | connecting | online | offline | outdated
+  let state = 'off' // off | unpaired | account (no valid account any more) | connecting | online | offline | outdated
   const waiting = new Map() // request number -> { resolve, timer }
 
   function set (next) { if (state !== next) { state = next; onStatus(state) } }
@@ -39,9 +39,9 @@ function createChatClient ({ getConfig, onEvent, onStatus = () => {}, makeSocket
     if (socket) return
     let candidate
     try {
-      candidate = socket = makeSocket(relayUrl(c.baseUrl, '/api/chat'), { headers: { Authorization: `Bearer ${c.token}`, 'User-Agent': require('../diagnostics/userAgent').USER_AGENT }, handshakeTimeout: 10000, maxPayload: 4 * 1024 * 1024, followRedirects: false, perMessageDeflate: false })
+      candidate = socket = makeSocket(relayUrl(c.baseUrl, '/api/chat'), { headers: { Authorization: `Bearer ${c.token}`, 'X-Chat-Version': '2', 'User-Agent': require('../diagnostics/userAgent').USER_AGENT }, handshakeTimeout: 10000, maxPayload: 4 * 1024 * 1024, followRedirects: false, perMessageDeflate: false })
     } catch (_) { socket = null; set('offline'); return }
-    if (state !== 'outdated') set('connecting')
+    if (!['outdated', 'account'].includes(state)) set('connecting')
     const mine = () => socket === candidate
     let heard = Date.now()
     const watch = setInterval(() => { if (!mine()) clearInterval(watch); else if (Date.now() - heard > 65000) candidate.terminate() }, 15000)
@@ -66,7 +66,7 @@ function createChatClient ({ getConfig, onEvent, onStatus = () => {}, makeSocket
       response.resume?.()
       if (!mine()) return
       // A server from before the chat answers 403 for an address it doesn't know.
-      drop(); set(response.statusCode === 403 ? 'outdated' : 'offline'); retry()
+      drop(); set({ 403: 'outdated', 401: 'account' }[response.statusCode] || 'offline'); retry()
     })
     candidate.on('close', () => { clearInterval(watch); if (mine()) { drop(); set('offline'); retry() } })
   }

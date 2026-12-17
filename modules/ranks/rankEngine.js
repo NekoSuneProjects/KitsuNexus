@@ -96,7 +96,7 @@ function computeScore (stats, nowSec) {
     contributions: clamp(s.contributionPoints || 0, 0, MAX.contributions),
     events: clamp(sat(s.verifiedEvents || 0, MAX.events, 8), 0, MAX.events),
     reputation: clamp(50 + (s.repNet || 0), 0, MAX.reputation),
-    recognition: clamp((s.recognitionTier || 0) * 25, 0, MAX.recognition)
+    recognition: clamp((s.recognitionTier || 0) * 25 + (s.staffPoints || 0), 0, MAX.recognition)
   }
 
   for (const k of Object.keys(breakdown)) breakdown[k] = Math.round(breakdown[k])

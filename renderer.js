@@ -4896,6 +4896,8 @@ async function loadInventory (kind) {
   if (!r.ok) { el.textContent = (r.error || 'failed') + ' - ' + tl('log in on the VRChat tab.'); return }
   if (!r.items.length) { el.textContent = tl('Nothing here.'); return }
   el.innerHTML = r.items.map(i => `<div class="mini-card" title="${esc(i.name)}" style="flex-direction:column;align-items:stretch;padding:0;overflow:hidden"><img data-src="${esc(i.url)}" src="assets/logo.png" referrerpolicy="no-referrer" loading="lazy" decoding="async" style="width:100%;height:100px;object-fit:cover" /></div>`).join('')
+  // A click shows it large, with Save and Share.
+  el.querySelectorAll('.mini-card').forEach((card, i) => { card.style.cursor = 'pointer'; card.addEventListener('click', () => window.openChatPicture({ type: { prints: 'print', icon: 'gallery' }[kind] || kind, url: r.items[i].url, name: r.items[i].name })) })
   // Proxy the auth-gated VRChat images → data URLs (sequential to avoid hammering).
   for (const img of el.querySelectorAll('img[data-src]')) {
     const res = await api.vrchatImage(img.dataset.src)
@@ -5325,6 +5327,7 @@ async function openWorldModal (id) {
   $('dmBanner').style.backgroundImage = safeHttpUrl(w.imageUrl || w.thumbnailImageUrl) ? `url(${JSON.stringify(safeHttpUrl(w.imageUrl || w.thumbnailImageUrl))})` : ''
   $('dmActions').innerHTML = `<a class="btn" href="https://vrchat.com/home/world/${encodeURIComponent(w.id)}" target="_blank" rel="noopener noreferrer">Open on VRChat</a><button class="btn ghost" data-fav="add" data-type="world" data-id="${esc(w.id)}">⭐ Favorite</button><button class="btn ghost" data-fav="rm" data-id="${esc(w.id)}">✖ Unfavorite</button><button class="btn ghost" id="dmLocalFav">☆ Local Favorite</button>`
   bindDmLocalFav('world', w.id, w.name, w.thumbnailImageUrl || w.imageUrl || '')
+  addChatShare({ type: 'world', id: w.id, name: w.name })
   $('dmBody').innerHTML = (w.description ? `<div class="um-bio">${esc(w.description)}</div>` : '') + dmInfo([
     ['Players', w.occupants || 0], ['Capacity', w.capacity || '?'], ['Visits', w.visits || 0],
     ['Favorites', w.favorites || 0], ['Status', w.releaseStatus || ''],
@@ -5919,6 +5922,13 @@ document.addEventListener('click', e => {
   else if (c.dataset.kind === 'group') openGroupModal(c.dataset.id)
   else if (c.dataset.kind === 'avatar') openAvatarModal(c.dataset.id)
 })
+// The detail window's "Share in chat" button (modules/chat).
+function addChatShare (card) {
+  const b = document.createElement('button')
+  b.className = 'btn ghost'; b.textContent = tl('💬 Share in chat')
+  b.addEventListener('click', () => window.shareInChat(card))
+  $('dmActions').append(b)
+}
 async function openAvatarModal (id) {
   $('detailModal').style.display = 'flex'
   setText('dmName', tl('Loading…')); setText('dmSub', ''); $('dmActions').innerHTML = ''; $('dmBody').innerHTML = ''
@@ -5931,6 +5941,7 @@ async function openAvatarModal (id) {
   $('avWear').addEventListener('click', async () => { setText('avWear', '…'); const w = await api.vrchatSelectAvatar(a.id); $('avWear').textContent = w.ok ? '✓ Worn' : '✗ ' + (w.error || '') })
   $('avFav').addEventListener('click', async () => { const f = await api.vrchatAddFav('avatar', a.id); setText('dmSub', f.ok ? tl('⭐ Favorited') : tl('Error: ') + (f.error || '')) })
   bindDmLocalFav('avatar', a.id, a.name, a.image || '')
+  addChatShare({ type: 'avatar', id: a.id, name: a.name })
   $('dmBody').innerHTML = (a.description ? `<div class="um-bio">${esc(a.description)}</div>` : '') + dmInfo([
     ['Platforms', (a.platforms || []).map(p => p === 'standalonewindows' ? 'PC' : p === 'android' ? 'Quest' : p).join(', ') || ' - '],
     ['Performance', (a.performance || []).join(', ') || ' - '],

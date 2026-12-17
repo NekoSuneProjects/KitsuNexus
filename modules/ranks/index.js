@@ -13,12 +13,14 @@ const engine = require('./rankEngine')
 const db = require('./rankDb')
 
 let ready = false
+let staffPoints = 0 // counted by the paired server, see staffRecognition.js
 
 async function init (userDataDir) {
   ready = await db.init(userDataDir)
   return ready
 }
 function isReady () { return ready }
+function setStaffPoints (n) { staffPoints = Number.isInteger(n) && n > 0 ? n : 0 }
 function close () { db.close() }
 
 const nowSec = () => Math.floor(Date.now() / 1000)
@@ -145,6 +147,7 @@ function collectStats (user) {
     verifiedEvents: (user._autoEvents || 0) + db.verifiedEventCredit(user.id),
     repNet: db.reputationNet(user.id),
     recognitionTier: user.recognition_tier || 0,
+    staffPoints: user.nsa_user_id === localNsaId() ? staffPoints : 0,
     leadershipDocumented: !!user.leadership_documented,
     majorContribution: !!user.major_contribution,
     staffSignoffs: user.staff_signoffs || 0,
@@ -242,7 +245,7 @@ function leaderboard (limit) {
 }
 
 module.exports = {
-  init, close, isReady, localNsaId, machineFingerprint,
+  init, close, isReady, setStaffPoints, localNsaId, machineFingerprint,
   syncSelf, recompute, getRank, leaderboard,
   db, engine
 }

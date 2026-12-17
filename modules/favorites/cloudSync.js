@@ -291,4 +291,18 @@ async function getLeaderboard (limit) {
   } catch (err) { return { ok: false, error: 'Could not reach server: ' + err.message } }
 }
 
-module.exports = { pushInParts, status, startPairing, pollPairing, disconnect, pairingKey, setEnabled, setHistoryEnabled, syncNow, syncWorldHistory, isPaired, refreshMe, isOwner, pushOverlay, getOverlayUrl, pushRank, getLeaderboard, twitchCredentials, unlinkTwitch, relayConfig }
+// Staff recognition (modules/ranks/staffRecognition.js): without a list it only asks.
+async function staffRecognition (met) {
+  const c = cfg()
+  if (!c.baseUrl || !c.token) return { ok: false, error: 'Not connected to a server' }
+  try {
+    const res = await fetch(`${c.baseUrl}/api/ranks/staff`, {
+      method: met ? 'POST' : 'GET',
+      headers: { Authorization: `Bearer ${c.token}`, 'Content-Type': 'application/json' },
+      ...(met ? { body: JSON.stringify({ met }) } : {})
+    })
+    return res.ok ? await res.json() : { ok: false, error: `Server returned ${res.status}` }
+  } catch (err) { return { ok: false, error: 'Could not reach server: ' + err.message } }
+}
+
+module.exports = { staffRecognition, pushInParts, status, startPairing, pollPairing, disconnect, pairingKey, setEnabled, setHistoryEnabled, syncNow, syncWorldHistory, isPaired, refreshMe, isOwner, pushOverlay, getOverlayUrl, pushRank, getLeaderboard, twitchCredentials, unlinkTwitch, relayConfig }

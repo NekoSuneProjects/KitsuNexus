@@ -7,6 +7,14 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 - **Chat** (three new pages in the side menu): talk with everyone on your paired server in Global Chat, send direct messages, see who is online, and add or remove chat friends. Invite people to your world with one button: they get a card with the world's picture and a Join button. You can appear offline, take direct messages from friends only, block people and report messages. Off until you join, and it needs an updated server.
+- **Chat channels**: Global Chat now has its own channels for announcements, group events, general talk, avatars, worlds, prints and stickers, finding people to play with, and other languages. Each has its own rules, which you see before you write there.
+- **Share in chat**: avatars, worlds, stickers, prints, emoji and gallery pictures, from the chat or straight from their own window, plus a built-in fox sticker pack. Click a picture to see it large, save it or share it on.
+- **More in chat**: group chats for up to 10 people, replies, reactions, an emoji picker, who is typing, profiles with a line about you, a friends list you can choose to show, and finding your VRChat friends by linking your VRChat account.
+- **Pings**: write @Name to call someone. They hear a sound and get a notification on the desktop or in VR (XSOverlay, OVR Toolkit). The sound and the notifications can be turned off.
+- **Group events in chat**: staff can post events from their VRChat groups. Press *Remind me* and the app tells you 10 minutes before one starts.
+- **Chat moderation**: owners, admins and moderators have a badge and can delete messages, mute people, set a slow mode, a notice and the rules of each channel. Everyone else can only delete their own messages. Links that can give away your IP address are refused, and other links show you which site they open first.
+- Names and profile pictures changed on the server's website show up in the app right away.
+- **Community Ranks**: meeting a KitsuNexus staff member in VRChat gives one Staff Recognition point, once per person per day.
 - **Back up Terrors of Nowhere to the cloud** (Settings → Cloud Sync → Sync Terrors of Nowhere): achievements, terrors, maps, items, save codes and rounds are kept on your paired server. After a reset or on a new PC, connect again and they come back. Copy a save code on the website too, under Dashboard → Terrors.
 - **A README with pictures**: an About table, every feature with what it needs, pictures of all 41 pages, and step-by-step guides, including how to hold your hands for the hand frame. Everyone shown in the pictures is made up. The pictures are not part of the installer.
 - **Choose how the chatbox clock looks** (Chatbox tab → Multi-line chatbox → Clock format): 24-hour, 12-hour, or both on the same line, like "22:30 / 10:30 PM". It also applies to `{time}` in your status presets, and `{time24}` and `{time12}` always show that one format.
@@ -361,6 +369,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **TTS: the Orpheus preset asked for MP3,** which Orpheus-FastAPI can't make. It now picks WAV.
 - **Desktop HUD: tiles that could never show anything.** Status now says whether you are in a world, and
   the FPS tile stays hidden until something supplies a value.
+- **Security: your VRChat login is only sent to VRChat.** Pictures are loaded with your VRChat login, and that login is now left out for every address that isn't VRChat's own.
 - **Security: the main window no longer has access to Node.** A harmful name, bio or web reply that got into
   the page could have reached your files and programs. The page now gets only a fixed list of app functions,
   can't run inline code, and can't read saved VRChat logins.

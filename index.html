@@ -293,24 +293,50 @@
     .chat-list { flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; padding-right:4px; }
     .chat-people { flex:1; min-height:0; overflow-y:auto; }
     .chat-empty, .chat-older { margin:auto; } .chat-older { margin:0 auto 8px; }
-    .chat-msg { position:relative; padding:1px 60px 1px 8px; border-radius:8px; } .chat-msg.head { margin-top:8px; } .chat-msg:hover { background:var(--panel2); }
+    .chat-msg { position:relative; flex:none; padding:1px 60px 1px 8px; border-radius:8px; } .chat-msg.head { margin-top:8px; } .chat-msg:hover { background:var(--panel2); }
     .chat-msg-head { display:flex; gap:8px; align-items:baseline; } .chat-msg-head .muted { font-size:.72rem; }
     .chat-text { white-space:pre-wrap; overflow-wrap:anywhere; font-size:.92rem; line-height:1.45; user-select:text; }
     .chat-name { background:none; border:0; padding:0; font:inherit; font-weight:700; color:var(--text); cursor:pointer; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
-    .chat-name:hover { text-decoration:underline; } .chat-name.staff, .chat-msg.mine .chat-name { color:var(--accent2); } .chat-name.staff::after { content:' 🛡'; font-size:.8em; }
+    .chat-name:hover { text-decoration:underline; } .chat-name.staff, .chat-msg.mine .chat-name { color:var(--accent2); } .chat-name.staff::after { content:' 🛡'; font-size:.8em; } .chat-name[data-role=owner] { color:#f0b429; } .chat-name[data-role=owner]::after { content:' 👑'; } .chat-name[data-role=moderator] { color:var(--good); } .chat-name[data-role=moderator]::after { content:' 🔨'; }
     .chat-acts { position:absolute; right:6px; top:1px; opacity:0; } .chat-msg:hover .chat-acts, .chat-acts:focus-within { opacity:1; }
     .chat-act { background:none; border:0; color:var(--muted); cursor:pointer; padding:2px 5px; font-size:.9rem; } .chat-act:hover { color:var(--text); }
     .chat-write { margin-top:10px; align-items:stretch; } .chat-write textarea { flex:1; min-width:0; resize:none; font:inherit; min-height:40px; field-sizing:content; max-height:130px; } .chat-write .btn { white-space:nowrap; }
     .chat-invite { display:flex; gap:12px; background:var(--bg2); border:1px solid var(--border); border-left:3px solid var(--accent); border-radius:10px; padding:10px; margin:4px 0; max-width:460px; }
-    .chat-world-pic { width:112px; height:84px; flex:none; border-radius:8px; overflow:hidden; background:var(--panel2); display:grid; place-items:center; font-size:1.8rem; } .chat-world-pic img { width:100%; height:100%; object-fit:cover; }
-    .chat-invite-body { display:flex; flex-direction:column; gap:4px; min-width:0; overflow-wrap:anywhere; } .chat-invite .btn { padding:6px 12px; white-space:nowrap; } .chat-invite .row { flex-wrap:wrap; }
+    .chat-world-pic { width:84px; height:84px; flex:none; border-radius:8px; overflow:hidden; background:var(--panel2); display:grid; place-items:center; font-size:1.8rem; } .chat-world-pic img { width:100%; height:100%; object-fit:cover; }
+    .chat-invite-body { flex:1; display:flex; flex-direction:column; gap:4px; min-width:0; overflow-wrap:anywhere; } .chat-invite .btn { padding:6px 12px; white-space:nowrap; } .chat-invite .row { flex-wrap:wrap; }
     .chat-person, .chat-friend { display:flex; align-items:center; gap:8px; padding:5px 2px; min-width:0; } .chat-friend { padding:8px 0; border-top:1px solid var(--border); } .chat-friend:first-child { border-top:0; } .chat-friend .row { margin-left:auto; }
     .chat-dot { width:9px; height:9px; border-radius:50%; background:var(--muted); opacity:.5; flex:none; } .chat-dot.on { background:var(--good); opacity:1; }
     .chat-conv { display:flex; align-items:center; gap:8px; width:100%; text-align:left; background:none; border:0; border-radius:9px; color:var(--text); font:inherit; padding:8px; cursor:pointer; } .chat-conv:hover, .chat-conv.active { background:var(--panel2); }
     .chat-conv-text { min-width:0; } .chat-conv-text > * { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .chat-conv:not(.unread) b { font-weight:600; } .chat-conv.unread::after { content:''; width:8px; height:8px; border-radius:50%; background:var(--accent); margin-left:auto; flex:none; }
     .chat-menu { position:fixed; z-index:500; background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:8px; box-shadow:0 14px 40px -12px #000; display:flex; flex-direction:column; min-width:190px; max-width:280px; } .chat-menu > b { padding:4px 8px 8px; overflow-wrap:anywhere; }
     .chat-menu-item { background:none; border:0; border-radius:8px; color:var(--text); font:inherit; font-size:.88rem; text-align:left; padding:7px 8px; cursor:pointer; } .chat-menu-item:hover, .chat-menu-item:focus-visible { background:var(--panel2); }
-    @media (max-width:1060px) { .chat-cols { grid-template-columns:minmax(0,1fr) 150px; } .chat-cols.dms { grid-template-columns:160px minmax(0,1fr); } .chat-write { flex-wrap:wrap; } .chat-write textarea { flex-basis:100%; } .chat-msg { padding-right:8px; } .chat-acts { background:var(--panel); border-radius:8px; } .chat-world-pic { width:56px; height:56px; } }
+    .chat-cols.channels { grid-template-columns:178px minmax(0,1fr) 164px; } #chatLinkAsk { flex-wrap:wrap; } #chatLinkAsk span { flex:1 1 180px; } #chatLinkAsk .btn { white-space:nowrap; } .chat-channels { overflow-y:auto; gap:2px; padding:8px; } .chat-channel { display:flex; align-items:center; gap:7px; width:100%; flex:none; background:none; border:0; border-radius:9px; color:var(--muted); font:inherit; font-size:.84rem; text-align:left; padding:7px 8px; cursor:pointer; } .chat-channel:hover, .chat-channel.active { background:var(--panel2); color:var(--text); } .chat-channel.unread { color:var(--text); font-weight:700; } .chat-channel-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+    .chat-channel-head { justify-content:space-between; align-items:center; margin-bottom:8px; } .chat-channel-head h3 { margin:0; } .chat-channel-head .btn { padding:4px 10px; font-size:.78rem; } .chat-rules { margin-top:10px; display:flex; flex-direction:column; gap:8px; align-items:flex-start; max-height:45%; overflow-y:auto; } .chat-rules[hidden], #chatReadOnly[hidden], #chatGlobalWrite[hidden] { display:none; }
+    .chat-face { width:26px; height:26px; flex:none; border-radius:50%; overflow:hidden; display:inline-grid; place-items:center; color:#fff; font-size:.78rem; font-weight:700; background:var(--panel2); } .chat-face img { width:100%; height:100%; object-fit:cover; } .chat-face.msg { position:absolute; left:6px; top:4px; width:32px; height:32px; } .chat-face.big { width:72px; height:72px; font-size:1.8rem; } .chat-face-on { position:relative; flex:none; } .chat-face-on .chat-dot { position:absolute; right:-2px; bottom:0; border:2px solid var(--panel); box-sizing:content-box; opacity:1; }
+    .chat-link { display:inline; background:none; border:0; padding:0; font:inherit; color:var(--accent2); text-decoration:underline; cursor:pointer; text-align:left; overflow-wrap:anywhere; } .chat-at { color:var(--accent2); } .chat-suggest .chat-menu-item.on { background:var(--panel2); }
+    .chat-side > .btn { margin-bottom:8px; } #chatDmHead { display:flex; align-items:center; gap:8px; min-width:0; } #chatDmHead .muted { flex:1; min-width:0; font-size:.76rem; font-weight:400; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } #chatDmHead .btn { padding:4px 10px; font-size:.78rem; }
+    .chat-notice { background:var(--panel2); border-left:3px solid var(--accent); border-radius:8px; padding:8px 12px; margin-bottom:8px; font-size:.86rem; overflow-wrap:anywhere; align-items:center; } .chat-notice[hidden], .chat-replying[hidden], #chatModeration[hidden] { display:none; } .chat-notice > span { flex:1; min-width:150px; }
+    .chat-foot { display:flex; justify-content:space-between; gap:10px; font-size:.74rem; min-height:1.3em; margin-top:4px; }
+    .chat-replying { display:flex; justify-content:space-between; gap:8px; background:var(--panel2); border-radius:8px; padding:5px 10px; margin-top:8px; font-size:.82rem; } .chat-replying > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .chat-group { font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:8px 2px 2px; }
+    .chat-acts { background:var(--panel); border-radius:8px; } .chat-msg { padding-right:8px; padding-left:48px; min-height:22px; } .chat-msg.head { min-height:42px; } .chat-msg.mention { background:color-mix(in srgb, var(--accent) 16%, transparent); box-shadow:inset 3px 0 var(--accent); } .chat-msg.flash { outline:2px solid var(--accent); }
+    .chat-text.big { font-size:2.4rem; line-height:1.25; }
+    .chat-quote { display:block; max-width:100%; background:none; border:0; border-left:2px solid var(--border); color:var(--muted); font:inherit; font-size:.78rem; padding:0 8px; cursor:pointer; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; }
+    .chat-reactions { display:flex; flex-wrap:wrap; gap:5px; margin:4px 0; } .chat-reaction { background:var(--panel2); border:1px solid var(--border); border-radius:999px; color:var(--text); font:inherit; font-size:.8rem; padding:1px 8px; cursor:pointer; } .chat-reaction.mine { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 22%, transparent); }
+    .chat-popup { position:fixed; z-index:500; width:318px; background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:8px; box-shadow:0 14px 40px -12px #000; } .chat-emoji-tabs { display:flex; border-bottom:1px solid var(--border); margin-bottom:6px; } .chat-emoji-grid { display:grid; grid-template-columns:repeat(8,1fr); max-height:220px; overflow-y:auto; align-content:start; }
+    .chat-emoji { background:none; border:0; border-radius:8px; font-size:1.3rem; line-height:1; padding:6px 0; flex:1; cursor:pointer; } .chat-emoji:hover, .chat-emoji:focus-visible { background:var(--panel2); }
+    .chat-pic { display:block; background:var(--bg2); border:1px solid var(--border); border-radius:12px; color:var(--muted); font:inherit; font-size:.8rem; padding:8px; min-width:120px; min-height:60px; margin:4px 0; cursor:pointer; overflow:hidden; max-width:300px; } .chat-pic img { display:block; max-width:100%; max-height:220px; border-radius:8px; margin:auto; } .chat-pic.sticker, .chat-pic.emoji { max-width:170px; background:none; border-color:transparent; } .chat-pic.sticker img, .chat-pic.emoji img { max-height:150px; }
+    .chat-pic.big { max-width:100%; width:100%; cursor:default; } .chat-pic.big img { max-height:62vh; }
+    .chat-sticker { display:inline-flex; flex-direction:column; align-items:center; padding:6px 14px; } .chat-sticker > span { font-size:3.6rem; line-height:1.15; display:block; } .chat-sticker > b { font-size:1rem; font-style:italic; background:linear-gradient(90deg,var(--accent),var(--accent2)); -webkit-background-clip:text; color:transparent; padding:0 3px; }
+    .chat-move-bounce { animation:chat-bounce 1s ease infinite; } .chat-move-wave { animation:chat-wave 1.1s ease-in-out infinite; transform-origin:70% 80%; } .chat-move-pulse { animation:chat-pulse 1.1s ease infinite; } .chat-move-wobble { animation:chat-wobble .7s ease-in-out infinite; } .chat-move-float { animation:chat-float 2.6s ease-in-out infinite; } .chat-move-spin { animation:chat-spin 3s ease-in-out infinite; }
+    @keyframes chat-bounce { 0%,100% { transform:none; } 40% { transform:translateY(-12px) scale(1.06); } 60% { transform:scale(1.05,.92); } } @keyframes chat-wave { 0%,100% { transform:rotate(-12deg); } 50% { transform:rotate(18deg); } } @keyframes chat-pulse { 50% { transform:scale(1.18); } } @keyframes chat-wobble { 0%,100% { transform:rotate(-7deg); } 50% { transform:rotate(7deg); } } @keyframes chat-float { 50% { transform:translateY(-9px); } } @keyframes chat-spin { 0%,55% { transform:none; } 90%,100% { transform:rotate(180deg); } }
+    @media (prefers-reduced-motion: reduce) { .chat-sticker > span { animation:none; } }
+    .chat-modal { z-index:199; } .chat-modal h3, .chat-modal h4 { margin:0; padding-right:34px; overflow-wrap:anywhere; } .chat-modal .row { flex-wrap:wrap; }
+    .chat-share-tabs { display:flex; flex-wrap:wrap; gap:6px; } .chat-share-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(118px,1fr)); gap:8px; max-height:52vh; overflow-y:auto; } .chat-share-grid > .muted { grid-column:1/-1; }
+    .chat-share-item { background:var(--bg2); border:1px solid var(--border); border-radius:12px; color:var(--text); font:inherit; font-size:.76rem; padding:6px; cursor:pointer; min-width:0; } .chat-share-item:hover, .chat-share-item:focus-visible { border-color:var(--accent); } .chat-share-item > span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .chat-share-pic { height:84px; line-height:84px; margin-bottom:4px; } .chat-share-pic img { width:100%; height:100%; object-fit:contain; } .chat-share-item.pack .chat-sticker { padding:0; } .chat-share-item:not(:hover) .chat-sticker > span { animation-play-state:paused; }
+    .chat-profile-line { display:flex; flex-wrap:wrap; gap:6px; align-items:center; } .chat-profile-friends { max-height:200px; overflow-y:auto; } .chat-tools { border-top:1px solid var(--border); padding-top:12px; display:flex; flex-direction:column; gap:8px; } .chat-log { max-height:240px; overflow-y:auto; font-size:.8rem; display:flex; flex-direction:column; gap:4px; overflow-wrap:anywhere; } .chat-log b { color:var(--text); }
+    @media (max-height:780px) { .main:has(#chatglobal.active, #chatdms.active) :is(.xmas-event, .halloween-event) { display:none !important; } }
+    @media (max-width:1060px) { .chat-cols { grid-template-columns:minmax(0,1fr) 150px; } .chat-cols.dms { grid-template-columns:160px minmax(0,1fr); } .chat-cols.channels { grid-template-columns:minmax(0,1fr) 140px; grid-template-rows:auto minmax(0,1fr); } .chat-channels { grid-column:1/-1; flex-direction:row !important; overflow-x:auto; } .chat-channel { width:auto; } .chat-write { flex-wrap:wrap; } .chat-write textarea { flex-basis:100%; order:-1; } .chat-write .btn:last-child { margin-left:auto; } .chat-world-pic { width:56px; height:56px; } }
     .grid { display:grid; gap:14px; }
     .grid.cols-2 { grid-template-columns:1fr 1fr; }
     .grid.cols-3 { grid-template-columns:repeat(3,1fr); }
@@ -3178,35 +3204,50 @@
       <!-- CHAT: filled by modules/chat/chatPage.js -->
       <section id="chatglobal" class="tabpanel">
         <div class="chat-gate"></div>
-        <div class="chat-body chat-cols" hidden>
+        <div class="chat-body chat-cols channels" hidden>
+          <nav class="card chat-channels" id="chatChannels" aria-label="Channels"></nav>
           <div class="card chat-pane">
+            <div class="row chat-channel-head"><h3 id="chatChannelName"></h3><button class="btn ghost" id="chatRules">📜 Rules</button></div>
+            <div id="chatNotice" class="chat-notice" hidden></div>
+            <div id="chatLinkAsk" class="chat-notice row" hidden><span>Link your VRChat account, so your VRChat friends can find you here.</span><button class="btn" id="chatLinkYes">Link</button><button class="btn ghost" id="chatLinkNo">Not now</button></div>
             <div id="chatGlobalList" class="chat-list" role="log" aria-label="Messages"></div>
-            <div class="row chat-write">
+            <div id="chatRulesAsk" class="chat-notice chat-rules" hidden></div>
+            <div id="chatReadOnly" class="muted" style="margin-top:10px" hidden>Only staff write in this channel. You can react to messages.</div>
+            <div id="chatGlobalReply" class="chat-replying" hidden></div>
+            <div class="row chat-write" id="chatGlobalWrite">
+              <button class="btn ghost" id="chatGlobalShare" title="Share something" aria-label="Share something">➕</button>
+              <button class="btn ghost" id="chatGlobalEmoji" title="Emoji" aria-label="Emoji">😊</button>
               <textarea id="chatGlobalText" rows="1" maxlength="500" placeholder="Write to everyone" aria-label="Write to everyone"></textarea>
-              <button class="btn ghost" id="chatGlobalInvite">🌐 Invite to my world</button>
+              <button class="btn ghost" id="chatGlobalInvite" title="Invite to my world" aria-label="Invite to my world">🌐</button>
               <button class="btn" id="chatGlobalSend">Send</button>
             </div>
+            <div class="chat-foot muted"><span id="chatGlobalTyping"></span><span id="chatSlow"></span></div>
           </div>
           <div class="card chat-side">
             <h3>🟢 <span>Online</span> <span class="pill" id="chatOnlineCount"></span></h3>
             <div id="chatOnline" class="chat-people"></div>
+            <button class="btn ghost" id="chatModeration" hidden>🛡 Moderation</button>
           </div>
         </div>
       </section>
       <section id="chatdms" class="tabpanel">
         <div class="chat-gate"></div>
         <div class="chat-body chat-cols dms" hidden>
-          <div class="card chat-side"><h3>✉️ <span>Conversations</span></h3><div id="chatDmList" class="chat-people"></div></div>
+          <div class="card chat-side"><h3>✉️ <span>Conversations</span></h3><button class="btn ghost" id="chatNewGroup">👥 New group</button><div id="chatDmList" class="chat-people"></div></div>
           <div class="card chat-pane">
             <div class="muted" id="chatDmEmpty">Choose a conversation.</div>
             <div id="chatDmPane" class="chat-pane-in" hidden>
               <h3 id="chatDmHead"></h3>
               <div id="chatDmMessages" class="chat-list" role="log" aria-label="Messages"></div>
+              <div id="chatDmReply" class="chat-replying" hidden></div>
               <div class="row chat-write">
+                <button class="btn ghost" id="chatDmShare" title="Share something" aria-label="Share something">➕</button>
+                <button class="btn ghost" id="chatDmEmoji" title="Emoji" aria-label="Emoji">😊</button>
                 <textarea id="chatDmText" rows="1" maxlength="500" placeholder="Write a message" aria-label="Write a message"></textarea>
-                <button class="btn ghost" id="chatDmInvite">🌐 Invite to my world</button>
+                <button class="btn ghost" id="chatDmInvite" title="Invite to my world" aria-label="Invite to my world">🌐</button>
                 <button class="btn" id="chatDmSend">Send</button>
               </div>
+              <div class="chat-foot muted"><span id="chatDmTyping"></span></div>
             </div>
           </div>
         </div>
@@ -3216,13 +3257,29 @@
         <div class="chat-body" hidden>
           <div class="card" id="chatAskedCard"><h3>👋 <span>Friend requests</span></h3><div id="chatAsked"></div></div>
           <div class="card"><h3>⭐ <span>Friends</span></h3><div id="chatFriendList"></div></div>
+          <div class="card">
+            <h3>🔎 <span>Find people</span></h3>
+            <div class="row"><input type="text" id="chatFindName" maxlength="40" placeholder="Name in the chat" style="flex:1;min-width:160px" /><button class="btn" id="chatFind">Search</button><button class="btn ghost" id="chatFindVrchat">Find my VRChat friends</button></div>
+            <p class="muted">Your VRChat friends list is compared with the people who linked their account, and not kept.</p>
+            <div id="chatFound"></div>
+          </div>
           <div class="card" id="chatSentCard"><h3>📨 <span>Requests you sent</span></h3><div id="chatSent"></div></div>
           <div class="card" id="chatBlockedCard"><h3>🚫 <span>Blocked</span></h3><div id="chatBlocked"></div></div>
           <div class="card">
             <h3>⚙️ <span>Chat settings</span></h3>
-            <p class="muted"><span>Your name in the chat:</span> <b id="chatMyName"></b>. <span>You can change it on the server’s website, under Dashboard → Account.</span></p>
+            <p class="muted"><span>Your name in the chat:</span> <b id="chatMyName"></b>. <span>You can change your name and picture on the server’s website, under Dashboard → Account. The app shows it right away.</span></p>
+            <label for="chatAbout">About me</label>
+            <input type="text" id="chatAbout" maxlength="150" placeholder="A line about you, for your profile" />
+            <label for="chatShowFriends" style="margin-top:8px">Who can see my chat friends</label>
+            <select id="chatShowFriends"><option value="nobody">Nobody</option><option value="friends">My chat friends</option><option value="all">Everyone in the chat</option></select>
+            <p><span>VRChat account:</span> <b id="chatVrchat"></b></p>
+            <div class="row" style="margin-bottom:12px"><button class="btn ghost" id="chatVrchatLink">Link my VRChat account</button><button class="btn ghost" id="chatMyProfile">👤 See my profile</button></div>
             <label class="switch"><input type="checkbox" id="chatHidden"> <span>Appear offline</span></label>
             <label class="switch" style="margin-top:8px"><input type="checkbox" id="chatFriendsOnly"> <span>Only friends can send me direct messages</span></label>
+            <label class="switch" style="margin-top:8px"><input type="checkbox" id="chatPingSound"> <span>Play a sound when someone calls me with @</span></label>
+            <label class="switch" style="margin-top:8px"><input type="checkbox" id="chatPingDirect"> <span>Also for direct and group messages</span></label>
+            <label class="switch" style="margin-top:8px"><input type="checkbox" id="chatPingNotify"> <span>Notify me on the desktop or in VR (XSOverlay, OVR Toolkit)</span></label>
+            <label class="switch" style="margin-top:8px"><input type="checkbox" id="chatClickToLoad"> <span>Show pictures only when I click them</span></label>
             <button class="btn ghost" id="chatLeave" style="margin-top:12px">Leave the chat</button>
           </div>
         </div>
@@ -3341,7 +3398,7 @@
   <div id="confirmModal" class="modal-overlay" style="display:none">
     <div class="modal-card" style="width:380px">
       <div class="modal-body">
-        <div id="confirmText" style="font-size:.95rem">Are you sure?</div>
+        <div id="confirmText" style="font-size:.95rem;white-space:pre-line">Are you sure?</div>
         <div class="row" style="justify-content:flex-end;margin-top:16px;gap:8px">
           <button class="btn ghost" id="confirmNo">No</button>
           <button class="btn danger" id="confirmYes">Yes</button>
@@ -3428,6 +3485,7 @@
   <!-- this window's own modules: modules/security/pageModules.js -->
   <script src="kn-module://app/modules.js"></script>
   <script src="renderer.js"></script>
+  <script src="modules/chat/chatExtras.js"></script>
   <script src="modules/chat/chatPage.js"></script>
 </body>
 </html>

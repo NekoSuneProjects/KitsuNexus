@@ -22,6 +22,7 @@ test('connects over wss with the token in a header only, and answers requests', 
   const c = setup(); c.chat.reconcile()
   assert.equal(c.sockets[0].url, 'wss://x.example/api/chat')
   assert.equal(c.sockets[0].options.headers.Authorization, 'Bearer t')
+  assert.equal(c.sockets[0].options.headers['X-Chat-Version'], '2') // without it the server leaves channels and groups out
   assert.equal((await c.chat.request('send')).ok, false) // not before the server said hello
   c.say({ t: 'hello', me: { id: 'a' } })
   assert.equal(c.chat.status(), 'online')
@@ -51,6 +52,7 @@ test('leaving, another pairing and an old server', () => {
   assert.equal(c.sockets[0].gone, true); assert.equal(c.sockets.length, 2)
   c.say({ t: 'hello' }, 0); assert.equal(c.events.length, 0) // the old one says nothing any more
   c.sockets[1].emit('unexpected-response', null, { statusCode: 403 }); assert.equal(c.chat.status(), 'outdated')
+  c.chat.reconcile(); c.sockets[2].emit('unexpected-response', null, { statusCode: 401 }); assert.equal(c.chat.status(), 'account')
   c.config = { ...c.config, enabled: false }; c.chat.reconcile(); assert.equal(c.chat.status(), 'off')
   assert.equal(c.timers.length, 0)
 })
