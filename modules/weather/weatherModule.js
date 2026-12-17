@@ -3,7 +3,7 @@
 // lat/lon, then polls current conditions. Emits { ok, temp, feels, desc, wind,
 // unit, city }. Feeds the chatbox {weather} token. Runs in the MAIN process.
 
-const axios = require('axios')
+const axios = require('../diagnostics/lazyAxios')
 
 const GEO = 'https://geocoding-api.open-meteo.com/v1/search'
 const FORECAST = 'https://api.open-meteo.com/v1/forecast'

@@ -86,6 +86,10 @@ test('removed NekoSuneVR servers: saved settings move to free working providers'
   const custom = ai.migrateAiConfig({ provider: 'custom', baseUrl: 'https://ollama.nekosunevr.co.uk/v1' })
   assert.equal(custom.cfg.provider, 'pollinations', 'a custom entry pointing at the dead server moves too')
   assert.equal(ai.migrateAiConfig({ provider: 'groq', baseUrl: ai.AI_PROVIDERS.groq.baseUrl }).changed, false)
+  // A switched-off model moves to the provider's current one and keeps the key; the same name elsewhere is left alone.
+  assert.deepEqual(ai.migrateAiConfig({ provider: 'groq', baseUrl: ai.AI_PROVIDERS.groq.baseUrl + '/', model: 'llama-3.1-8b-instant', key: 'k' }).cfg, { provider: 'groq', baseUrl: ai.AI_PROVIDERS.groq.baseUrl + '/', model: ai.AI_PROVIDERS.groq.model, key: 'k' })
+  assert.equal(ai.migrateAiConfig({ provider: 'custom', baseUrl: 'http://localhost:1/v1', model: 'llama3.1-8b' }).changed, false)
+  assert.equal(ai.migrateAiConfig({ provider: 'github', baseUrl: 'https://models.github.ai/inference', model: 'x' }).cfg.provider, 'pollinations')
 
   assert.equal(tp.TRANSLATE_PROVIDERS.libretranslate, undefined)
   const t = tp.migrateTranslatorConfig({ provider: 'libretranslate', endpoint: 'https://translator.nekosunevr.co.uk/translate' })

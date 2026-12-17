@@ -11,7 +11,7 @@ const POLL_MS = 5 * 60 * 1000
 
 function getJson (url, timeout = 8000) {
   return new Promise(resolve => {
-    const req = https.get(url, { timeout, headers: { 'User-Agent': 'KitsuNexus' } }, res => {
+    const req = https.get(url, { timeout, headers: { 'User-Agent': require('../../diagnostics/userAgent').USER_AGENT } }, res => {
       if (res.statusCode !== 200) { res.resume(); return resolve(null) }
       let body = ''
       res.setEncoding('utf8')

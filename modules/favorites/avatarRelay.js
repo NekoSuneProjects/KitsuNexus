@@ -1,12 +1,12 @@
 'use strict'
 
 const AVATAR_ID = /^avtr_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-function relayUrl (baseUrl) {
+function relayUrl (baseUrl, path = '/api/relay/desktop') {
   const url = new URL(baseUrl)
   if (url.username || url.password || url.search || url.hash ||
-    (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))) throw new Error('Avatar relay needs HTTPS (HTTP is allowed on localhost).')
+    (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))) throw new Error('The server needs HTTPS (HTTP is allowed on localhost).')
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-  url.pathname = url.pathname.replace(/\/+$/, '') + '/api/relay/desktop'
+  url.pathname = url.pathname.replace(/\/+$/, '') + path
   return url.toString()
 }
 function createAvatarRelay ({ getConfig, api, onStatus = () => {}, now = Date.now, makeSocket = (url, options) => new (require('ws'))(url, options) }) {
@@ -58,32 +58,32 @@ function createAvatarRelay ({ getConfig, api, onStatus = () => {}, now = Date.no
       const ready = api.isLoggedIn()
       if (socket.readyState === 1 && ready !== lastReady) {
         lastReady = ready; send(socket, c.key, { type: 'ready', vrchatReady: ready })
-        status(ready ? 'Connected — ready for avatar switches' : 'Connected — sign into VRChat', true)
+        status(ready ? 'Connected - ready for avatar switches' : 'Connected - sign into VRChat', true)
       }
       return
     }
     if (blockedKey === c.key || now() < reconnectAt) return
     try {
-      const candidate = socket = makeSocket(relayUrl(c.baseUrl), { headers: { Authorization: `Bearer ${c.token}` }, handshakeTimeout: 10000, maxPayload: 4096, followRedirects: false, perMessageDeflate: false })
+      const candidate = socket = makeSocket(relayUrl(c.baseUrl), { headers: { Authorization: `Bearer ${c.token}`, 'User-Agent': require('../diagnostics/userAgent').USER_AGENT }, handshakeTimeout: 10000, maxPayload: 4096, followRedirects: false, perMessageDeflate: false })
       status('Connecting…')
       candidate.on('open', () => {
         if (!active(candidate, c.key)) { candidate.terminate(); return }
         lastReady = null; reconcile()
       })
       candidate.on('message', (raw, binary) => { command(candidate, c.key, raw, binary) })
-      candidate.on('error', () => { if (socket === candidate) status('Relay unavailable — retrying') })
+      candidate.on('error', () => { if (socket === candidate) status('Relay unavailable - retrying') })
       candidate.on('unexpected-response', (_req, response) => {
         response.resume?.()
         if (socket !== candidate) return
         if (response.statusCode === 401 || response.statusCode === 403) blockedKey = c.key
-        status(response.statusCode === 401 ? 'Pairing was revoked — pair again' : 'Server relay unavailable')
+        status(response.statusCode === 401 ? 'Pairing was revoked - pair again' : 'Server relay unavailable')
         reconnectAt = now() + 30000; disconnect()
       })
       candidate.on('close', code => {
         if (socket !== candidate) return
         socket = null; lastReady = null; reconnectAt = now() + 5000
         if (code === 4001 || code === 4003) blockedKey = c.key
-        status(code === 4003 ? 'Pairing was revoked — pair again' : 'Disconnected')
+        status(code === 4003 ? 'Pairing was revoked - pair again' : 'Disconnected')
       })
     } catch (_) { status('Relay needs a valid HTTPS server URL'); reconnectAt = now() + 30000; disconnect() }
   }

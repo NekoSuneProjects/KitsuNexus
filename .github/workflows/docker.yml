@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       runner_type:
-        description: 'Runner pool'
+        description: 'Runner pool (self-hosted requires Linux X64 and ARM64 docker/buildx runners)'
         type: choice
         required: true
         default: github-hosted
@@ -12,7 +12,7 @@ on:
           - github-hosted
           - self-hosted
       push_image:
-        description: 'Publish the AMD64/ARM64 image to GitHub Container Registry'
+        description: 'Publish the AMD64/ARM64 images to GitHub Container Registry'
         type: boolean
         required: true
         default: false
@@ -22,18 +22,59 @@ permissions:
   contents: read
   packages: write
 
+# Each architecture builds natively on its own runner (no QEMU emulation, which made the
+# arm64 sqlite3 source build very slow), then `merge` joins them into one multi-arch tag.
+# Published tags:
+#   :latest, :sha-<commit>               multi-arch (Docker picks amd64 or arm64 itself)
+#   :latest-amd64, :sha-<commit>-amd64   amd64 only
+#   :latest-arm64, :sha-<commit>-arm64   arm64 only
 jobs:
-  build-and-push:
-    name: Build Docker (amd64 + arm64)
-    runs-on: ${{ inputs.runner_type == 'self-hosted' && fromJSON('["self-hosted","Linux","docker","buildx"]') || 'ubuntu-24.04' }}
-    timeout-minutes: 120
+  resolve-server:
+    name: Resolve server source
+    runs-on: ubuntu-24.04
+    outputs:
+      server_sha: ${{ steps.refs.outputs.server_sha }}
+      server_short_sha: ${{ steps.refs.outputs.server_short_sha }}
+      image: ${{ steps.refs.outputs.image }}
     steps:
-      # The backend lives on the server branch. This workflow also exists on
-      # the default main branch so Actions displays a Run workflow button.
+      # The backend lives on the server branch. This workflow also exists on the default
+      # main branch so Actions displays a Run workflow button. Both architecture builds are
+      # pinned to this one commit, even if the server branch moves while they run.
       - name: Checkout server source
         uses: actions/checkout@v4
         with:
           ref: server
+
+      - name: Resolve source and image
+        id: refs
+        shell: bash
+        run: |
+          echo "server_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "server_short_sha=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build Docker (${{ matrix.arch }})
+    needs: resolve-server
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            hosted_runner: ubuntu-24.04
+            self_hosted_arch: X64
+          - arch: arm64
+            platform: linux/arm64
+            hosted_runner: ubuntu-24.04-arm
+            self_hosted_arch: ARM64
+    runs-on: ${{ inputs.runner_type == 'self-hosted' && fromJSON(format('["self-hosted","Linux","docker","buildx","{0}"]', matrix.self_hosted_arch)) || matrix.hosted_runner }}
+    timeout-minutes: 90
+    steps:
+      - name: Checkout pinned server source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve-server.outputs.server_sha }}
 
       - name: Log in to GitHub Container Registry
         if: ${{ inputs.push_image }}
@@ -43,30 +84,49 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Tag the actual server commit rather than the main workflow commit.
-      - name: Set image tags
-        id: meta
-        shell: bash
-        run: |
-          image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          {
-            echo 'tags<<EOF'
-            echo "${image}:latest"
-            echo "${image}:sha-$(git rev-parse --short=7 HEAD)"
-            echo 'EOF'
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
       # No image or cache is published for a build-only run.
-      - name: Build and optionally publish (amd64 + arm64)
+      - name: Build and optionally publish (${{ matrix.arch }})
         uses: docker/build-push-action@v6
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
+          platforms: ${{ matrix.platform }}
           push: ${{ inputs.push_image }}
-          tags: ${{ steps.meta.outputs.tags }}
+          provenance: false
+          tags: |
+            ${{ needs.resolve-server.outputs.image }}:latest-${{ matrix.arch }}
+            ${{ needs.resolve-server.outputs.image }}:sha-${{ needs.resolve-server.outputs.server_short_sha }}-${{ matrix.arch }}
+          cache-from: type=gha,scope=server-${{ matrix.arch }}
+          cache-to: ${{ inputs.push_image && format('type=gha,mode=max,scope=server-{0}', matrix.arch) || '' }}
+
+  merge:
+    name: Publish multi-arch tags
+    needs: [resolve-server, build]
+    if: ${{ inputs.push_image }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Create :latest and :sha-<commit> manifests
+        shell: bash
+        env:
+          IMAGE: ${{ needs.resolve-server.outputs.image }}
+          SHORT_SHA: ${{ needs.resolve-server.outputs.server_short_sha }}
+        run: |
+          docker buildx imagetools create \
+            --tag "${IMAGE}:latest" \
+            --tag "${IMAGE}:sha-${SHORT_SHA}" \
+            "${IMAGE}:sha-${SHORT_SHA}-amd64" \
+            "${IMAGE}:sha-${SHORT_SHA}-arm64"
+          docker buildx imagetools inspect "${IMAGE}:sha-${SHORT_SHA}"

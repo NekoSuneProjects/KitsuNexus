@@ -7,7 +7,7 @@
 // through a browser-like request path (e.g. a hidden BrowserWindow) - see the
 // fallbackViaBrowser hook below. Runs in the MAIN process.
 
-const axios = require('axios')
+const axios = require('../diagnostics/lazyAxios')
 
 let pollTimer = null
 let onUpdate = null

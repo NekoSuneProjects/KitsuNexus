@@ -16,7 +16,7 @@ const load = Module._load
 let interactive
 try {
   Module._load = function (name, ...args) {
-    if (name === 'axios') return { get: () => new Promise(resolve => pending.push(resolve)), post: () => Promise.resolve() }
+    if (/(^|\/)(axios|lazyAxios)$/.test(name)) return { get: () => new Promise(resolve => pending.push(resolve)), post: () => Promise.resolve() }
     if (name === 'ws') return FakeSocket
     return load.call(this, name, ...args)
   }

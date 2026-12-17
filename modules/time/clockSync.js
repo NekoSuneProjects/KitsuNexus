@@ -46,7 +46,8 @@ const state = {
 }
 
 function runtimeTzdata () {
-  try { return (typeof process !== 'undefined' && process.versions && process.versions.tz) || '' } catch (_) { return '' }
+  // In the page there is no process; the preload passes the version on.
+  try { return typeof process !== 'undefined' ? process.versions.tz || '' : window.electronHost.tzdata } catch (_) { return '' }
 }
 
 function isValidIana (tz) {

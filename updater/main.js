@@ -554,7 +554,7 @@ async function run () {
 
 ipcMain.handle('updater:retryInstall', async () => {
   if (!lastDownloadPath || !fs.existsSync(lastDownloadPath)) {
-    send('status', { phase: 'error', message: 'Nothing to retry — the downloaded installer is gone. Close this window and check for updates again.' })
+    send('status', { phase: 'error', message: 'Nothing to retry - the downloaded installer is gone. Close this window and check for updates again.' })
     return
   }
   const downloadPath = lastDownloadPath

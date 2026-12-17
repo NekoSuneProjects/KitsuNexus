@@ -12,6 +12,13 @@ let oscIncomingCallback = null
 let extraOscTargets = []
 let extraReceiverPorts = []
 const extraOscReceivers = new Map()
+// Who may send OSC to us: 'local' = this PC, 'lan' = any device on the network, 'auto' = the
+// network only while an extra send target is another device (a Quest or a second PC).
+let receiveNetwork = 'auto'
+let boundHost = null
+// Set in the main process: the app window already has the port open, and only one program part
+// can. Its messages are passed on here while somebody in this process listens.
+let relay = null
 
 const OSC_PATHS = {
   low: '/avatar/parameters/VRCOSC/NekoSuneApps/Audiolink/Low',
@@ -44,6 +51,25 @@ function setExtraOscTargets (targets = []) {
   extraOscTargets = (Array.isArray(targets) ? targets : [])
     .map(normalizeOscTarget)
     .filter(Boolean)
+  rebindIfHostChanged()
+}
+
+const isLoopback = host => /^(127\.|localhost$|::1$)/i.test(String(host || '').trim())
+
+function oscReceiveHost () {
+  const lan = receiveNetwork === 'lan' || (receiveNetwork === 'auto' && extraOscTargets.some(t => !isLoopback(t.host)))
+  return lan ? '0.0.0.0' : '127.0.0.1'
+}
+
+function setOscReceiveNetwork (mode) {
+  receiveNetwork = mode === 'lan' || mode === 'local' ? mode : 'auto'
+  rebindIfHostChanged()
+}
+
+function rebindIfHostChanged () {
+  if (!oscReceiver || boundHost === oscReceiveHost()) return
+  closeOscReceiver()
+  ensureOscReceiver()
 }
 
 function getOscTargets () {
@@ -92,7 +118,7 @@ function setExtraOscReceiverPorts (ports = []) {
     }
   }
 
-  if (oscReceiveEnabled || oscListeners.size > 0) ensureExtraOscReceivers()
+  if (!relay && (oscReceiveEnabled || oscListeners.size > 0)) ensureExtraOscReceivers()
 }
 
 function sendOsc (levels) {
@@ -174,7 +200,10 @@ function addOscListener (listener, port) {
   }
 }
 
+function receiveThrough (setWanted) { relay = setWanted }
+
 function ensureOscReceiver () {
+  if (relay) { relay(true); return }
   if (oscReceiver) return
 
   oscReceiver = dgram.createSocket('udp4')
@@ -184,7 +213,8 @@ function ensureOscReceiver () {
 
   oscReceiver.on('message', handleOscMessage)
 
-  oscReceiver.bind(receiverPort, '0.0.0.0', () => {
+  boundHost = oscReceiveHost()
+  oscReceiver.bind(receiverPort, boundHost, () => {
     console.log(`OSC receiver listening on port ${receiverPort}`)
     if (typeof oscIncomingCallback === 'function') {
       oscIncomingCallback('/_status', [`Receiver listening on ${receiverPort}`])
@@ -200,7 +230,7 @@ function ensureExtraOscReceivers () {
     const socket = dgram.createSocket('udp4')
     socket.on('error', err => console.error(`OSC Receiver ${port} Error:`, err))
     socket.on('message', handleOscMessage)
-    socket.bind(port, '0.0.0.0', () => {
+    socket.bind(port, oscReceiveHost(), () => {
       console.log(`Extra OSC receiver listening on port ${port}`)
       if (typeof oscIncomingCallback === 'function') {
         oscIncomingCallback('/_status', [`Extra receiver listening on ${port}`])
@@ -213,22 +243,20 @@ function ensureExtraOscReceivers () {
 function handleOscMessage (msg, rinfo) {
   try {
     const packet = parseOscMessage(msg)
-    if (!packet || !packet.address) return
-
-    if (typeof oscIncomingCallback === 'function') {
-      oscIncomingCallback(packet.address, packet.args || [])
-    }
-
-    oscListeners.forEach(listener => {
-      listener(packet.address, packet.args || [], rinfo)
-    })
+    if (packet && packet.address) deliverOsc(packet.address, packet.args || [], rinfo)
   } catch (err) {
     console.warn('Unable to parse incoming OSC packet:', err)
   }
 }
 
+function deliverOsc (address, args, rinfo) {
+  if (typeof oscIncomingCallback === 'function') oscIncomingCallback(address, args)
+  oscListeners.forEach(listener => { listener(address, args, rinfo) })
+}
+
 function closeOscReceiverIfIdle () {
   if (!oscReceiveEnabled && oscListeners.size === 0) {
+    if (relay) relay(false)
     closeOscReceiver()
   }
 }
@@ -340,6 +368,8 @@ module.exports = {
   setExtraOscTargets,
   setOscReceiverPort,
   setExtraOscReceiverPorts,
+  setOscReceiveNetwork,
+  oscReceiveHost,
   sendOsc,
   sendParam,
   sendMessages,
@@ -348,6 +378,8 @@ module.exports = {
   startOscReceiver,
   stopOscReceiver,
   addOscListener,
+  receiveThrough,
+  deliverOsc,
   parseOscMessage,
   OSC_PATHS,
   CHATBOX_INPUT_PATH

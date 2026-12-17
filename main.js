@@ -1,13 +1,32 @@
-const { app, BrowserWindow, ipcMain, Tray, Menu, shell, dialog, clipboard, desktopCapturer, safeStorage } = require('electron')
+const { app, BrowserWindow, ipcMain, Tray, Menu, shell, dialog, clipboard, nativeImage, protocol, desktopCapturer, safeStorage } = require('electron')
 const path = require('path')
 const fs = require('fs')
 const { spawn, execFile } = require('child_process')
-const axios = require('axios')
+const axios = require('./modules/diagnostics/lazyAxios')
 app.setName('KitsuNexus')
+// discord-rpc (unmaintained since 2020) bundles node-fetch 2 -> whatwg-url -> tr46, which loads
+// Node's deprecated built-in `punycode` and prints DEP0040 on every Rich Presence start. It is
+// harmless and there is no newer discord-rpc to move to, so only that one code is filtered;
+// every other warning still prints through Node's default handler.
+{
+  const defaultWarningHandlers = process.listeners('warning')
+  process.removeAllListeners('warning')
+  process.on('warning', warning => {
+    if (warning && warning.code === 'DEP0040') return
+    for (const handler of defaultWarningHandlers) handler(warning)
+  })
+}
+// Every main-process request without its own User-Agent identifies as
+// "KitsuNexus/<version> (+GitHub link)" so servers can recognise/whitelist the app.
+const { USER_AGENT } = require('./modules/diagnostics/userAgent')
+require('./modules/diagnostics/userAgent').installDefaultUserAgent() // axios gets it in lazyAxios.js
 // A duplicate launch must exit before initializing collectors or windows.
 const isPrimaryInstance = app.requestSingleInstanceLock()
 if (!isPrimaryInstance) { app.quit(); process.exit(0) }
 const { writeRuntimeError } = require('./modules/diagnostics/runtimeErrors')
+// The main window has no Node, so its own modules are served to it (must run before 'ready').
+const pageModules = require('./modules/security/pageModules')
+pageModules.registerScheme(protocol, ['kn-widget'])
 function recordRuntimeError (kind, err) {
   console.error(`[${kind}]`, err)
   writeRuntimeError(app.getPath('userData'), kind, err)
@@ -17,6 +36,10 @@ function recordRuntimeError (kind, err) {
 process.on('uncaughtException', err => recordRuntimeError('uncaughtException', err))
 process.on('unhandledRejection', err => recordRuntimeError('unhandledRejection', err))
 const settings = require('./settings')
+// Pages see a stand-in for each saved key; only the calls that need a key get the real one.
+const { createSecretSettings, isLoginSetting } = require('./modules/security/secretSettings')
+const secretSettings = createSecretSettings(settings)
+secretSettings.wrap(ipcMain)
 // Discard server-issued access tokens written to disk by older builds.
 if (settings.get('oauth.twitch', {})?.serverManaged) settings.set('oauth.twitch', {})
 const { createCommunityBooster } = require('./modules/integrations/discord/communityBooster')
@@ -60,7 +83,7 @@ const i18n = require('./modules/i18n/i18n')
 const { loginTwitch, TWITCH_REDIRECT } = require('./modules/oauth/providers/twitch')
 const { loginDiscordIdentity } = require('./modules/oauth/providers/discordIdentity')
 const twitchInteractive = require('./modules/live/twitch/interactive')
-const { startDiscord, stopDiscord, updateActivity, setVrcContext, setExtraOscTargets: setDiscordExtraOscTargets, getVrcContextSnapshot } = require('./modules/integrations/discord/discord')
+const { startDiscord, stopDiscord, updateActivity, setVrcContext, setExtraOscTargets: setDiscordExtraOscTargets, getVrcContextSnapshot, getDiscordUserId } = require('./modules/integrations/discord/discord')
 const { startStatusPush, stopStatusPush } = require('./modules/integrations/discord/statusPush')
 // KitsuNexus backend (feature/discord-backend-server, deployed separately)
 // for the Discord Activity panel + official shared bot — holds the bot
@@ -73,12 +96,16 @@ const DEFAULT_NEKOSUNE_BACKEND_URL = 'https://kitsunexus.nekosunevr.co.uk'
 function getNekosuneBackendUrl () {
   return String(settings.get('nekosuneBackendUrl', '') || '').trim() || DEFAULT_NEKOSUNE_BACKEND_URL
 }
-const { startVrcWorld, stopVrcWorld, getVrcWorld, setEventListener: setVrcWorldEventListener } = require('./modules/vrchat/world/vrchatWorld')
-const { startVrBattery, stopVrBattery } = require('./modules/vrchat/vr/vrBattery')
+const { startVrcWorld, stopVrcWorld, getVrcWorld, setEventListener: setVrcWorldEventListener, setLineListener: setVrcWorldLineListener } = require('./modules/vrchat/world/vrchatWorld')
+const { startVrBattery, stopVrBattery, createLowBatteryWatch } = require('./modules/vrchat/vr/vrBattery')
 const crypto = require('crypto')
 const vrchatApi = require('./modules/vrchat/api/vrchatApi')
 const { detectVrMode } = require('./modules/vrchat/tools/vrMode')
 const vrchatClient = require('./modules/vrchat/api/vrchatClient')
+const { createAccounts } = require('./modules/vrchat/api/accounts')
+const { useAccountSettings } = require('./modules/vrchat/api/accountSettings')
+const { createGroupModeration } = require('./modules/vrchat/groups/groupModeration')
+const settingsBackup = require('./modules/backup/settingsBackup')
 const { createImageUploadManager } = require('./modules/vrchat/api/imageUploadManager')
 const imageUploads = createImageUploadManager({
   api: vrchatApi,
@@ -107,7 +134,7 @@ const { createAutoLauncher } = require('./modules/vrchat/launcher/autoLaunch')
 const { createServerStatus } = require('./modules/vrchat/status/serverStatus')
 const { createTrackingEngine } = require('./modules/vrchat/tracking/trackingEngine')
 const { createKinect } = require('./modules/vrchat/tracking/kinect')
-const { createModelStore } = require('./modules/vrchat/tracking/models')
+const { createModelStore, MODELS: TRACKING_MODELS } = require('./modules/vrchat/tracking/models')
 const { createTrackerWindow } = require('./modules/vrchat/tracking/trackerWindow')
 const { startWeather, stopWeather, getWeather } = require('./modules/weather/weatherModule')
 const {
@@ -122,16 +149,71 @@ const vrcTools = require('./modules/vrchat/tools/vrcTools')
 const screenshotMetadata = require('./modules/vrchat/tools/screenshotMetadata')
 const pawprints = require('./modules/vrchat/tools/pawprints')
 const gamelog = require('./modules/history/gamelog')
-const photoRelay = require('./modules/integrations/media/photoRelay')
+// Photo auto-upload to Discord (Nekumi / NekoSune Community / webhooks) — port of
+// VRCHAT_AUTO_UPLOAD_DISCORD, replacing the old single-webhook Photo Relay.
+const { createPhotoUploader } = require('./modules/integrations/media/photoUploader')
+// Upload keys and webhook URLs are secrets: encrypted for this Windows user (safeStorage =
+// DPAPI on Windows). 'plain:' is only used where the OS offers no encryption.
+function protectSecret (text) {
+  try { if (safeStorage.isEncryptionAvailable()) return 'v1:' + safeStorage.encryptString(String(text)).toString('base64') } catch (_) {}
+  return 'plain:' + String(text)
+}
+function unprotectSecret (stored) {
+  const s = String(stored || '')
+  if (s.startsWith('v1:')) { try { return safeStorage.decryptString(Buffer.from(s.slice(3), 'base64')) } catch (_) { return '' } }
+  return s.startsWith('plain:') ? s.slice(6) : ''
+}
+const photoUploader = createPhotoUploader({
+  getConfig: () => settings.get('photoUpload', {}),
+  saveConfig: cfg => settings.set('photoUpload', cfg),
+  protect: protectSecret,
+  unprotect: unprotectSecret,
+  getPhotosDir: () => require('./modules/vrchat/tools/vrcTools').resolvePhotosDir(),
+  // KitsuNexus metadata is embedded first when that feature is on; otherwise VRCX / VRChat's own.
+  readMetadata: async file => {
+    if (screenshotMetadata.isEnabled()) { const m = await screenshotMetadata.embedForFile(file).catch(() => null); if (m) return m }
+    try { const m = screenshotMetadata.readMetadata(file); return m && (m.source || (m.world && m.world.id)) ? m : null } catch (_) { return null }
+  },
+  historyPath: path.join(app.getPath('userData'), 'KitsuNexus-photo-uploads.json'),
+  onEvent: e => push('photoUpload:event', e)
+})
+// CPU temperature without running KitsuNexus as admin: LibreHardwareMonitor does the admin
+// part (one UAC prompt, or none once its start-up task is registered), KitsuNexus reads its
+// local web server. See modules/stats/hardwareMonitor.js.
+const hardwareMonitor = require('./modules/stats/hardwareMonitor').createHardwareMonitor({
+  baseDir: path.join(app.getPath('userData'), 'LibreHardwareMonitor'),
+  readState: () => require('./modules/stats/hwSources').lhmState()
+})
+ipcMain.handle('hwmon:status', () => hardwareMonitor.status())
+ipcMain.handle('hwmon:install', async () => { const r = await hardwareMonitor.install(); if (r.ok && settings.get('hwmon.startAfterInstall', true)) r.start = await hardwareMonitor.start(); return r })
+ipcMain.handle('hwmon:start', () => hardwareMonitor.start())
+ipcMain.handle('hwmon:stop', () => hardwareMonitor.stop())
+ipcMain.handle('hwmon:restartElevated', () => hardwareMonitor.restartElevated())
+ipcMain.handle('hwmon:setAutoStart', (e, on) => hardwareMonitor.setAutoStart(!!on))
+// One-time move of the old Photo Relay webhook into the new destination list.
+function migratePhotoRelay () {
+  const old = settings.get('photoRelay', null)
+  if (!old || settings.get('photoUpload', null)) return
+  const webhook = String(old.webhook || '').trim()
+  settings.set('photoUpload', { enabled: !!old.enabled && !!webhook, includeMetadata: true, includePlayers: true, destinations: [] })
+  if (webhook) { try { photoUploader.addDestination({ kind: 'webhook', name: 'Discord webhook', key: webhook }) } catch (err) { console.warn('[photo upload] migrate webhook:', err.message) } }
+  settings.delete('photoRelay')
+}
 const avatarDb = require('./modules/vrchat/avatars/avatarDb')
+const avatarSearch = avatarDb.createAvatarSearch()
 const crashGuard = require('./modules/vrchat/tools/crashGuard')
 const quickLaunch = require('./modules/vrchat/launcher/quickLaunch')
 const vrOverlay = require('./modules/vr/overlay/vrOverlayController')
 const hudWindow = require('./modules/vr/overlay/hudWindow')
+const hudData = require('./modules/vr/overlay/hudData')
+const hudHotkeys = require('./modules/vr/overlay/hudHotkeys')
 const translateOverlay = require('./modules/vr/overlay/translateOverlay')
 const joinAlertWindow = require('./modules/vr/overlay/joinAlertWindow')
 const { createJoinSafetyAlerts } = require('./modules/vrchat/world/joinSafetyAlerts')
 const { createMassLeaveAlerts } = require('./modules/vrchat/world/massLeaveAlerts')
+// Alerts are raised in English; this puts them in the app's language (modules/i18n/alertText.js).
+const alertText = text => require('./modules/i18n/alertText').translateAlert(i18n.getPhrases(settings.get('uiLanguage', 'en')), text)
+joinAlertWindow.setTranslator(alertText)
 const massLeaveAlerts = createMassLeaveAlerts({
   enabled: () => settings.get('massLeaveAlertsEnabled', true),
   notify: alert => joinAlertWindow.show(alert)
@@ -147,6 +229,67 @@ const joinSafetyAlerts = createJoinSafetyAlerts({
   notify: alert => joinAlertWindow.show({ ...alert, kind: 'join-safety' })
 })
 let joinAlertPoll = null
+// KitsuNexus safety alerts: IP grabbers in video players / world string+image downloads, and
+// the official server's child-safety / crasher lists (players, avatars, groups). Desktop
+// popup over the game for critical/high, plus the VR HUD activity feed. See
+// modules/security/kitsunexusSafety.js — talks only to https://kitsunexus.nekosunevr.co.uk.
+const { createKitsuNexusSafety } = require('./modules/security/kitsunexusSafety')
+let safetyHudSeq = 0
+const kitsunexusSafety = createKitsuNexusSafety({
+  getPairing: () => ({ baseUrl: settings.get('cloudSync.baseUrl', ''), token: settings.get('cloudSync.token', '') }),
+  getOptions: () => ({
+    enabled: settings.get('safetyAlertsEnabled', true),
+    ipGrabber: settings.get('ipGrabberAlertsEnabled', true),
+    lists: settings.get('safetyListAlertsEnabled', true),
+    jbcTags: settings.get('jbcTagsEnabled', true)
+  }),
+  getAccountId: () => vrchatClient.getCurrentUserId() || getVrcWorld().userId || '',
+  cachePath: path.join(app.getPath('userData'), 'KitsuNexus-safety-cache.json'),
+  notify: alert => {
+    // Raw-IP media is often a legitimate stream: HUD feed only, no popup.
+    if (alert.severity !== 'warning' && settings.get('safetyAlertsPopup', true)) {
+      joinAlertWindow.show({ kind: 'kitsunexus-safety', priority: alert.severity === 'critical', severity: alert.severity, title: alert.title, name: alert.name, detail: alert.detail })
+    }
+    hudWindow.broadcast({ safetyAlert: { id: Date.now() * 100 + (safetyHudSeq++ % 100), at: alert.at, severity: alert.severity, name: alertText(String(alert.title || '')).replace(/^⚠\s*/, '').slice(0, 160), detail: `${alertText(alert.name)} - ${alertText(alert.detail)}`.slice(0, 200) } })
+    push('safety:alert', alert)
+  }
+})
+// Optional (off by default) avatar-ID contributor for public avatar search databases, same
+// providers as VRC-LOG. See modules/vrchat/avatars/avatarUploader.js.
+const { createAvatarUploader } = require('./modules/vrchat/avatars/avatarUploader')
+const avatarUploader = createAvatarUploader({
+  getOptions: () => settings.get('avatarUpload', {}),
+  getRpcUserId: () => getDiscordUserId(),
+  userAgent: USER_AGENT,
+  cachePath: path.join(app.getPath('userData'), 'KitsuNexus-avatar-upload-cache.json')
+})
+setVrcWorldLineListener((line, meta) => {
+  kitsunexusSafety.scanLine(line, meta)
+  if (line.includes('avtr_')) avatarUploader.add(line)
+})
+// Avatar ids other players wear aren't in VRChat's log; its analytics queue
+// (%TEMP%\VRChat\VRChatmplitude.cache) pairs some with the wearer. Safety checks it
+// locally; the optional uploader sends only the avatar ids it contains.
+const { createAmplitudeWatcher } = require('./modules/security/amplitudeWatcher')
+const amplitudeWatcher = createAmplitudeWatcher({
+  enabled: () => (settings.get('safetyAlertsEnabled', true) && settings.get('safetyListAlertsEnabled', true)) || settings.get('avatarUpload', {}).enabled === true,
+  onEvents: events => {
+    kitsunexusSafety.scanAmplitudeEvents(events)
+    avatarUploader.add(JSON.stringify(events))
+  }
+})
+setInterval(() => { avatarUploader.tick().catch(() => {}) }, 30000).unref?.()
+app.on('before-quit', () => { avatarUploader.flushAll().catch(() => {}) })
+ipcMain.handle('avatarUpload:status', () => avatarUploader.status())
+ipcMain.handle('avatarUpload:flush', async () => { await avatarUploader.flushAll(); return avatarUploader.status() })
+ipcMain.handle('safety:status', () => kitsunexusSafety.status())
+ipcMain.handle('safety:refresh', async () => { await kitsunexusSafety.refresh({ force: true }); return kitsunexusSafety.status() })
+ipcMain.handle('safety:profile', (e, { userId, displayName } = {}) => kitsunexusSafety.profile(userId, displayName).catch(err => ({ safety: null, jbc: null, error: err.message })))
+ipcMain.handle('safety:test', () => {
+  joinAlertWindow.show({ kind: 'kitsunexus-safety', priority: true, severity: 'critical', title: '⚠ IP grabber detected (test)', name: 'Video player', detail: 'grabify.link is a known IP grabber. Your IP may be logged if it loads.' })
+  hudWindow.broadcast({ safetyAlert: { id: Date.now() * 100 + (safetyHudSeq++ % 100), at: Date.now(), severity: 'critical', name: alertText('IP grabber detected (test)'), detail: `${alertText('Video player')} - ${alertText('grabify.link is a known IP grabber. Your IP may be logged if it loads.')}` } })
+  return { ok: true }
+})
 ipcMain.handle('join-alert:test', () => {
   joinAlertWindow.show({ kind: 'join-safety', title: 'Test join notification', name: 'Example player', detail: 'Staff / blocked-player alerts appear here.' })
   return { ok: true }
@@ -154,7 +297,7 @@ ipcMain.handle('join-alert:test', () => {
 const { createFriendAlerts } = require('./modules/vrchat/friends/friendAlerts')
 const osClock = require('./modules/time/osClock')
 const clockSync = require('./modules/time/clockSync')
-app.on('before-quit', () => { hudWindow.hideDesktop(); hudWindow.closeVrSurface() })
+app.on('before-quit', () => { hudWindow.hideDesktop(); hudWindow.closeVrSurface(); settings.flush() })
 const { LocalHistory } = require('./modules/vrchat/history/localHistory')
 let localHistory = null
 let historyPrevious = { world: '', players: new Set(), portalSeq: null }
@@ -181,6 +324,13 @@ const worldSnapshotExport = require('./modules/vrchat/world/worldSnapshotExport'
 const { startTon, stopTon, getTonState, getTonRaw } = require('./modules/integrations/ton/tonModule')
 const tonOsc = require('./modules/integrations/ton/tonOsc')
 const osc = require('./modules/vrchat/osc/oscModule')
+let oscRelayWanted = false
+osc.receiveThrough(on => { if (oscRelayWanted !== on) { oscRelayWanted = on; push('osc:relayWanted', on) } })
+const fromMainWindow = event => !!mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents
+ipcMain.handle('osc:relayWanted', event => fromMainWindow(event) && oscRelayWanted)
+ipcMain.on('osc:relay', (event, address, args) => {
+  if (oscRelayWanted && fromMainWindow(event) && typeof address === 'string') osc.deliverOsc(address, Array.isArray(args) ? args : [])
+})
 const tonData = require('./modules/integrations/ton/tonData')
 const tonSaveCodec = require('./modules/integrations/ton/tonSaveCodec')
 const tonUnlockDecoder = require('./modules/integrations/ton/tonUnlockDecoder')
@@ -196,7 +346,7 @@ const { installLazyStore } = require('./modules/diagnostics/lazyStore')
 const pendingInstanceEvents = []
 installLazyStore(gamelog, () => gamelog.init(app.getPath('userData')), {
   writes: ['log', 'logFeed'],
-  onReady: () => pendingInstanceEvents.splice(0).forEach(event => gamelog.instanceEvent(event))
+  onReady: () => { pendingInstanceEvents.splice(0).forEach(event => gamelog.instanceEvent(event)); gamelog.pruneOlderThan(settings.get('historyKeepDays', 0)) }
 })
 installLazyStore(localFavoritesDb, () => localFavoritesDb.init(settings.get('favorites.dbPath') || localFavoritesDb.defaultPath(app.getPath('userData'))))
 function historyHandle (channel, handler, passive = false) {
@@ -226,6 +376,63 @@ const avatarRelay = require('./modules/favorites/avatarRelay').createAvatarRelay
   onStatus: state => push('avatarRelay:status', state)
 })
 ipcMain.handle('avatarRelay:status', () => avatarRelay.status())
+// Chat with other people on the paired server. Off until the user joins on one of its pages.
+const chatClient = require('./modules/chat/chatClient').createChatClient({
+  getConfig: () => ({ ...cloudSync.relayConfig(), enabled: settings.get('chat.enabled') === true }),
+  onEvent: packet => push('chat:event', packet),
+  onStatus: status => push('chat:status', status)
+})
+const chatState = () => ({ status: chatClient.status(), hello: chatClient.hello(), paired: cloudSync.isPaired(), site: cloudSync.status().baseUrl })
+ipcMain.handle('chat:state', event => fromMainWindow(event) ? chatState() : null)
+ipcMain.handle('chat:join', (event, on) => {
+  if (!fromMainWindow(event)) return null
+  settings.set('chat.enabled', on === true); chatClient.reconcile()
+  return chatState()
+})
+ipcMain.handle('chat:request', (event, op, data) => fromMainWindow(event) ? chatClient.request(String(op), { ...data }) : { ok: false, error: 'Not allowed' })
+// The server gets only the id and name of the VRChat account, never its login.
+ipcMain.handle('chat:linkVrchat', async (event, on) => {
+  if (!fromMainWindow(event)) return { ok: false, error: 'Not allowed' }
+  if (!on) return chatClient.request('link', { vrchatId: null })
+  const me = await vrchatApi.fetchUser()
+  if (!me.ok) return { ok: false, error: 'Log in on the VRChat tab first.' }
+  const r = await chatClient.request('link', { vrchatId: me.user.id, name: me.user.displayName })
+  staffRecognition.reset()
+  return r
+})
+// Which VRChat friends are in the chat.
+ipcMain.handle('chat:findFriends', async event => {
+  if (!fromMainWindow(event)) return { ok: false, error: 'Not allowed' }
+  const all = await vrchatApi.getAllFriends()
+  if (!all.ok) return { ok: false, error: 'Log in on the VRChat tab first.' }
+  const ids = [...new Set([...(all.friends || []), ...(all.online || []), ...(all.offline || [])].map(f => f.id))]
+  const people = []
+  for (let i = 0; i < ids.length && i < 2250; i += 150) { // 15 requests: the server allows 20 a minute
+    const r = await chatClient.request('find', { ids: ids.slice(i, i + 150) })
+    if (!r.ok) return r
+    people.push(...r.people)
+  }
+  return { ok: true, people }
+})
+// Somebody called you: shown in VR (XSOverlay or OVR Toolkit) or as a Windows notification.
+ipcMain.handle('chat:ping', (event, title, body) => {
+  if (!fromMainWindow(event)) return false
+  vrNotify.notify(String(title).slice(0, 80), String(body).slice(0, 200), 'auto').catch(() => {})
+  return true
+})
+// Saves a picture somebody shared. Only VRChat's own files, like the server checks too.
+ipcMain.handle('chat:savePicture', async (event, url, name) => {
+  if (!fromMainWindow(event) || !/^https:\/\/api\.vrchat\.cloud\/api\/1\/(file|image)\/file_[\w-]+\/[\w/]+$/.test(url || '')) return { ok: false, error: 'Not allowed' }
+  const image = await vrchatApi.imageData(url)
+  const type = image.ok && /^data:image\/(png|jpeg|webp|gif);base64,/.exec(image.data)
+  if (!type) return { ok: false, error: image.error || 'This isn’t a picture.' }
+  const extension = type[1] === 'jpeg' ? 'jpg' : type[1]
+  const file = String(name || '').replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 60) || 'VRChat picture'
+  const r = await dialog.showSaveDialog(mainWindow, { defaultPath: path.join(app.getPath('pictures'), `${file}.${extension}`), filters: [{ name: extension.toUpperCase(), extensions: [extension] }] })
+  if (r.canceled || !r.filePath) return { ok: false, cancelled: true }
+  try { await fs.promises.writeFile(r.filePath, Buffer.from(image.data.slice(type[0].length), 'base64')); return { ok: true } } catch (err) { return { ok: false, error: err.message } }
+})
+ipcMain.handle('chat:myWorld', () => { const w = getVrcWorld(); return { ok: !!(w.inWorld && w.worldId && w.instanceId), worldId: w.worldId, instanceId: w.instanceId, worldName: w.worldName || 'VRChat world' } })
 const avatarLocker = require('./modules/avatarlocker/avatarLockerModule')
 const ruskLaserdome = require('./modules/integrations/osc/laserdome/ruskLaserdome')
 const { recognizeAudio, getProviderStatus } = require('./modules/integrations/osc/recognition/songRecognition')
@@ -366,6 +573,36 @@ function push (channel, payload) {
 
 // Electron only loads .ico tray/window icons on Windows; Linux and macOS need a PNG.
 const APP_ICON_PATH = path.join(__dirname, process.platform === 'win32' ? 'assets/icon.ico' : 'assets/app-icon/nekosuneapps-app-icon.png')
+// Add-ons the paired server offers to this account (modules/addons/addonHost.js).
+let addonOscOff = null
+const addonEvents = require('./modules/addons/addonWindow').createAddonEvents(wanted => {
+  if (wanted.has('osc') && !addonOscOff) addonOscOff = osc.addOscListener((address, args) => addonEvents.emit('osc', { address, value: args[0] }))
+  else if (!wanted.has('osc') && addonOscOff) { addonOscOff(); addonOscOff = null }
+})
+const addonDir = path.join(app.getPath('userData'), 'addons')
+const addonWindows = require('./modules/addons/addonWindow').createAddonHostFactory({
+  WebContentsView: require('electron').WebContentsView,
+  getWindow: () => mainWindow,
+  session: require('electron').session,
+  safeStorage,
+  globalShortcut: require('electron').globalShortcut,
+  dir: addonDir,
+  events: addonEvents,
+  sendParam: (name, value) => osc.sendParam(`/avatar/parameters/${name}`, value, typeof value === 'boolean' ? 'bool' : 'float'),
+  setWristStop: callback => vrOverlay.setStopButton(callback),
+  normalizeAccelerator: hudHotkeys.normalizeAccelerator,
+  version: app.getVersion()
+})
+const addons = require('./modules/addons/addonHost').createAddonHost({
+  getPairing: () => ({ baseUrl: settings.get('cloudSync.baseUrl', ''), token: settings.get('cloudSync.token', '') }),
+  dir: addonDir,
+  makeHost: addonWindows.makeHost,
+  onChange: () => push('addons:changed', addons.list())
+})
+ipcMain.handle('addons:list', event => fromMainWindow(event) ? addons.list() : [])
+ipcMain.on('addons:look', event => { if (fromMainWindow(event)) addons.look() })
+ipcMain.on('addons:show', (event, id, bounds, look) => { if (fromMainWindow(event)) addons.show(id, bounds, look) })
+ipcMain.handle('addons:call', addonWindows.handleCall)
 
 function createTray () {
   try {
@@ -397,8 +634,9 @@ function createWindow () {
     icon: APP_ICON_PATH,
     show: false,
     webPreferences: {
-      contextIsolation: false,
-      nodeIntegration: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false, // the preload itself opens the OSC sockets
       preload: path.join(__dirname, 'preload.js'),
       backgroundThrottling: false
     }
@@ -423,9 +661,14 @@ function createWindow () {
     }, 1000)
   })
 
-  // Keep the Node-enabled legacy renderer on the packaged local document.
+  // Keep the window (and its preload API) on the packaged local document.
   // Server Discord linking always uses the user's external browser.
-  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  // Links with target="_blank" (bio links, "Open on VRChat", docs) go there too; http(s) only.
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    const link = safeHttpUrl(url)
+    if (link) shell.openExternal(link).catch(() => {})
+    return { action: 'deny' }
+  })
   mainWindow.webContents.on('will-navigate', event => { event.preventDefault() })
   mainWindow.webContents.on('will-attach-webview', event => { event.preventDefault() })
 
@@ -505,6 +748,16 @@ function createWindow () {
     mainWindow.hide()
   })
   mainWindow.on('restore', () => mainWindow.show())
+  // backgroundThrottling:false keeps document.hidden false forever, so the page
+  // can't tell it's in the tray. Tell it, so decorative animations stop drawing.
+  const sendVisibility = hidden => { if (!mainWindow.isDestroyed()) mainWindow.webContents.send('app:visibility', { hidden }) }
+  mainWindow.on('hide', () => sendVisibility(true))
+  mainWindow.on('minimize', () => sendVisibility(true))
+  mainWindow.on('show', () => sendVisibility(false))
+  mainWindow.on('restore', () => sendVisibility(false))
+  // Lets the page pause its decorations while a game / VR has focus (Settings option).
+  mainWindow.on('blur', () => { if (!mainWindow.isDestroyed()) mainWindow.webContents.send('app:focus', { focused: false }) })
+  mainWindow.on('focus', () => { if (!mainWindow.isDestroyed()) mainWindow.webContents.send('app:focus', { focused: true }) })
 
   vrOverlay.init(mainWindow, state => push('vrOverlay:status', state))
 
@@ -512,6 +765,7 @@ function createWindow () {
 }
 
 app.whenReady().then(async () => {
+  pageModules.serve(protocol, __dirname)
   try { updater.ensureExternalUpdater() } catch (err) { console.warn('updater bootstrap:', err.message) }
   // Downloaded Whisper models land under userData (always writable without
   // elevation), not @huggingface/transformers's own node_modules-relative
@@ -534,6 +788,7 @@ app.whenReady().then(async () => {
   } catch (err) { console.warn('settings migration:', err.message) }
   createWindow()
   avatarRelay.start()
+  chatClient.reconcile()
   // Keep every clock in step with Windows' own timezone/DST rules (Electron's
   // bundled tzdata predates the 2026 Canadian changes - see clockSync.js).
   clockSync.setOverrideTimeZone(settings.get('clock.overrideTimeZone', ''))
@@ -569,6 +824,7 @@ app.whenReady().then(async () => {
   // so it stays blank (and the owner bypass silently never fires) for anyone who paired before
   // a relaunch, or before this role check even existed.
   if (cloudSync.isPaired()) cloudSync.refreshMe().catch(() => {})
+  addons.refresh()
   if (cloudSync.isPaired()) syncTwitchFromServer().catch(() => {})
   setInterval(() => {
     if (cloudSync.isPaired() || twitchSession) syncTwitchFromServer().catch(() => {})
@@ -578,6 +834,7 @@ app.whenReady().then(async () => {
     if (s.paired) cloudSync.refreshMe().catch(() => {})
     if (s.paired && s.enabled) cloudSync.syncNow().catch(() => {})
     if (s.paired && s.historyEnabled) cloudSync.syncWorldHistory().catch(() => {})
+    if (s.paired && tonCloud.enabled()) tonCloud.sync()
   }, 300000)
   // OBS overlay now lives server-side (kitsunexus-server's public /overlay/<id> page) instead
   // of a local HTTP server — this just keeps it fed. 5s (not the 5min interval above) so the
@@ -588,12 +845,14 @@ app.whenReady().then(async () => {
   // Community Ranks (KitsuNexus OG ranks) — only spin up the store when the
   // master toggle is on. Dormant DB is retained when off (it just isn't loaded).
   if (settings.get('communityRanks', {}).enabled) {
+    ranks.setStaffPoints(settings.get('communityRanks.staffPoints', 0))
     ranks.init(app.getPath('userData'))
       .then(ok => { if (ok) setTimeout(refreshSelfRank, 18000) }) // stagger after VRChat pollers
       .catch(err => console.warn('ranks init:', err.message))
   }
   tonData.init(app.getPath('userData')) // load/refresh the offline ToN reference cache
   tonManager.init(app.getPath('userData'))
+  osc.setOscReceiveNetwork(settings.get('oscReceiveNetwork', 'auto'))
   osc.setExtraOscTargets(settings.get('extraOscTargets', []))
   setDiscordExtraOscTargets(settings.get('extraOscTargets', []))
   // Resume the Activity status push if the user already logged in with
@@ -607,15 +866,25 @@ app.whenReady().then(async () => {
   // Auto-launch ToNSaveManager in the background on app start (downloads it first if missing).
   if (settings.get('tonAutoManager', false)) tonManager.ensureRunning().then(r => { if (r && r.ok) push('tonmgr:status', { installed: true, running: true }) }).catch(() => {})
   if (settings.get('screenshotMetadata', false)) screenshotMetadata.start()
+  amplitudeWatcher.start()
+  migratePhotoRelay()
+  photoUploader.start()
+  setTimeout(() => { hardwareMonitor.startIfAutomatic().catch(() => {}) }, 4000)
+  applyHudHotkeys()
+  customWidgets = createCustomWidgets()
+  customWidgets.startSaved()
   startVrcWorld(w => {
     massLeaveAlerts.update(w)
     joinSafetyAlerts.update(w)
+    kitsunexusSafety.updateWorld(w)
     recordWorldHistory(w)
-    push('vrc:world', w)
+    push('vrc:world', worldForWindows(w))
     hudWindow.broadcast({
       activityEvents: w.activityEvents || [],
       activitySequence: w.activitySequence || 0,
       session: w.inWorld ? String(w.worldName || 'In VRChat') : 'Not in world',
+      sessionInfo: hudData.sessionInfo(w),
+      status: w.inWorld ? 'In a world' : 'Not in VRChat',
       players: Array.isArray(w.players) ? w.players.slice(0, 80).map(name => String(name).slice(0, 64)) : []
     })
     setVrcContext(worldPresenceContext(w))
@@ -626,7 +895,7 @@ app.whenReady().then(async () => {
   })
   autoLauncher.start()
   // Also catch login after entering a world, and retry transient API failures.
-  joinAlertPoll = setInterval(() => joinSafetyAlerts.update(getVrcWorld()), 3000)
+  joinAlertPoll = setInterval(() => { const w = getVrcWorld(); joinSafetyAlerts.update(w); kitsunexusSafety.updateWorld(w) }, 3000)
   joinAlertPoll.unref?.()
   vrcServerStatus.start()
   if (settings.get('faceTracking.camera.autoStart', false)) startTracking().catch(() => {})
@@ -634,6 +903,7 @@ app.whenReady().then(async () => {
   setInterval(() => pawprints.tickCommit(), 60000)
   let hudMediaBusy = false
   let hudLastMedia = null
+  let hudTrackEnd = null
   const updateHudMedia = async () => {
     const demand = hudWindow.collectionState()
     if (hudMediaBusy || !(demand.music || demand.lyrics)) return
@@ -642,9 +912,13 @@ app.whenReady().then(async () => {
       const now = await getNowPlaying()
       hudLastMedia = now && typeof now === 'object' && now.found ? now : null
       if (!hudWindow.collectionState().music || demand.revision !== hudWindow.collectionState().revision) return
-      const track = typeof now === 'string' ? now : [now?.artist, now?.title].filter(Boolean).join(' — ')
-      hudWindow.broadcast({ music: track || 'No track' })
-    } catch (_) { if (hudWindow.collectionState().music && demand.revision === hudWindow.collectionState().revision) hudWindow.broadcast({ music: 'No track' }) }
+      const track = typeof now === 'string' ? now : [now?.artist, now?.title].filter(Boolean).join(' - ')
+      hudWindow.broadcast({ music: track || 'No track', track: hudData.trackInfo(now) })
+      // Look again just after this track should end, so the next one isn't up to 15 s late.
+      clearTimeout(hudTrackEnd)
+      const left = hudLastMedia && hudLastMedia.durationMs > 0 && /playing/i.test(hudLastMedia.status || '') ? hudLastMedia.durationMs - lyrics.positionNow(hudLastMedia) : 0
+      if (left > 0 && left < 15000) { hudTrackEnd = setTimeout(updateHudMedia, left + 1200); hudTrackEnd.unref?.() }
+    } catch (_) { if (hudWindow.collectionState().music && demand.revision === hudWindow.collectionState().revision) hudWindow.broadcast({ music: 'No track', track: null }) }
     finally { hudMediaBusy = false }
   }
   setInterval(updateHudMedia, 15000)
@@ -667,6 +941,15 @@ app.whenReady().then(async () => {
     else text = found.plain.split(/\r?\n/).slice(0, 4).join('\n')
     if (text !== hudLyricText) { hudLyricText = text; hudWindow.broadcast({ lyrics: text }) }
   }, 1000).unref?.()
+  // HUD FPS tile: VRChat's frame rate as measured by RivaTuner (MSI Afterburner), if it runs.
+  const gameFps = require('./modules/stats/rtssFps').createFpsReader()
+  let hudFps = null
+  setInterval(() => {
+    const shown = hudWindow.state().running || vrOverlay.isRunning() || customWidgets?.wants('fps')
+    const value = shown ? gameFps.read() : null
+    const fps = value === null ? null : Math.round(value)
+    if (fps !== hudFps) { hudFps = fps; hudWindow.broadcast({ fps }) }
+  }, 1000).unref?.()
   // Stagger the pollers so they don't all hit the API at once on launch.
   setTimeout(startFriendDiff, 8000)
   setTimeout(startNotifPoll, 14000)
@@ -685,12 +968,18 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
 
+// Electron 42 crashes on the way out if a camera or screen capture is still closing. The windows
+// are gone by now, so give the captures a moment to end and then leave.
+app.on('will-quit', event => { event.preventDefault(); setTimeout(() => app.exit(0), 400) })
+
 app.on('activate', () => {
   if (BrowserWindow.getAllWindows().length === 0) createWindow()
 })
 
 app.on('before-quit', () => {
+  addons.stop()
   avatarRelay.stop()
+  chatClient.stop()
   clearInterval(joinAlertPoll)
   joinSafetyAlerts.stop()
   massLeaveAlerts.stop()
@@ -699,10 +988,12 @@ app.on('before-quit', () => {
   if (blePairingCallback) { const callback = blePairingCallback; blePairingCallback = null; callback({ confirmed: false }) }
   stopComponentStats(); stopNetworkStats(); stopPulsoid(); stopHyperate(); stopDeviceBridge(); stopWindowActivity(); stopTon()
   disconnectTikTok(); stopTwitch(); twitchInteractive.stop(false); stopKick(); stopDiscord(); stopVrBattery(); stopVrcWorld(); stopAfk()
-  stopWeather(); stopVrcStatusPoll(); stopBot(); stopOfficialBot(); stopStatusPush(); pawprints.tickCommit(); stopFriendDiff(); pipeline.stop(); autoLauncher.stop(); vrcServerStatus.stop(); stopTracking(); trackerWin.destroy(); friendFeed.flush(); stopGreeter(); gamelog.close(); photoRelay.stop(); stopGroupAlerts(); stopNotifPoll(); crashGuard.stop(); stopTonLog(); ranks.close(); screenshotMetadata.stop(); screenshotMetadata.flushCache(); try { require('./modules/integrations/osc/ocr/ocrEngine').shutdown() } catch (_) {} try { translateOverlay.hide() } catch (_) {} localFavoritesDb.close()
+  stopWeather(); stopVrcStatusPoll(); stopBot(); stopOfficialBot(); stopStatusPush(); pawprints.tickCommit(); stopFriendDiff(); pipeline.stop(); autoLauncher.stop(); vrcServerStatus.stop(); stopTracking(); trackerWin.destroy(); friendFeed.flush(); stopGreeter(); gamelog.close(); photoUploader.stop(); stopGroupAlerts(); stopNotifPoll(); crashGuard.stop(); stopTonLog(); ranks.close(); screenshotMetadata.stop(); screenshotMetadata.flushCache(); try { require('./modules/integrations/osc/ocr/ocrEngine').shutdown() } catch (_) {} try { translateOverlay.hide() } catch (_) {} localFavoritesDb.close()
   ruskLaserdome.stop(false)
   if (unsubHotkeyHold) { unsubHotkeyHold(); unsubHotkeyHold = null }
   stopHotkeyTick()
+  stopPttKey()
+  customWidgets?.closeAll()
   vrOverlay.stop()
   hudWindow.hideDesktop()
   hudWindow.closeVrSurface()
@@ -711,16 +1002,24 @@ app.on('before-quit', () => {
 /* ------------------------------------------------------------------ */
 /* Generic settings + now playing (carried from OSCAudiolink)          */
 /* ------------------------------------------------------------------ */
-ipcMain.handle('getSetting', (e, key, def) => settings.get(key, def))
+ipcMain.handle('getSetting', (e, key, def) => secretSettings.read(key, def))
 ipcMain.handle('time:osClock', () => osClock.current())
 ipcMain.handle('time:refresh', async () => (await osClock.refresh()) || osClock.current())
 ipcMain.handle('saveSetting', (e, key, value) => {
+  if (typeof key !== 'string' || isLoginSetting(key)) return
+  // The server pairing is made in the main process; a page must not point it somewhere else.
+  if (/^(?:cloudSync|discordSessionToken)(?:\.|$)/.test(key) && key !== 'cloudSync.avatarRelayEnabled') return
   // The website owns Twitch credentials for paired installs.
   if (key === 'oauth.twitch' && cloudSync.isPaired()) return { serverManaged: true }
-  settings.set(key, value)
+  settings.set(key, secretSettings.incoming(key, value))
   if (key === 'cloudSync.avatarRelayEnabled') avatarRelay.reconcile()
   if (key === 'joinAlertsEnabled') { joinSafetyAlerts.reset(); joinAlertWindow.dismiss('join-safety'); joinSafetyAlerts.update(getVrcWorld()) }
   if (key === 'massLeaveAlertsEnabled') { massLeaveAlerts.reset(); joinAlertWindow.dismiss('mass-leave'); massLeaveAlerts.update(getVrcWorld()) }
+  if (['safetyAlertsEnabled', 'ipGrabberAlertsEnabled', 'safetyListAlertsEnabled', 'jbcTagsEnabled', 'safetyAlertsPopup'].includes(key)) {
+    kitsunexusSafety.reset(); joinAlertWindow.dismiss('kitsunexus-safety')
+    kitsunexusSafety.refresh({ force: true }).then(() => kitsunexusSafety.updateWorld(getVrcWorld())).catch(() => {})
+  }
+  if (key === 'uiLanguage') for (const w of BrowserWindow.getAllWindows()) { try { if (!w.isDestroyed()) w.webContents.send('i18n:changed') } catch (_) {} }
   if (key === 'clock.overrideTimeZone') {
     const tz = clockSync.setOverrideTimeZone(value)
     for (const w of BrowserWindow.getAllWindows()) { try { if (!w.isDestroyed()) w.webContents.send('time:override', tz) } catch (_) {} }
@@ -751,6 +1050,12 @@ ipcMain.on('updateOscTargets', (e, targets) => {
   osc.setExtraOscTargets(value)
   setDiscordExtraOscTargets(value)
   settings.set('extraOscTargets', value)
+})
+ipcMain.handle('osc:setReceiveNetwork', (e, mode) => {
+  const value = mode === 'lan' || mode === 'local' ? mode : 'auto'
+  settings.set('oscReceiveNetwork', value)
+  osc.setOscReceiveNetwork(value)
+  return value
 })
 ipcMain.handle('saveOscPort', (e, port) => { settings.set('oscPort', port); return port })
 ipcMain.handle('getNowPlaying', () => getNowPlaying())
@@ -903,6 +1208,7 @@ function stopHrBeat () {
 // Wrap the provider listener so every reading also feeds analytics + Discord.
 function onHr (s) {
   push('hr:update', s)
+  addonEvents.emit('heart', { bpm: Number(s.bpm) || 0 })
   hrAnalytics.record(s.bpm)
   const online = !!(s.online && s.bpm)
   hrOsc.sendStatus(osc.sendParam, hrOscProfiles, { active: hrMonitoringActive, connected: online })
@@ -1010,7 +1316,8 @@ ipcMain.handle('hr:pulsoidAuthorize', async () => {
   const session = await pulsoidOAuth.beginDeviceAuthorization()
   await shell.openExternal(session.verificationUri)
   const token = await pulsoidOAuth.waitForDeviceToken(session)
-  return { ok: true, ...pulsoidOAuth.publicConfig(), ...token }
+  settings.set('pulsoidToken', token.accessToken)
+  return { ok: true, ...pulsoidOAuth.publicConfig(), accessToken: secretSettings.standIn('pulsoidToken') }
 })
 ipcMain.handle('hr:pulsoidKeys', async () => {
   await shell.openExternal('https://pulsoid.net/ui/keys')
@@ -1061,6 +1368,7 @@ function tonRecordSeen (s) {
     clearTimeout(tonSeenSaveTimer)
     tonSeenSaveTimer = setTimeout(() => {
       settings.set('tonSeenTerrors', [...tonSeenTerrors]); settings.set('tonSeenMaps', [...tonSeenMaps])
+      tonCloud.touch()
     }, 3000)
   }
 }
@@ -1068,10 +1376,24 @@ let tonWsConnected = false
 function onTonUpdate (s) { tonWsConnected = !!s.connected; tonRecordSeen(s); if (tonOsc.isEnabled()) tonOsc.apply(s); push('ton:update', s) }
 
 // Persist a finished round to the offline history and push it live.
-function tonOnRound (rec) {
+function tonLogRound (rec) {
   gamelog.log('ton_round', rec.roundType || 'Round',
-    JSON.stringify({ terror: rec.terror, map: rec.map, result: rec.result, dur: rec.durationSec }), rec.map || '')
+    JSON.stringify({ terror: rec.terror, map: rec.map, result: rec.result, dur: rec.durationSec }), rec.map || '', '', '', rec.at)
+  tonCloud.touch()
+}
+function tonOnRound (rec) {
+  tonLogRound(rec)
   push('ton:round', rec)
+  addonEvents.emit('round', { result: rec.result })
+}
+// Rounds played before KitsuNexus was opened, read from VRChat's log at startup.
+async function tonCatchUpRounds (rounds) {
+  await gamelog.ensure()
+  const stored = gamelog.list({ type: 'ton_round', limit: 1000 }).map(r => r.ts)
+  const missing = missingRounds(rounds, stored, settings.get('tonHistoryClearedAt', 0))
+  if (!missing.length) return
+  missing.forEach(tonLogRound)
+  push('ton:round', missing[missing.length - 1])
 }
 // A captured save code (from ToNSaveManager OR the VRChat log): back it up AND
 // auto-decode the achievements it contains, marking them on the board. This is how
@@ -1116,7 +1438,7 @@ function tonHandleSaveCode (code, { at, backup = true } = {}) {
     if (dec && dec.ok && Array.isArray(dec.matched) && dec.matched.length) {
       let added = 0
       dec.matched.forEach(n => { if (!tonUnlockAch.has(n)) { tonUnlockAch.add(n); added++ } })
-      if (added) { settings.set('tonUnlockAch', [...tonUnlockAch]); push('ton:unlocksUpdated', { added, unlocked: dec.unlockedCount }) }
+      if (added) { settings.set('tonUnlockAch', [...tonUnlockAch]); tonCloud.touch(); push('ton:unlocksUpdated', { added, unlocked: dec.unlockedCount }) }
     }
   } catch (_) { /* decode is best-effort */ }
   if (rec) push('ton:save', { ts: rec.ts, length: code.length })
@@ -1128,7 +1450,7 @@ ipcMain.handle('ton:start', (e, opts) => {
     onRound: tonOnRound,
     // Live achievement unlock from the game — mark it, persist, alert, tell renderer.
     onAchievement: name => {
-      if (!tonUnlockAch.has(name)) { tonUnlockAch.add(name); settings.set('tonUnlockAch', [...tonUnlockAch]) }
+      if (!tonUnlockAch.has(name)) { tonUnlockAch.add(name); settings.set('tonUnlockAch', [...tonUnlockAch]); tonCloud.touch() }
       push('ton:achievement', name)
       if (settings.get('tonNotify', true)) vrNotify.notify('🏆 ToN Achievement Unlocked', name, settings.get('tonNotifyMode', 'auto'), tonArtIcon('ach', name))
     },
@@ -1139,6 +1461,7 @@ ipcMain.handle('ton:start', (e, opts) => {
   startTonLog({
     onSave: code => tonHandleSaveCode(code),
     onCatchUpSaves: tonCatchUpSaves,
+    onCatchUpRounds: rounds => { tonCatchUpRounds(rounds).catch(err => console.warn('ToN round catch-up:', err.message)) },
     onRound: rec => { if (!tonWsConnected) tonOnRound(rec) },
     onUpdate: s => { if (!tonWsConnected) { tonRecordSeen(s); push('ton:update', tonLifetime.mergeLogState(s, tonSaveLifetime)) } }
   })
@@ -1179,8 +1502,8 @@ ipcMain.handle('app:openExternal', async (e, url) => {
   return true
 })
 let verifiedUpdateAsset = null
-async function checkAndCacheUpdate () {
-  const result = await updater.check(app.getVersion(), getNekosuneBackendUrl())
+async function checkAndCacheUpdate (e, opts = {}) {
+  const result = await updater.check(app.getVersion(), getNekosuneBackendUrl(), undefined, { channel: settings.get('updateChannel', 'stable'), includeChannels: !!(opts && opts.includeChannels) })
   verifiedUpdateAsset = result?.ok && result.available && result.updateAssetUrl
     ? { url: result.updateAssetUrl, name: result.updateAssetName, version: result.latest, digest: result.updateAssetDigest }
     : null
@@ -1198,8 +1521,8 @@ ipcMain.handle('app:collaborations', async () => {
   const markers = collab.scanAuthorMarkers([path.join(__dirname, 'main.js'), path.join(__dirname, 'renderer.js'), path.join(__dirname, 'modules')])
   let coAuthors = []; let error = ''
   try {
-    const { data } = await require('axios').get('https://api.github.com/repos/NekoSuneProjects/KitsuNexus/commits?per_page=100', {
-      timeout: 12000, headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'KitsuNexus-About' }
+    const { data } = await axios.get('https://api.github.com/repos/NekoSuneProjects/KitsuNexus/commits?per_page=100', {
+      timeout: 12000, headers: { Accept: 'application/vnd.github+json', 'User-Agent': USER_AGENT }
     })
     if (Array.isArray(data)) coAuthors = collab.parseCoAuthors(data.map(c => c && c.commit && c.commit.message))
   } catch (err) { error = err.message }
@@ -1245,9 +1568,9 @@ ipcMain.handle('update:startUpdate', async (e, { url, name, version } = {}) => {
   }
 })
 
-// VR overlay (experimental, Windows + SteamVR only) - mirrors the main
-// window into a floating VR panel. Non-interactive first slice; see
-// modules/vr/overlay/openvrOverlay.js for what is/isn't verified.
+// VR overlay (experimental, Windows + SteamVR only): wrist bar + widget panels
+// + VR join alerts. See modules/vr/overlay/vrOverlayController.js and openvrApi.js
+// for what is/isn't verified (no headset was available while building it).
 hudWindow.setBoundsCallback(bounds => {
   settings.set('hudDesktopBounds', bounds)
 })
@@ -1258,6 +1581,8 @@ ipcMain.handle('hud:show', (_event, options) => {
   const world = getVrcWorld()
   const sendInitial = () => hudWindow.broadcast({
     session: world?.inWorld ? String(world.worldName || 'In VRChat') : 'Not in world',
+    sessionInfo: hudData.sessionInfo(world),
+    status: world?.inWorld ? 'In a world' : 'Not in VRChat',
     players: Array.isArray(world?.players) ? world.players.slice(0, 80).map(String) : []
   })
   setTimeout(sendInitial, 700)
@@ -1271,11 +1596,36 @@ ipcMain.handle('hud:edit', () => {
 ipcMain.handle('hud:hide', () => { hudWindow.hideDesktop(); return hudWindow.state() })
 ipcMain.handle('hud:config', (_event, options) => { hudWindow.configureDesktop(options); return hudWindow.state() })
 ipcMain.handle('hud:status', () => hudWindow.state())
+// Shortcuts and pop-out widgets, set from Overlay -> Desktop HUD.
+function hudHotkeyState () {
+  const keys = hudHotkeys.resolveHotkeys(settings.get('hudHotkeys', {}))
+  const problems = new Set(hudWindow.state().hotkeyProblems || [])
+  return Object.keys(hudHotkeys.ACTIONS).map(action => ({ action, name: hudHotkeys.ACTIONS[action], label: hudHotkeys.label(keys[action]), unavailable: problems.has(action) }))
+}
+function applyHudHotkeys () {
+  hudWindow.setHotkeys(hudHotkeys.resolveHotkeys(settings.get('hudHotkeys', {})), {
+    onToggle: () => {
+      if (hudWindow.state().running) hudWindow.hideDesktop()
+      else hudWindow.showDesktop({ ...settings.get('hudDesktopBounds', {}), ...settings.get('hudDesktopOptions', {}) })
+      push('hud:changed', {})
+    }
+  })
+}
+ipcMain.handle('hud:settings', () => ({ hotkeys: hudHotkeyState(), widgets: hudWindow.widgetList(), running: hudWindow.state().running }))
+ipcMain.handle('hud:setHotkey', (_event, { action, keys } = {}) => {
+  try {
+    settings.set('hudHotkeys', hudHotkeys.changeHotkey(settings.get('hudHotkeys', {}), String(action || ''), String(keys || '')))
+    applyHudHotkeys()
+    return { ok: true, hotkeys: hudHotkeyState() }
+  } catch (err) { return { ok: false, error: err.message, hotkeys: hudHotkeyState() } }
+})
+ipcMain.handle('hud:resetHotkeys', () => { settings.delete('hudHotkeys'); applyHudHotkeys(); return { ok: true, hotkeys: hudHotkeyState() } })
+ipcMain.handle('hud:setWidget', (_event, { widget, open, opacity } = {}) => hudWindow.setWidget(String(widget || ''), { open, opacity }))
 ipcMain.handle('hud:moveToDisplay', (_event, index) => hudWindow.moveToDisplay(index))
 ipcMain.handle('hud:displays', () => {
   const { screen } = require('electron')
   const primary = screen.getPrimaryDisplay().id
-  return screen.getAllDisplays().map((d, i) => ({ index: i, label: `${d.label || 'Screen ' + (i + 1)} — ${d.size.width}×${d.size.height}${d.id === primary ? ' (main)' : ''}` }))
+  return screen.getAllDisplays().map((d, i) => ({ index: i, label: `${d.label || 'Screen ' + (i + 1)} - ${d.size.width}×${d.size.height}${d.id === primary ? ' (main)' : ''}` }))
 })
 ipcMain.handle('hud:exportWorld', async (_event, format = 'json') => {
   if (!['json', 'csv'].includes(format)) return { ok: false, error: 'Unsupported format' }
@@ -1345,9 +1695,9 @@ ipcMain.handle('hud:action', async (event, payload = {}) => {
       // Uses the Translator settings (the NekoSuneVR LibreTranslate this used to
       // be hard-wired to was taken down); Google's free endpoint by default.
       const t = settings.get('translator', {}) || {}
-      const output = await translateText({ provider: t.provider || 'google_free', endpoint: t.endpoint, apiKey: t.apiKey, apiType: t.apiType, region: t.region,
+      const output = await translateText({ provider: t.provider || 'google_free', endpoint: t.endpoint, apiKey: t.apiKey, apiSecret: t.apiSecret, apiType: t.apiType, region: t.region,
         source: 'auto', target: String(payload.target || 'en').slice(0, 12), text })
-      return { ok: true, translatedText: String(output.translatedText || '').slice(0, 2000), message: 'Translated — review before sending' }
+      return { ok: true, translatedText: String(output.translatedText || '').slice(0, 2000), message: 'Translated - review before sending' }
     } catch (err) { return { ok: false, error: err.message } }
   }
   return { ok: false, error: 'Unknown quick action' }
@@ -1364,7 +1714,71 @@ ipcMain.handle('vrOverlay:start', async () => {
   }
 })
 ipcMain.handle('vrOverlay:stop', () => { vrOverlay.stop(); return true })
+ipcMain.handle('vrOverlay:layout', (event, request) => event.sender === mainWindow?.webContents ? vrOverlay.layout(request) : { ok: false, error: 'Not allowed' })
+ipcMain.handle('vrOverlay:resetPlayspace', () => { vrOverlay.resetPlayspace(); return true })
 ipcMain.handle('vrOverlay:isRunning', () => vrOverlay.isRunning())
+// From the VR overlay's own pages: wrist-bar buttons, and widget panels reporting
+// their content height. vrPanelManager checks which page sent each one.
+ipcMain.handle('vr:wrist-action', (event, request) => vrOverlay.handleWristAction(event.sender, request))
+ipcMain.on('vr:panel-size', (event, size) => { vrOverlay.handlePanelSize(event.sender, size) })
+// Controller simulator window (vrSimulator.html); vrOverlay only accepts it from that window.
+ipcMain.handle('vr:sim', (event, request) => vrOverlay.handleSim(event.sender, request))
+
+// Hand frame (modules/vr/handsFrame). The main window's page runs the mode and sends the
+// result card here; it's shown in VR when the overlay is on.
+ipcMain.handle('handsFrame:result', (event, card = {}) => {
+  if (event.sender !== mainWindow?.webContents) return false
+  const clean = v => String(v || '').slice(0, 600)
+  return vrOverlay.showCard({ title: clean(card.title), name: clean(card.name), detail: clean(card.detail) })
+})
+// Ask AI about a framed picture. Needs a model that accepts images (e.g. GPT-4o-mini,
+// Gemini, Claude); text-only models answer with an error that is shown to the user.
+// The page names the kind of folder and a file name; where that is on disk is decided here.
+ipcMain.handle('handsFrame:save', async (event, { folder, name, png } = {}) => {
+  if (!/^KitsuNexus_Frame_[\d_-]{10,30}\.png$/.test(String(name))) throw new Error('Invalid picture name.')
+  const data = Buffer.from(png instanceof Uint8Array ? png : [])
+  if (data.length < 8 || data.length > 64 * 1024 * 1024 || data.readUInt32BE(0) !== 0x89504e47) throw new Error('That is not a PNG picture.')
+  const now = new Date()
+  const dir = folder === 'vrchat'
+    ? path.join(app.getPath('pictures'), 'VRChat', `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`)
+    : path.join(app.getPath('pictures'), 'KitsuNexus', 'Frames')
+  await fs.promises.mkdir(dir, { recursive: true })
+  await fs.promises.writeFile(path.join(dir, name), data)
+  return name
+})
+ipcMain.handle('handsFrame:askAi', async (event, { image, question } = {}) => {
+  if (event.sender !== mainWindow?.webContents) return { ok: false, error: 'Not allowed' }
+  if (typeof image !== 'string' || !image.startsWith('data:image/png;base64,') || image.length > 12 * 1024 * 1024) return { ok: false, error: 'Bad picture' }
+  try {
+    const r = await aiProviders.chatWithFallback([settings.get('ai', null)], {
+      messages: [
+        { role: 'system', content: 'You describe pictures taken inside VRChat for the user. Be brief and friendly. Never guess who a real person is.' },
+        { role: 'user', content: [{ type: 'text', text: String(question || 'What is in this picture?').slice(0, 500) }, { type: 'image_url', image_url: { url: image } }] }
+      ],
+      maxTokens: 300,
+      timeout: 45000
+    })
+    return { ok: true, text: String(r.text || '').trim() }
+  } catch (err) {
+    return { ok: false, error: err.explained || err.message }
+  }
+})
+// Try a mode from the desktop, no VR needed: the middle half of VRChat's window
+// (or the main screen if VRChat isn't open) goes through the same path as a VR frame.
+ipcMain.handle('handsFrame:test', async (event, mode) => {
+  if (event.sender !== mainWindow?.webContents) return { ok: false, error: 'Not allowed' }
+  try {
+    const { screen } = require('electron')
+    const { captureVrchatRegion } = require('./modules/vr/handsFrame/handsFrameService')
+    let reader = null
+    const readGameWindow = () => { try { reader ||= require('./modules/vr/overlay/gameWindow').createReader(); return reader([], true) } catch (_) { return null } }
+    const { image, foundVrchat, fallback } = await captureVrchatRegion({ x: 0.25, y: 0.25, w: 0.5, h: 0.5 }, { desktopCapturer, screen, readGameWindow })
+    mainWindow.webContents.send('handsFrame:shot', { mode: String(mode || 'photo'), dataUrl: image.toDataURL(), picturesDir: app.getPath('pictures'), source: 'test' })
+    return { ok: true, foundVrchat, fallback }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
 
 // Achievements auto-unlock from the live WS feed; all categories are click-to-toggle.
 const tonSetFor = cat => ({ achievements: tonUnlockAch, items: tonUnlockItems, rounds: tonUnlockRounds, terrors: tonSeenTerrors, locations: tonSeenMaps }[cat])
@@ -1377,6 +1791,7 @@ ipcMain.handle('ton:toggleUnlock', (e, { category, key } = {}) => {
   const set = tonSetFor(category); if (!set || !key) return false
   if (set.has(key)) set.delete(key); else set.add(key)
   settings.set(tonKeyFor(category), [...set])
+  tonCloud.touch()
   return set.has(key)
 })
 
@@ -1384,6 +1799,11 @@ ipcMain.handle('ton:toggleUnlock', (e, { category, key } = {}) => {
 let tonSaves = null
 function tonSavesFile () { return path.join(app.getPath('userData'), 'ton-saves.json') }
 function tonLoadSaves () { if (tonSaves) return; try { tonSaves = JSON.parse(fs.readFileSync(tonSavesFile(), 'utf8')) } catch (_) { tonSaves = [] } }
+function tonStoreSaves () {
+  tonSaves.sort((a, b) => b.ts - a.ts)
+  if (tonSaves.length > 200) tonSaves.length = 200 // keep the 200 most recent backups
+  try { fs.writeFileSync(tonSavesFile(), JSON.stringify(tonSaves)) } catch (err) { console.warn('ton-saves write:', err.message) }
+}
 function tonAddSave (code, at) {
   code = String(code || '').trim(); if (!code) return null
   tonLoadSaves()
@@ -1394,11 +1814,50 @@ function tonAddSave (code, at) {
   while (tonSaves.some(x => x.ts === ts)) ts++
   const rec = { ts, code }
   tonSaves.push(rec)
-  tonSaves.sort((a, b) => b.ts - a.ts)
-  if (tonSaves.length > 200) tonSaves.length = 200 // keep the 200 most recent backups
-  try { fs.writeFileSync(tonSavesFile(), JSON.stringify(tonSaves)) } catch (err) { console.warn('ton-saves write:', err.message) }
+  tonStoreSaves()
+  tonCloud.touch()
   return rec
 }
+// Backup of all this on the paired server (modules/integrations/ton/tonCloudSync.js).
+const TON_CATEGORIES = ['achievements', 'items', 'rounds', 'terrors', 'locations']
+const tonCloud = require('./modules/integrations/ton/tonCloudSync').createTonCloudSync({
+  settings,
+  pairing: () => ({ baseUrl: cloudSync.status().baseUrl, token: settings.get('cloudSync.token', ''), key: cloudSync.pairingKey() }),
+  pushInParts: cloudSync.pushInParts,
+  onUnpaired: () => cloudSync.disconnect(),
+  store: {
+    ready: async () => { await gamelog.ensure(); tonLoadSaves() },
+    marks: () => Object.fromEntries(TON_CATEGORIES.map(c => [c, [...tonSetFor(c)]])),
+    changeMarks (add, remove) {
+      let changed = false
+      for (const c of TON_CATEGORIES) {
+        if (!add[c].length && !remove[c].length) continue
+        const set = tonSetFor(c)
+        for (const n of remove[c]) set.delete(n)
+        for (const n of add[c]) set.add(n)
+        settings.set(tonKeyFor(c), [...set]); changed = true
+      }
+      if (changed) push('ton:cloudPulled')
+    },
+    saves: () => tonSaves,
+    addSaves (list) {
+      const known = new Set(tonSaves.map(s => s.code)); let added = 0
+      for (const { ts, code } of list) {
+        if (known.has(code) || !tonSaveCodec.isSaveCode(code)) continue
+        let id = ts
+        while (tonSaves.some(x => x.ts === id)) id++
+        known.add(code); tonSaves.push({ ts: id, code }); added++
+      }
+      if (!added) return 0
+      tonStoreSaves()
+      tonUpdateLifetime(tonSaves[0].code, tonSaves[0].ts)
+      push('ton:cloudPulled')
+      return added
+    },
+    roundsAfter: id => gamelog.listRoundsAfter(id),
+    addRounds (list) { const added = gamelog.mergeRounds(list); if (added) push('ton:cloudPulled'); return added }
+  }
+})
 ipcMain.handle('ton:saves', () => { tonLoadSaves(); return tonSaves.map(s => ({ ts: s.ts, length: (s.code || '').length, preview: (s.code || '').slice(0, 24) })) })
 ipcMain.handle('ton:saveCode', (e, ts) => { tonLoadSaves(); const s = tonSaves.find(x => x.ts === ts); return s ? s.code : '' })
 ipcMain.handle('ton:savesClear', () => { tonSaves = []; try { fs.writeFileSync(tonSavesFile(), '[]') } catch (_) {} return true })
@@ -1413,9 +1872,10 @@ historyHandle('ton:resetAll', (e, opts = {}) => {
   settings.set('tonSeenTerrors', []); settings.set('tonSeenMaps', [])
   let rounds = 0
   try { rounds = gamelog.list({ type: 'ton_round', limit: 1000 }).length; gamelog.clearType('ton_round') } catch (_) {}
+  settings.set('tonHistoryClearedAt', Date.now()) // VRChat's log still has them: don't read them back in
   let saves = 0
   if (opts.saves) { tonLoadSaves(); saves = tonSaves.length; tonSaves = []; try { fs.writeFileSync(tonSavesFile(), '[]') } catch (_) {} }
-  return { ok: true, rounds, saves }
+  return { ok: true, rounds, saves, cloudOff: tonCloud.stopAndForget() }
 })
 
 // Import a manually-pasted save code (e.g. from ToNSaveManager or another PC) and
@@ -1449,8 +1909,15 @@ ipcMain.handle('ton:applyUnlocks', (e, { names } = {}) => {
   if (!Array.isArray(names) || !names.length) return { ok: false, error: 'nothing to apply' }
   let added = 0
   names.forEach(n => { if (n && !tonUnlockAch.has(n)) { tonUnlockAch.add(n); added++ } })
-  if (added) settings.set('tonUnlockAch', [...tonUnlockAch])
+  if (added) { settings.set('tonUnlockAch', [...tonUnlockAch]); tonCloud.touch() }
   return { ok: true, added, total: names.length }
+})
+ipcMain.handle('app:clipboardImage', (e, dataUrl) => {
+  if (!/^data:image\/(?:png|jpeg);base64,/.test(String(dataUrl))) return false
+  const image = nativeImage.createFromDataURL(dataUrl)
+  if (image.isEmpty()) return false
+  clipboard.writeImage(image)
+  return true
 })
 ipcMain.handle('app:clipboard', (e, text) => { clipboard.writeText(String(text || '')); return true })
 
@@ -1519,8 +1986,9 @@ historyHandle('ton:import', async () => {
     // Merge round history (skip exact duplicates by timestamp+type).
     if (Array.isArray(data.history)) {
       const existing = new Set(gamelog.list({ type: 'ton_round', limit: 5000 }).map(e => e.ts))
-      data.history.forEach(h => { if (h && h.ts && !existing.has(h.ts)) gamelog.log('ton_round', h.name || 'Round', h.detail || '{}', h.world || '') })
+      data.history.forEach(h => { if (h && h.ts && !existing.has(h.ts)) gamelog.log('ton_round', h.name || 'Round', h.detail || '{}', h.world || '', '', '', Number(h.ts)) })
     }
+    tonCloud.touch()
     return { ok: true, terrors: tonSeenTerrors.size, maps: tonSeenMaps.size }
   } catch (err) { return { ok: false, error: err.message } }
 })
@@ -1559,7 +2027,8 @@ ipcMain.handle('twitch:start', async (e, cfg) => {
     if (!synced.ok || !synced.connected) return { ok: false, error: synced.error || 'Link Twitch on your KitsuNexus dashboard first.' }
     cfg = currentTwitchConfig()
   }
-  await startTwitch(cfg, cloudSync.isPaired() ? emitServerTwitchUpdate : s => push('twitch:update', s))
+  twitchTokenInUse = String(cfg?.token || '').trim()
+  await startTwitch(cfg, cloudSync.isPaired() ? emitServerTwitchUpdate : emitLocalTwitchUpdate)
   return true
 })
 ipcMain.handle('twitch:stop', () => { stopTwitch(); return true })
@@ -1643,6 +2112,21 @@ ipcMain.handle('avatarScaling:setHotkeys', (e, { keyUp, keyDown } = {}) => {
   return true
 })
 
+// Push-to-talk: the page only hears about the one key the user picked, and only its up/down.
+let pttOff = null
+function stopPttKey () { if (pttOff) { pttOff(); pttOff = null } }
+ipcMain.handle('ptt:setKey', (e, vk) => {
+  stopPttKey()
+  const key = Number(vk)
+  if (!Number.isInteger(key) || key < 1 || key > 254) return false
+  let down = false
+  pttOff = keyHookPs.subscribe(evt => {
+    if (evt.vk !== key || (evt.t === 'down') === down) return
+    down = evt.t === 'down'
+    push('ptt:key', down)
+  })
+  return true
+})
 ipcMain.handle('avatarScaling:clearHotkeys', () => {
   if (unsubHotkeyHold) { unsubHotkeyHold(); unsubHotkeyHold = null }
   stopHotkeyTick()
@@ -1664,8 +2148,21 @@ ipcMain.handle('translate:run', async (e, opts = {}) => {
       // fall back to the original text if the grammar-fix pass fails
     }
   }
-  return translateText({ ...opts, text })
+  // Failures come back as data, not a throw: Electron prints a full stack for every rejected
+  // handler, and OCR / speech-to-text can ask several times a second. preload.js turns
+  // `__error` back into a thrown Error, so callers' try/catch still work. One short line per
+  // kind of error per minute is still logged here.
+  try {
+    return await translateText({ ...opts, text })
+  } catch (err) {
+    const msg = String(err && err.message || err)
+    const kind = msg.replace(/\d+(\.\d+)*/g, '#').slice(0, 80)
+    const now = Date.now()
+    if (!translateWarned.has(kind) || now - translateWarned.get(kind) > 60000) { translateWarned.set(kind, now); console.warn('[translate]', msg) }
+    return { __error: msg }
+  }
 })
+const translateWarned = new Map()
 ipcMain.handle('translate:providers', () => TRANSLATE_PROVIDERS)
 ipcMain.handle('translate:tiers', () => TRANSLATE_TIER_LABELS)
 // OCR runs here in the main process (see modules/integrations/osc/ocr/ocrEngine.js for why).
@@ -1673,7 +2170,15 @@ const ocrEngine = require('./modules/integrations/osc/ocr/ocrEngine')
 ipcMain.handle('translateOverlay:show', async (e, payload) => { try { return await translateOverlay.show(payload) } catch (err) { return { ok: false, error: err.message } } })
 ipcMain.handle('translateOverlay:hide', () => { translateOverlay.hide(); return true })
 ipcMain.handle('ocr:gameRect', async (e, { frameWidth, frameHeight } = {}) => { try { return await translateOverlay.gameFrameRect(frameWidth, frameHeight) } catch (_) { return null } })
-ipcMain.handle('ocr:ownWindowRects', async (e, { frameWidth, frameHeight } = {}) => { try { return await translateOverlay.ownWindowFrameRects(frameWidth, frameHeight) } catch (_) { return [] } })
+// Areas OCR must not read: KitsuNexus's own on-top windows, plus every other window lying
+// on top of VRChat (real z-order) — otherwise Discord / browser / app text over the game
+// was translated as if it were in VRChat.
+ipcMain.handle('ocr:ownWindowRects', async (e, { frameWidth, frameHeight } = {}) => {
+  const own = await translateOverlay.ownWindowFrameRects(frameWidth, frameHeight).catch(() => [])
+  let above = []
+  try { above = await translateOverlay.occluderFrameRects(frameWidth, frameHeight) } catch (err) { console.warn('[ocr] windows above VRChat:', err.message) }
+  return [...own, ...above]
+})
 // VRC+ gifts read off the screen by OCR -> HUD card.
 let hudGiftSeq = 0
 ipcMain.handle('hud:gift', (e, g = {}) => {
@@ -1698,11 +2203,41 @@ ipcMain.handle('hud:translation', (e, t = {}) => {
 /* ------------------------------------------------------------------ */
 ipcMain.handle('i18n:languages', () => i18n.listLanguages())
 ipcMain.handle('i18n:strings', (e, lang) => i18n.getStrings(lang))
+ipcMain.handle('i18n:phrases', (e, lang) => i18n.getPhrases(lang))
 
 /* ------------------------------------------------------------------ */
 /* Text-to-speech (SAPI / TikTok / ElevenLabs / self-hosted)           */
 /* ------------------------------------------------------------------ */
 ipcMain.handle('tts:speak', (e, opts) => speak(opts))
+// RVC voice conversion for TTS output (rvc-python API server). See modules/ai/rvcClient.js.
+let rvcClient = null
+const getRvc = () => rvcClient || (rvcClient = require('./modules/ai/rvcClient').createRvcClient())
+ipcMain.handle('rvc:models', async (e, endpoint) => { try { return { ok: true, models: await getRvc().listModels(endpoint) } } catch (err) { return { ok: false, error: err.message, models: [] } } })
+ipcMain.handle('rvc:convert', async (e, opts = {}) => { try { return { ok: true, ...(await getRvc().convert(opts)) } } catch (err) { return { ok: false, error: err.message } } })
+// Speaker names an xtts-api-server has, for the XTTS Speaker box. Only http(s) URLs.
+ipcMain.handle('tts:xttsSpeakers', async (e, endpoint) => {
+  try {
+    const u = new URL(String(endpoint || 'http://localhost:8020'))
+    if (!/^https?:$/.test(u.protocol)) throw new Error('Server URL must start with http:// or https://')
+    return { ok: true, speakers: await require('./modules/ai/ttsProviders').listXttsSpeakers(u.href) }
+  } catch (err) { return { ok: false, error: err.message, speakers: [] } }
+})
+// Edge voices an openai-edge-tts server offers, for its Voice box.
+ipcMain.handle('tts:edgeVoices', async (e, { endpoint, apiKey } = {}) => {
+  try {
+    const u = new URL(String(endpoint || 'http://localhost:5050'))
+    if (!/^https?:$/.test(u.protocol)) throw new Error('Server URL must start with http:// or https://')
+    return { ok: true, voices: await require('./modules/ai/ttsProviders').listEdgeTtsVoices(u.href, apiKey) }
+  } catch (err) { return { ok: false, error: err.message, voices: [] } }
+})
+// VoiceStudio voice profiles + installed engines, for its Voice / Engine boxes.
+ipcMain.handle('tts:voiceStudioLists', async (e, { endpoint, apiKey } = {}) => {
+  try {
+    const u = new URL(String(endpoint || 'http://localhost:3900'))
+    if (!/^https?:$/.test(u.protocol)) throw new Error('Server URL must start with http:// or https://')
+    return { ok: true, ...(await require('./modules/ai/ttsProviders').listVoiceStudio(u.href, apiKey)) }
+  } catch (err) { return { ok: false, error: err.message, voices: [], engines: [] } }
+})
 ipcMain.handle('tts:streamElementsVoices', async () => { try { return { ok: true, voices: await listStreamElementsVoices() } } catch (err) { return { ok: false, error: err.message, voices: [] } } })
 ipcMain.handle('tts:providers', () => TTS_PROVIDERS)
 ipcMain.handle('tts:sapiVoices', () => listSapiVoices())
@@ -1710,7 +2245,19 @@ ipcMain.handle('tts:sapiVoices', () => listSapiVoices())
 /* ------------------------------------------------------------------ */
 /* Speech-to-text (cloud OpenAI/Groq + local Whisper via transformers) */
 /* ------------------------------------------------------------------ */
-ipcMain.handle('stt:transcribeCloud', (e, opts) => transcribeCloud(opts))
+// Recorded clip (WebM/Opus) -> 16 kHz mono WAV, for speech services that can't read WebM.
+function clipToWav (bytes) {
+  return new Promise((resolve, reject) => {
+    const child = execFile(getFfmpegBinPath(), ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-vn', '-ac', '1', '-ar', '16000', '-f', 's16le', 'pipe:1'],
+      { windowsHide: true, encoding: 'buffer', maxBuffer: 64 * 1024 * 1024, timeout: 30000 }, (err, stdout, stderr) => {
+        if (err) reject(new Error(`Could not convert the clip to WAV: ${String(stderr || '').trim().slice(-200) || err.message}`))
+        else resolve(require('./modules/ai/ttsProviders').pcmToWav(stdout, 16000))
+      })
+    child.stdin.on('error', () => {}) // ffmpeg closing early is reported through the callback
+    child.stdin.end(bytes)
+  })
+}
+ipcMain.handle('stt:transcribeCloud', (e, opts) => transcribeCloud(opts, undefined, { toWav: clipToWav }))
 ipcMain.handle('stt:transcribeLocal', (e, opts) => transcribeLocal({
   ...opts,
   // Functions can't cross the IPC boundary from the renderer, so the
@@ -1806,6 +2353,11 @@ async function detectGpuEncoder () {
 // remux - no re-encoding, negligible CPU/GPU - not a full transcode.
 // Any real transcode that IS needed (webm source, or a stream-copy that
 // failed) prefers a detected GPU encoder before falling back to CPU libx264.
+const savedClips = new Set() // only clips saved this session can be uploaded
+ipcMain.handle('assistant:uploadClip', async (e, { file, webhook, minutes } = {}) => {
+  if (!savedClips.has(file)) throw new Error('Unknown clip')
+  return require('./modules/vrchat/assistant/clipUpload').uploadClip({ file, webhook, minutes, ffmpegPath: getFfmpegBinPath() })
+})
 ipcMain.handle('assistant:saveClip', async (e, { segments } = {}) => {
   if (!Array.isArray(segments) || !segments.length) throw new Error('No clip data was captured')
 
@@ -1859,6 +2411,7 @@ ipcMain.handle('assistant:saveClip', async (e, { segments } = {}) => {
       await transcode()
     }
 
+    savedClips.add(outFile)
     return outFile
   } catch (err) {
     throw new Error(`Could not save clip: ${err.message}`)
@@ -1875,7 +2428,8 @@ ipcMain.handle('oauth:twitchLogin', async (e, { clientId, clientSecret, scopes }
   if (cloudSync.isPaired()) return { ok: false, error: 'Twitch is managed by your paired KitsuNexus server. Link it on the dashboard.' }
   try {
     const tokens = await loginTwitch(clientId, clientSecret, scopes)
-    return { ok: true, ...tokens }
+    settings.set('oauth.twitch', { ...settings.get('oauth.twitch', {}), token: tokens.accessToken, refreshToken: tokens.refreshToken || '' })
+    return { ok: true, accessToken: secretSettings.standIn('oauth.twitch.token'), refreshToken: tokens.refreshToken ? secretSettings.standIn('oauth.twitch.refreshToken') : '' }
   } catch (err) { return { ok: false, error: err.message } }
 })
 
@@ -1888,7 +2442,11 @@ ipcMain.handle('discord:start', async (e, cfg) => {
   // Always use the server's public default with an offline fallback; never
   // accept an arbitrary renderer-supplied Application ID.
   const discordAppId = await getDiscordAppId(getNekosuneBackendUrl())
-  const r = await startDiscord({ ...(cfg || {}), clientId: discordAppId, oscPort, extraOscTargets: settings.get('extraOscTargets', []) }, s => push('discord:update', s))
+  const r = await startDiscord({ ...(cfg || {}), clientId: discordAppId, oscPort, extraOscTargets: settings.get('extraOscTargets', []) }, ({ accessToken, ...state }) => {
+    // Kept so the next launch doesn't ask Discord again.
+    if (accessToken && accessToken !== settings.get('discord.accessToken')) settings.set('discord.accessToken', accessToken)
+    push('discord:update', { ...state, ...(accessToken ? { accessToken: secretSettings.standIn('discord.accessToken') } : {}) })
+  })
   // Seed the presence with the world we've already detected.
   const w = getVrcWorld()
   setVrcContext(worldPresenceContext(w))
@@ -1899,12 +2457,12 @@ ipcMain.handle('discord:activity', (e, activity) => { updateActivity(activity); 
 // Live VRChat status / world-visibility changes from the Discord card.
 ipcMain.handle('discord:vrc', (e, ctx) => { setVrcContext(ctx || {}); return true })
 ipcMain.handle('discord:live', (e, ctx) => { setVrcContext(ctx || {}); return true }) // { nowPlaying, hrBpm }
-ipcMain.handle('vrc:get', () => getVrcWorld())
+ipcMain.handle('vrc:get', () => worldForWindows(getVrcWorld()))
 
 /* ------------------------------------------------------------------ */
 /* Discord identity login (official bot + Activity status push)        */
 /* ------------------------------------------------------------------ */
-// Called when statusPush gets a 401 back — the session token is dead and will never start
+// Called when statusPush gets a 401 back - the session token is dead and will never start
 // working again on its own, so clear it and tell the renderer instead of leaving the app
 // silently retrying (and logging "rejected: 401") every 20s until someone notices.
 function handleStatusPushUnauthorized () {
@@ -1927,11 +2485,11 @@ ipcMain.handle('oauth:discordLogout', async () => {
   await stopOfficialBot()
   return true
 })
-// UI-only status check — never sends the session token itself to the renderer.
+// UI-only status check - never sends the session token itself to the renderer.
 ipcMain.handle('oauth:discordLoginStatus', () => !!settings.get('discordSessionToken', ''))
 
 /* ------------------------------------------------------------------ */
-/* VRChat account — auto status detection                              */
+/* VRChat account - auto status detection                              */
 /* ------------------------------------------------------------------ */
 let vrcStatusTimer = null
 async function applyVrcStatus () {
@@ -1947,11 +2505,64 @@ async function applyVrcStatus () {
 function startVrcStatusPoll () { stopVrcStatusPoll(); applyVrcStatus(); vrcStatusTimer = setInterval(applyVrcStatus, 60000) }
 function stopVrcStatusPoll () { if (vrcStatusTimer) { clearInterval(vrcStatusTimer); vrcStatusTimer = null } }
 
-ipcMain.handle('vrchat:login', async (e, { username, password }) => { const r = await vrchatApi.login(username, password); if (r && r.ok && !r.needs2fa) pipeline.start(); return r })
-ipcMain.handle('vrchat:verify2fa', async (e, { code, method }) => { const r = await vrchatApi.verify2fa(code, method); if (r && r.ok) pipeline.start(); return r })
+// Friend changes are found by comparing with a saved list, which belongs to one account.
+function claimFriendSnapshot (userId) {
+  if (!userId) return
+  const owner = settings.get('friendSnapshotOwner', '')
+  if (owner && owner !== userId) { friendFeed.reset(); lastFriendDiff = 0 }
+  if (owner !== userId) settings.set('friendSnapshotOwner', userId)
+}
+function onVrchatLogin (r) {
+  if (!r || !r.ok || r.needs2fa || !r.user) return r
+  claimFriendSnapshot(r.user.id)
+  useAccountSettings(settings, r.user.id)
+  vrchatAccounts.refreshSaved()
+  pipeline.start()
+  if (notifTimer) startNotifPoll() // this account's notifications now, not in a minute
+  return r
+}
+function beforeVrchatAccountChange () {
+  if (mainWindow && !mainWindow.isDestroyed()) imageUploads.discard(mainWindow.webContents.id)
+  groupModeration.stop()
+  pipeline.stop()
+  vrchatApi.clearAccountData()
+  if (gamelog.isReady()) { gamelog.reconcileNotifs([]); push('notif:update') }
+}
+const vrchatAccounts = createAccounts({
+  settings,
+  core: vrchatClient,
+  api: vrchatApi,
+  encryptionAvailable: () => { try { return safeStorage.isEncryptionAvailable() } catch (_) { return false } },
+  protect: protectSecret,
+  unprotect: unprotectSecret
+})
+const groupModeration = createGroupModeration({ core: vrchatClient, onProgress: p => push('vrchat:groupModProgress', p) })
+ipcMain.handle('vrchat:login', async (e, { username, password }) => onVrchatLogin(await vrchatApi.login(username, password)))
+ipcMain.handle('vrchat:verify2fa', async (e, { code, method }) => onVrchatLogin(await vrchatApi.verify2fa(code, method)))
+ipcMain.handle('vrchat:accounts', () => vrchatAccounts.list())
+ipcMain.handle('vrchat:accountSave', () => vrchatAccounts.saveCurrent())
+ipcMain.handle('vrchat:accountForget', (e, id) => vrchatAccounts.forget(String(id || '')))
+ipcMain.handle('vrchat:accountSwitch', async (e, id) => {
+  const r = await vrchatAccounts.switchTo(String(id || ''), beforeVrchatAccountChange)
+  if (r.ok) return onVrchatLogin(r)
+  if (r.restored) pipeline.start()
+  return r
+})
+// Keep this login saved and go back to the login form for another account.
+ipcMain.handle('vrchat:accountAdd', async () => {
+  const r = await vrchatAccounts.saveCurrent()
+  if (!r.ok) return r
+  beforeVrchatAccountChange(); stopVrcStatusPoll(); vrchatApi.logout()
+  return vrchatAccounts.list()
+})
+ipcMain.handle('vrchat:groupAccess', (e, groupId) => groupModeration.access(groupId))
+ipcMain.handle('vrchat:groupModList', (e, { groupId, what, offset } = {}) => groupModeration.list(groupId, what, offset))
+ipcMain.handle('vrchat:groupModAct', (e, request) => groupModeration.act(request))
+ipcMain.handle('vrchat:groupModStop', () => groupModeration.stop())
 ipcMain.handle('vrchat:status', () => vrchatApi.fetchUser())
 ipcMain.handle('vrchat:isLoggedIn', () => vrchatApi.isLoggedIn())
-ipcMain.handle('vrchat:logout', () => { if (mainWindow && !mainWindow.isDestroyed()) imageUploads.discard(mainWindow.webContents.id); pipeline.stop(); vrchatApi.logout(); stopVrcStatusPoll(); return true })
+// Logging out also removes this account from the saved ones: no login is left behind.
+ipcMain.handle('vrchat:logout', () => { const id = vrchatClient.getCurrentUserId(); beforeVrchatAccountChange(); vrchatApi.logout(); if (id) vrchatAccounts.forget(id); stopVrcStatusPoll(); return true })
 historyHandle('feed:list', (e, opts) => gamelog.listFeed(opts || {}), true)
 
 /* VRChat server status (status.vrchat.com): banner on Home + an alert when it
@@ -1962,7 +2573,7 @@ const vrcServerStatus = createServerStatus({
     if (!settings.get('vrcServerStatusAlerts', true)) return
     const mode = settings.get('tonNotifyMode', 'auto')
     const what = [...cur.components, ...cur.incidents].slice(0, 4).join(', ')
-    if (!cur.ok && (!prev || prev.ok || prev.indicator !== cur.indicator)) vrNotify.notify('⚠️ VRChat service issue', `${cur.description}${what ? ' — ' + what : ''}`, mode).catch(() => {})
+    if (!cur.ok && (!prev || prev.ok || prev.indicator !== cur.indicator)) vrNotify.notify('⚠️ VRChat service issue', `${cur.description}${what ? ' - ' + what : ''}`, mode).catch(() => {})
     else if (cur.ok && prev && !prev.ok) vrNotify.notify('✅ VRChat is back to normal', 'All Systems Operational', mode).catch(() => {})
   }
 })
@@ -2022,6 +2633,13 @@ async function startTracking () {
     // Kinect as the body source: no webcam pose model needed
     if (cfg.body && cfg.bodySource !== 'kinect') models.pose = store.load('pose')
   } catch (err) { return { ok: false, error: err.code === 'ENOENT' ? 'Download the tracking models first' : err.message, needModels: true } }
+  // The tongue model is an extra: without it, or if it can't be read, the rest still runs.
+  if (cfg.face && cfg.tongue && store.status().tongue.ready) {
+    try {
+      models.tongue = store.load('tongue')
+      models.ortWasm = await fs.promises.readFile(path.join(__dirname, 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm'))
+    } catch (err) { delete models.tongue; console.warn('tongue tracking:', err.message) }
+  }
   const kinectBody = !!(cfg.body && cfg.bodySource === 'kinect')
   if (!models.face && !models.hand && !models.pose && !kinectBody) return { ok: false, error: 'Turn on face, hand or body tracking first' }
   osc.setOscPort(settings.get('oscPort', 9000))
@@ -2032,7 +2650,7 @@ async function startTracking () {
   // GPU mode only with real hardware acceleration; otherwise MediaPipe's CPU (WASM/XNNPACK)
   // path, which is far faster than the software-emulated GPU.
   if (models.face || models.hand || models.pose) await trackerWin.start({ ...cam, gpu: !!cam.gpu && HW_ACCEL, models, face: !!models.face, hands: !!models.hand, pose: !!models.pose, mirror: cfg.mirror, preview: trackingPreview })
-  else { trackerWin.stop(); trackerState = { state: 'running', note: 'Webcam off — Kinect body only' } }
+  else { trackerWin.stop(); trackerState = { state: 'running', note: 'Webcam off - Kinect body only' } }
   if (kinectBody) getKinect().start({ seated: !!cfg.kinectSeated }).catch(e => console.warn('kinect:', e.message))
   else if (kinect) kinect.stop()
   clearInterval(trackingStatusTimer); trackingStatusTimer = setInterval(pushTrackingStatus, 500)
@@ -2054,7 +2672,7 @@ function stopTracking (opts = {}) {
 ipcMain.handle('tracking:status', () => trackingStatus())
 ipcMain.handle('tracking:start', () => startTracking())
 ipcMain.handle('tracking:stop', () => stopTracking())
-const neededModels = c => [(c.face || c.eyes || c.head) && 'face', c.hands && 'hand', c.body && (c.bodySource === 'kinect' ? (c.kinectSeated ? 'kinect-seated' : 'kinect') : 'pose')].filter(Boolean).join(',')
+const neededModels = c => [(c.face || c.eyes || c.head) && 'face', c.face && c.tongue && 'tongue', c.hands && 'hand', c.body && (c.bodySource === 'kinect' ? (c.kinectSeated ? 'kinect-seated' : 'kinect') : 'pose')].filter(Boolean).join(',')
 ipcMain.handle('tracking:config', async (e, patch = {}) => {
   const before = neededModels(trackingEngine.getConfig())
   const cfg = trackingEngine.setConfig(patch || {})
@@ -2085,9 +2703,29 @@ ipcMain.handle('tracking:camera', async (e, patch = {}) => {
 })
 ipcMain.handle('tracking:preview', (e, on) => { trackingPreview = !!on; trackerWin.update({ preview: trackingPreview }); return true })
 ipcMain.handle('tracking:calibrate', (e, seconds) => { trackingEngine.startCalibration(Math.min(10, Math.max(1, Number(seconds) || 2))); return true })
+// Avatar parameter viewer: listens only while it is switched on.
+let paramMonitor = null; let paramMonitorOff = null
+ipcMain.handle('oscParams:watch', (e, on) => {
+  if (!on) { if (paramMonitorOff) paramMonitorOff(); paramMonitorOff = null; return false }
+  const { findAvatarConfig, findNewestAvatarConfig } = require('./modules/vrchat/tracking/avatarConfig')
+  if (!paramMonitor) paramMonitor = require('./modules/vrchat/osc/oscParamMonitor').createOscParamMonitor({ findAvatarConfig, sendParam: osc.sendParam })
+  if (!paramMonitorOff) {
+    paramMonitorOff = osc.addOscListener((address, args) => paramMonitor.onOsc(address, args))
+    paramMonitor.use(findNewestAvatarConfig())
+  }
+  return true
+})
+ipcMain.handle('oscParams:list', () => paramMonitor ? paramMonitor.list() : { avatar: null, rows: [] })
+ipcMain.handle('oscParams:set', (e, address, value) => {
+  if (!paramMonitor || !paramMonitorOff) return { ok: false, error: 'Start watching first.' }
+  osc.setOscPort(settings.get('oscPort', 9000))
+  return paramMonitor.write(String(address), value)
+})
+ipcMain.handle('tracking:shapes', () => trackingEngine.shapes())
+ipcMain.handle('tracking:calibrateShape', (e, name, what) => trackingEngine.calibrateShape(String(name), String(what)))
 ipcMain.handle('tracking:resetCalibration', () => { trackingEngine.resetCalibration(); return trackingStatus() })
 ipcMain.handle('tracking:reloadAvatar', () => { trackingEngine.loadNewestAvatar(); return trackingStatus() })
-// Unity avatar setup tool (unity/KitsuNexusTracking) — shipped as an extra resource in builds.
+// Unity avatar setup tool (unity/KitsuNexusTracking) - shipped as an extra resource in builds.
 ipcMain.handle('tracking:openUnityTool', async () => {
   const dir = app.isPackaged
     ? path.join(process.resourcesPath, 'unity', 'KitsuNexusTracking')
@@ -2097,14 +2735,15 @@ ipcMain.handle('tracking:openUnityTool', async () => {
   return err ? { ok: false, error: err } : { ok: true, path: dir }
 })
 ipcMain.handle('tracking:downloadModel', async (e, kind) => {
-  if (!['face', 'hand', 'pose'].includes(kind)) return { ok: false, error: 'Unknown model' }
+  if (!Object.hasOwn(TRACKING_MODELS, kind)) return { ok: false, error: 'Unknown model' }
   const r = await getTrackingModels().download(kind, p => push('tracking:modelProgress', { kind, progress: p }))
+  if (r.ok && kind === 'tongue' && trackingRunning) await startTracking() // pick it up right away
   pushTrackingStatus()
   return r
 })
 ipcMain.handle('tracking:importModel', async (e, kind) => {
-  if (!['face', 'hand', 'pose'].includes(kind)) return { ok: false, error: 'Unknown model' }
-  const r = await dialog.showOpenDialog(mainWindow, { title: `Choose ${{ face: 'face_landmarker', hand: 'hand_landmarker', pose: 'pose_landmarker_full' }[kind]}.task`, properties: ['openFile'], filters: [{ name: 'MediaPipe model', extensions: ['task'] }] })
+  if (!Object.hasOwn(TRACKING_MODELS, kind)) return { ok: false, error: 'Unknown model' }
+  const r = await dialog.showOpenDialog(mainWindow, { title: `Choose ${{ face: 'face_landmarker.task', hand: 'hand_landmarker.task', pose: 'pose_landmarker_full.task', tongue: 'tongue_detector.onnx' }[kind]}`, properties: ['openFile'], filters: [{ name: 'Tracking model', extensions: [kind === 'tongue' ? 'onnx' : 'task'] }] })
   if (r.canceled || !r.filePaths[0]) return { ok: false, error: 'cancelled' }
   const res = getTrackingModels().importFile(kind, r.filePaths[0])
   pushTrackingStatus()
@@ -2126,7 +2765,7 @@ ipcMain.handle('autolaunch:add', async () => {
   settings.set('autoLaunchApps', apps)
   return apps
 })
-// Only toggles/options can change here — never the path.
+// Only toggles/options can change here - never the path.
 ipcMain.handle('autolaunch:update', (e, id, patch = {}) => {
   const apps = getAutoLaunchApps().map(a => {
     if (a.id !== id) return a
@@ -2145,6 +2784,7 @@ ipcMain.handle('autolaunch:test', (e, id) => { const a = getAutoLaunchApps().fin
 historyHandle('instances:list', (e, opts) => gamelog.listInstances(opts || {}), true)
 historyHandle('instances:timeline', (e, id) => gamelog.instanceTimeline(id), true)
 // Players you've shared instances with (yourself excluded).
+historyHandle('history:userIdForName', (e, name, at) => gamelog.userIdForName(name, at), true)
 historyHandle('instances:playersMet', (e, opts) => gamelog.playersMet({ ...(opts || {}), excludeName: getVrcWorld().userDisplayName || undefined }), true)
 historyHandle('feed:clear', () => { gamelog.clearFeed(); return true })
 ipcMain.handle('feed:pipelineStatus', () => pipeline.status())
@@ -2152,7 +2792,7 @@ ipcMain.handle('vrchat:autostatus', (e, on) => { if (on) startVrcStatusPoll(); e
 
 /* Friend Den / Event Scout / Pawprints / Auto-Greeter (VRChat API) */
 ipcMain.handle('vrchat:friends', () => vrchatApi.getFriends())
-// Complete friend list (online + offline + reconciled stragglers) — see getAllFriends.
+// Complete friend list (online + offline + reconciled stragglers) - see getAllFriends.
 ipcMain.handle('vrchat:allFriends', () => vrchatApi.getAllFriends())
 ipcMain.handle('vrchat:groups', () => vrchatApi.getMyGroups())
 ipcMain.handle('vrchat:groupEvents', (e, groupId) => vrchatApi.getGroupEvents(groupId))
@@ -2182,7 +2822,7 @@ ipcMain.handle('vrchat:worldName', (e, id) => vrchatApi.getWorldName(id))
 ipcMain.handle('vrchat:group', (e, id) => vrchatApi.getGroup(id))
 ipcMain.handle('vrchat:updateProfile', async (e, fields) => {
   const r = await vrchatApi.updateProfile(fields || {})
-  // Immediately sync Discord RPC when status changes — don't wait for the 60s poll.
+  // Immediately sync Discord RPC when status changes - don't wait for the 60s poll.
   if (r.ok && fields && fields.status) setVrcContext({ vrcStatus: vrchatApi.mapStatus(fields.status) })
   return r
 })
@@ -2198,7 +2838,7 @@ ipcMain.handle('vrchat:unmoderate', (e, { userId, type } = {}) => vrchatApi.unmo
 ipcMain.handle('vrchat:favFriendIds', () => vrchatApi.getFavoriteFriendIds())
 ipcMain.handle('vrchat:favAvatars', () => vrchatApi.getFavoriteAvatars())
 
-// Local Favorites — app-local, independent of VRChat's own favorites API. Can hold
+// Local Favorites - app-local, independent of VRChat's own favorites API. Can hold
 // non-friends and arbitrary notes; see modules/favorites/localFavoritesDb.js.
 favoritesHandle('localfav:list', (e, opts) => localFavoritesDb.list(opts || {}), true)
 favoritesHandle('localfav:add', (e, entry) => localFavoritesDb.add(entry || {}))
@@ -2206,11 +2846,30 @@ favoritesHandle('localfav:update', (e, { id, ...fields } = {}) => localFavorites
 favoritesHandle('localfav:remove', (e, id) => localFavoritesDb.remove(id))
 favoritesHandle('localfav:isFavorited', (e, { type, vrchatId } = {}) => localFavoritesDb.isFavorited(type, vrchatId), true)
 ipcMain.handle('localfav:getPath', () => localFavoritesDb.getPath() || settings.get('favorites.dbPath') || localFavoritesDb.defaultPath(app.getPath('userData')))
+const favoritesFile = () => require('./modules/favorites/favoritesFile')
+// Pasted ids, links or CSV text: adds what isn't there yet, changes nothing that is.
+favoritesHandle('localfav:importIds', (e, { text, collection, avatars } = {}) => {
+  const ids = favoritesFile().parseIds(String(text || '').slice(0, 5e6))
+  const counts = { avatar: 0, world: 0, friend: 0, skipped: 0, needPlus: 0 }
+  for (const { type, vrchatId } of ids) {
+    if (type === 'avatar' && avatars !== true) { counts.needPlus++; continue }
+    if (localFavoritesDb.isFavorited(type, vrchatId)) { counts.skipped++; continue }
+    const r = localFavoritesDb.add({ type, vrchatId, collection: String(collection || '').trim().slice(0, 80) || 'default' })
+    if (r.ok) counts[type]++
+  }
+  return { ok: true, found: ids.length, ...counts }
+})
+favoritesHandle('localfav:check', (e, remove) => {
+  const { bad, duplicates, total } = favoritesFile().check(localFavoritesDb.list())
+  if (remove === true) for (const r of [...bad, ...duplicates]) localFavoritesDb.remove(r.id)
+  return { ok: true, total, removed: remove === true, bad: bad.map(r => ({ type: r.type, id: r.vrchat_id, name: r.display_name })), duplicates: duplicates.map(r => ({ type: r.type, id: r.vrchat_id, name: r.display_name })) }
+})
 favoritesHandle('localfav:export', async () => {
-  const r = await dialog.showSaveDialog({ defaultPath: 'KitsuNexus-local-favorites.json', filters: [{ name: 'JSON', extensions: ['json'] }] })
+  const r = await dialog.showSaveDialog({ defaultPath: 'KitsuNexus-local-favorites.json', filters: [{ name: 'JSON', extensions: ['json'] }, { name: 'CSV (spreadsheet)', extensions: ['csv'] }] })
   if (r.canceled || !r.filePath) return { ok: false, error: 'cancelled' }
   try {
-    fs.writeFileSync(r.filePath, JSON.stringify(localFavoritesDb.exportAll(), null, 2))
+    const csv = /\.csv$/i.test(r.filePath)
+    fs.writeFileSync(r.filePath, csv ? favoritesFile().toCsv(localFavoritesDb.list()) : JSON.stringify(localFavoritesDb.exportAll(), null, 2))
     return { ok: true, path: r.filePath }
   } catch (err) { return { ok: false, error: err.message } }
 })
@@ -2233,14 +2892,17 @@ favoritesHandle('localfav:import', async () => {
     return localFavoritesDb.importAll(data)
   } catch (err) { return { ok: false, error: err.message } }
 })
-// Cloud Sync — optional, opt-in sync of Local Favorites against a self-hosted
+// Cloud Sync - optional, opt-in sync of Local Favorites against a self-hosted
 // kitsunexus-server instance. See modules/favorites/cloudSync.js.
 ipcMain.handle('cloudsync:status', () => cloudSync.status())
 ipcMain.handle('cloudsync:startPairing', (e, { baseUrl, deviceName } = {}) => cloudSync.startPairing(baseUrl, deviceName))
 ipcMain.handle('cloudsync:pollPairing', async () => {
   const result = await cloudSync.pollPairing()
   if (result.paired) {
+    kitsunexusSafety.refresh({ force: true }).catch(() => {})
     avatarRelay.reconcile()
+    chatClient.reconcile()
+    addons.refresh()
     stopTwitch()
     twitchInteractive.stop(false)
     await syncTwitchFromServer()
@@ -2249,7 +2911,11 @@ ipcMain.handle('cloudsync:pollPairing', async () => {
 })
 ipcMain.handle('cloudsync:disconnect', () => {
   const result = cloudSync.disconnect()
+  settings.set('chat.enabled', false) // another server is another chat
+  staffRecognition.reset(); ranks.setStaffPoints(0)
   avatarRelay.reconcile()
+  chatClient.reconcile()
+  addons.refresh()
   clearServerTwitch()
   return result
 })
@@ -2257,6 +2923,10 @@ ipcMain.handle('cloudsync:setEnabled', (e, enabled) => cloudSync.setEnabled(enab
 ipcMain.handle('cloudsync:syncNow', () => cloudSync.syncNow())
 ipcMain.handle('cloudsync:setHistoryEnabled', (e, enabled) => cloudSync.setHistoryEnabled(enabled))
 ipcMain.handle('cloudsync:syncHistoryNow', () => cloudSync.syncWorldHistory())
+ipcMain.handle('tonCloud:status', () => tonCloud.status())
+ipcMain.handle('tonCloud:setEnabled', (e, on) => { tonCloud.setEnabled(!!on); return on ? tonCloud.sync() : { ok: true } })
+ipcMain.handle('tonCloud:sync', () => tonCloud.sync())
+ipcMain.handle('tonCloud:restore', () => { tonCloud.setEnabled(true); return tonCloud.restore() })
 ipcMain.handle('cloudsync:isOwner', () => cloudSync.isOwner())
 ipcMain.handle('cloudsync:refreshMe', () => cloudSync.refreshMe())
 
@@ -2281,6 +2951,18 @@ function clearServerTwitch () {
   push('twitch:update', { connected: false, followers: 0 })
   push('oscApps:twitchInteractiveUpdate', twitchInteractive.getState())
   push('cloudsync:twitchUpdate', { connected: false })
+}
+// Twitch renews its access token while running: keep the new pair here, not in the page.
+// Only if the saved token is still the one in use: you may have logged in again, or forgotten it.
+let twitchTokenInUse = ''
+function emitLocalTwitchUpdate (state) {
+  const { token, refreshToken, ...publicState } = state
+  const saved = settings.get('oauth.twitch', {})
+  if (token && token !== twitchTokenInUse) {
+    if (twitchTokenInUse && saved.token === twitchTokenInUse) settings.set('oauth.twitch', { ...saved, token, refreshToken: refreshToken || saved.refreshToken || '' })
+    twitchTokenInUse = token
+  }
+  push('twitch:update', publicState)
 }
 function emitServerTwitchUpdate (state) {
   const { token, refreshToken, ...publicState } = state
@@ -2374,8 +3056,19 @@ ipcMain.handle('vrchat:moderations', () => vrchatApi.getModerations())
 ipcMain.handle('vrchat:inventory', (e, tag) => vrchatApi.getInventory(tag))
 ipcMain.handle('vrchat:prints', () => vrchatApi.getPrints())
 ipcMain.handle('vrchat:image', (e, url) => vrchatApi.imageData(url))
-ipcMain.handle('avatars:search', (e, { url, query, page } = {}) => avatarDb.search(url, query, page))
-ipcMain.handle('avatars:defaultProviders', () => avatarDb.DEFAULT_PROVIDERS)
+const avatarSources = () => [...avatarDb.DEFAULT_PROVIDERS, ...avatarDb.customProviders(settings.get('avatarProviders', []))]
+ipcMain.handle('avatars:search', (e, { sources, query, page } = {}) => avatarSearch.search(avatarSources().filter(p => Array.isArray(sources) && sources.includes(p.id)), query, page))
+ipcMain.handle('avatars:sources', () => avatarSources().map(({ id, name, site, custom }) => ({ id, name, site: site || '', custom: !!custom })))
+ipcMain.handle('avatars:addSource', (e, url) => {
+  const address = String(url || '').trim()
+  const error = avatarDb.providerProblem(address)
+  if (error) return { ok: false, error }
+  const saved = settings.get('avatarProviders', [])
+  const list = Array.isArray(saved) ? saved : []
+  if (!list.some(p => p && p.url === address)) settings.set('avatarProviders', [...list, { name: new URL(address.replace('{query}', 'x').replace('{page}', '1')).hostname, url: address }])
+  return { ok: true, id: 'custom:' + address }
+})
+ipcMain.handle('avatars:removeSource', (e, id) => { settings.set('avatarProviders', settings.get('avatarProviders', []).filter(p => p && 'custom:' + p.url !== id)); return true })
 ipcMain.handle('app:setAutoRejoin', (e, on) => { crashGuard.setEnabled(!!on); settings.set('autoRejoin', !!on); return true })
 ipcMain.handle('pawprints:list', () => pawprints.list())
 ipcMain.handle('pawprints:clear', () => { pawprints.clear(); return true })
@@ -2391,16 +3084,26 @@ let lastWorldIdLogged = ''
 // type (for privacy), player count + world capacity (party "N of M") and
 // VR/Desktop mode. Capacity needs the VRChat API (only fetched when logged in);
 // VR mode is read from VRChat.exe's command line once per instance.
-const _presenceWorld = { worldId: '', capacity: 0, platformFor: '', platform: '' }
+// `occupants` = everyone in this world across all its instances (VRChat API), for the chatbox
+// {worldtotal} token; refreshed every 5 minutes while you stay (getWorld is cached for 5 min).
+const _presenceWorld = { worldId: '', capacity: 0, occupants: 0, fetchedAt: 0, platformFor: '', platform: '' }
+const WORLD_STATS_REFRESH_MS = 5 * 60 * 1000
+// World state plus the API-only numbers, as sent to windows ('vrc:world').
+function worldForWindows (w) { return { ...w, capacity: w.inWorld ? _presenceWorld.capacity : 0, worldOccupants: w.inWorld ? _presenceWorld.occupants : 0 } }
 function worldPresenceContext (w) {
   const inst = w.inWorld && w.worldId ? vrchatApi.parseInstance(`${w.worldId}:${w.instanceId}`) : { type: '' }
-  if (w.inWorld && w.worldId && w.worldId !== _presenceWorld.worldId) {
-    _presenceWorld.worldId = w.worldId
-    _presenceWorld.capacity = 0
+  const changed = w.inWorld && w.worldId && w.worldId !== _presenceWorld.worldId
+  if (changed) { _presenceWorld.worldId = w.worldId; _presenceWorld.capacity = 0; _presenceWorld.occupants = 0; _presenceWorld.fetchedAt = 0 }
+  if (w.inWorld && w.worldId && Date.now() - _presenceWorld.fetchedAt > WORLD_STATS_REFRESH_MS) {
+    _presenceWorld.fetchedAt = Date.now()
     const wid = w.worldId
     Promise.resolve(vrchatApi.isLoggedIn()).then(ok => ok ? vrchatApi.getWorld(wid) : null).then(r => {
-      if (r && r.ok && _presenceWorld.worldId === wid) { _presenceWorld.capacity = Number(r.world.capacity) || 0; setVrcContext({ capacity: _presenceWorld.capacity }) }
-    }).catch(() => {})
+      if (!r || !r.ok || _presenceWorld.worldId !== wid) return
+      _presenceWorld.capacity = Number(r.world.capacity) || 0
+      _presenceWorld.occupants = Number(r.world.occupants) || 0
+      setVrcContext({ capacity: _presenceWorld.capacity })
+      push('vrc:world', worldForWindows(getVrcWorld()))
+    }).catch(() => { _presenceWorld.fetchedAt = 0 })
   }
   const location = w.inWorld ? `${w.worldId}:${w.instanceId}` : ''
   if (location && location !== _presenceWorld.platformFor) {
@@ -2447,7 +3150,8 @@ function logWorldDiff (w) {
 const friendAlerts = createFriendAlerts({
   getConfig: () => settings.get('friendAlerts', {}),
   getMyLocation: () => { const w = getVrcWorld(); return (w.inWorld && w.worldId && w.instanceId) ? `${w.worldId}:${w.instanceId}` : '' },
-  notify: alert => {
+  notify: raised => {
+    const alert = { ...raised, title: alertText(raised.title), body: alertText(raised.body) }
     push('friend:alert', alert)
     if (alert.hud) hudWindow.broadcast({ friendAlert: { id: alert.id, at: alert.at, kind: alert.kind, name: alert.name, detail: alert.body } })
     // Native Windows toast, unless the app window is already in front.
@@ -2494,8 +3198,10 @@ async function pollFriendDiff () {
   // causing spurious unfriend/refriend events. getAllFriends() reconciles against the
   // authoritative auth/user.friends id array so the list is stable and complete.
   vrchatApi.invalidate('friends:all')
+  const epoch = vrchatClient.accountEpoch()
   const r = await vrchatApi.getAllFriends()
-  if (!r.ok) return
+  if (!r.ok || epoch !== vrchatClient.accountEpoch()) return
+  claimFriendSnapshot(vrchatClient.getCurrentUserId())
   friendFeed.reconcile(r.friends || [])
   // Make sure the live feed is up once we know we're logged in.
   if (pipeline.status() === 'stopped' || pipeline.status() === 'auth-failed') pipeline.start()
@@ -2505,6 +3211,11 @@ function stopFriendDiff () { if (friendDiffTimer) { clearInterval(friendDiffTime
 
 ipcMain.handle('vrchat:apiStats', () => vrchatApi.getApiStats())
 historyHandle('history:list', (e, opts) => gamelog.list(opts || {}), true)
+historyHandle('history:keepDays', (e, days) => {
+  const n = [0, 30, 90, 180, 365].includes(Number(days)) ? Number(days) : 0
+  settings.set('historyKeepDays', n)
+  return gamelog.pruneOlderThan(n)
+})
 historyHandle('history:clear', () => { gamelog.clear(); return true })
 historyHandle('history:log', (e, { type, name, detail, world } = {}) => { gamelog.log(type, name, detail, world); return true })
 historyHandle('history:importVrcx', (e, customPath) => {
@@ -2513,7 +3224,7 @@ historyHandle('history:importVrcx', (e, customPath) => {
 })
 
 /* ------------------------------------------------------------------ */
-/* Auto-Greeter — auto-accept friend requests                          */
+/* Auto-Greeter - auto-accept friend requests                          */
 /* ------------------------------------------------------------------ */
 let greeterTimer = null
 let greeterCfg = { enabled: false, mode: 'all', allow: [] }
@@ -2544,7 +3255,7 @@ ipcMain.handle('greeter:set', (e, cfg = {}) => {
 ipcMain.handle('app:launchVRChat', () => { shell.openExternal('steam://rungameid/438100'); return true })
 
 /* ------------------------------------------------------------------ */
-/* VRChat Quick Launch — multi-profile simultaneous VRChat launching   */
+/* VRChat Quick Launch - multi-profile simultaneous VRChat launching   */
 /* ------------------------------------------------------------------ */
 // A manually-set path (via Browse) always wins; otherwise auto-detect via
 // the registered "vrchat" protocol handler (see quickLaunch.js) each time,
@@ -2591,7 +3302,7 @@ ipcMain.handle('quickLaunch:browseExe', async () => {
 ipcMain.handle('quickLaunch:launch', async (e, { profile, instanceInfo } = {}) => {
   try {
     const exePath = await resolveQuickLaunchExe()
-    if (!exePath) throw new Error('VRChat executable not found — set the path in Quick Launch first.')
+    if (!exePath) throw new Error('VRChat executable not found - set the path in Quick Launch first.')
     const uri = await buildQuickLaunchInstanceUri(instanceInfo)
     const result = quickLaunch.launch(exePath, profile, uri)
     return { ok: true, ...result }
@@ -2603,7 +3314,7 @@ ipcMain.handle('quickLaunch:launch', async (e, { profile, instanceInfo } = {}) =
 ipcMain.handle('quickLaunch:launchAll', async (e, { profiles, instanceInfo } = {}) => {
   try {
     const exePath = await resolveQuickLaunchExe()
-    if (!exePath) throw new Error('VRChat executable not found — set the path in Quick Launch first.')
+    if (!exePath) throw new Error('VRChat executable not found - set the path in Quick Launch first.')
     // Resolved once so every selected profile in this batch joins the same
     // instance, rather than each spawning its own fresh Create-mode instance.
     const uri = await buildQuickLaunchInstanceUri(instanceInfo)
@@ -2649,7 +3360,7 @@ function qlAutoTileWhenReady (expected) {
 ipcMain.handle('quickLaunch:tile', () => qlTileNow())
 ipcMain.handle('quickLaunch:displays', () => {
   const { screen } = require('electron')
-  return screen.getAllDisplays().map((d, i) => ({ index: i, label: `${d.label || 'Display ' + (i + 1)} — ${d.size.width}×${d.size.height}${d.id === screen.getPrimaryDisplay().id ? ' (main)' : ''}` }))
+  return screen.getAllDisplays().map((d, i) => ({ index: i, label: `${d.label || 'Display ' + (i + 1)} - ${d.size.width}×${d.size.height}${d.id === screen.getPrimaryDisplay().id ? ' (main)' : ''}` }))
 })
 
 /* ------------------------------------------------------------------ */
@@ -2747,25 +3458,132 @@ ipcMain.handle('apps:launch', (e, { paths, withVrchat } = {}) => {
 })
 
 // Data export / import (settings + history) via file dialogs.
-historyHandle('data:export', async () => {
+async function exportableFavorites () {
+  const file = settings.get('favorites.dbPath') || localFavoritesDb.defaultPath(app.getPath('userData'))
+  if (!localFavoritesDb.isReady() && !fs.existsSync(file) && !fs.existsSync(file + '.bak')) return []
+  await localFavoritesDb.ensure()
+  return localFavoritesDb.list()
+}
+historyHandle('data:export', async (e, { includeSecrets = false } = {}) => {
   const r = await dialog.showSaveDialog({ defaultPath: 'KitsuNexus-backup.json', filters: [{ name: 'JSON', extensions: ['json'] }] })
   if (r.canceled || !r.filePath) return { ok: false, error: 'cancelled' }
   try {
-    fs.writeFileSync(r.filePath, JSON.stringify({ settings: settings.all(), history: gamelog.list({ limit: 5000 }) }, null, 2))
-    return { ok: true, path: r.filePath }
+    const { file, removed } = settingsBackup.createBackup(settings.all(), gamelog.exportEvents(), { favorites: await exportableFavorites(), includeSecrets: includeSecrets === true, appVersion: app.getVersion() })
+    fs.writeFileSync(r.filePath, JSON.stringify(file, null, 2))
+    return { ok: true, path: r.filePath, leftOut: removed.length }
   } catch (err) { return { ok: false, error: err.message } }
 })
+// Import in two steps: read the file and say what would change, then apply it.
+let pendingRestore = null
+const restoreUndoPath = () => path.join(app.getPath('userData'), 'before-restore.bin')
 ipcMain.handle('data:import', async () => {
+  pendingRestore = null
   const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] })
   if (r.canceled || !r.filePaths[0]) return { ok: false, error: 'cancelled' }
   try {
-    const data = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8'))
-    if (data.settings) {
-      settings.importAll(data.settings)
-      if (settings.get('oauth.twitch', {})?.serverManaged) settings.set('oauth.twitch', {})
-      clearServerTwitch()
+    const backup = settingsBackup.readBackup(fs.readFileSync(r.filePaths[0], 'utf8'))
+    const plan = settingsBackup.planRestore(settings.all(), backup.settings)
+    pendingRestore = backup
+    return { ok: true, createdAt: backup.createdAt, changed: plan.changed, favorites: backup.favorites.length, history: backup.history.length }
+  } catch (err) { return { ok: false, error: err.message } }
+})
+// Each top-level setting is replaced whole. Keys are escaped because set() reads dots as a path.
+const escapeKey = k => k.replace(/\./g, '\\.')
+const applySettings = values => { for (const [k, v] of Object.entries(values)) { if (v === undefined) settings.delete(escapeKey(k)); else settings.set(escapeKey(k), v) } }
+ipcMain.handle('data:importApply', async () => {
+  if (!pendingRestore) return { ok: false, error: 'Choose a backup file first' }
+  const { settings: incoming, favorites, history } = pendingRestore; pendingRestore = null
+  const before = settings.all()
+  const { next, changed } = settingsBackup.planRestore(before, incoming)
+  const old = Object.fromEntries(changed.map(k => [k, before[k]]))
+  try {
+    // The undo copy stays on this PC and is encrypted, because it can hold API keys.
+    if (changed.length) fs.writeFileSync(restoreUndoPath(), protectSecret(JSON.stringify({ values: old, added: changed.filter(k => before[k] === undefined) })))
+    applySettings(next)
+    settings.flush()
+    let added = 0
+    if (favorites.length) {
+      await localFavoritesDb.ensure()
+      added = localFavoritesDb.importAll({ favorites }).imported || 0
     }
+    let events = 0
+    if (history.length) { await gamelog.ensure(); events = gamelog.importEvents(history) }
+    return { ok: true, changed: changed.length, favorites: added, history: events }
+  } catch (err) { applySettings(old); return { ok: false, error: err.message } }
+})
+ipcMain.handle('data:undoInfo', () => fs.existsSync(restoreUndoPath()))
+ipcMain.handle('data:importUndo', () => {
+  try {
+    const undo = JSON.parse(unprotectSecret(fs.readFileSync(restoreUndoPath(), 'utf8')))
+    applySettings(undo.values)
+    applySettings(Object.fromEntries(undo.added.map(k => [k, undefined])))
+    settings.flush()
+    fs.unlinkSync(restoreUndoPath())
     return { ok: true }
+  } catch (err) { return { ok: false, error: err.code === 'ENOENT' ? 'There is no import to undo' : err.message } }
+})
+
+// Custom widgets (modules/widgets): other people's HTML in locked-down windows.
+let customWidgets = null
+function createCustomWidgets () {
+  const { session, net } = require('electron')
+  return require('./modules/widgets/widgetWindows').createWidgets({
+    BrowserWindow, session, net, settings, hud: hudWindow, root: path.join(app.getPath('userData'), 'widgets'), example: path.join(__dirname, 'modules/widgets/example'), onChange: () => push('widgets:update')
+  })
+}
+ipcMain.handle('widgets:list', () => customWidgets ? customWidgets.list() : [])
+ipcMain.handle('widgets:set', (e, { id, on, hash } = {}) => customWidgets ? customWidgets.set(id, { on: on === true, hash }) : { ok: false, error: 'Still starting' })
+ipcMain.handle('widgets:addExample', () => { try { return customWidgets.addExample() } catch (err) { return { ok: false, error: err.message } } })
+ipcMain.handle('widgets:openFolder', async () => { fs.mkdirSync(customWidgets.root, { recursive: true }); return (await shell.openPath(customWidgets.root)) === '' })
+
+// Share packs (modules/backup/sharePack.js): signed, data only.
+const sharePack = () => require('./modules/backup/sharePack')
+let openPack = null
+function packKey () {
+  const saved = unprotectSecret(settings.get('sharePackSignKey', ''))
+  if (saved) return saved
+  const key = sharePack().createKey()
+  settings.set('sharePackSignKey', protectSecret(key))
+  return key
+}
+ipcMain.handle('pack:kinds', () => Object.entries(sharePack().KINDS).map(([id, k]) => ({ id, label: k.label })))
+ipcMain.handle('pack:export', async (e, { title, author, kinds } = {}) => {
+  try {
+    const text = sharePack().createPack({ title, author, kinds: Array.isArray(kinds) ? kinds : [], source: { settings, favorites: await exportableFavorites() }, privateKey: packKey() })
+    const r = await dialog.showSaveDialog({ defaultPath: 'KitsuNexus-share.knpack', filters: [{ name: 'KitsuNexus share pack', extensions: ['knpack'] }] })
+    if (r.canceled || !r.filePath) return { ok: false, error: 'cancelled' }
+    fs.writeFileSync(r.filePath, text)
+    return { ok: true, path: r.filePath }
+  } catch (err) { return { ok: false, error: err.message } }
+})
+ipcMain.handle('pack:open', async () => {
+  openPack = null
+  const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'KitsuNexus share pack', extensions: ['knpack'] }] })
+  if (r.canceled || !r.filePaths[0]) return { ok: false, error: 'cancelled' }
+  try {
+    if (fs.statSync(r.filePaths[0]).size > 2e6) throw new Error('This file is too big to be a share pack')
+    const pack = sharePack().readPack(fs.readFileSync(r.filePaths[0], 'utf8'))
+    openPack = pack
+    const known = settings.get('sharePackSigners', {})[pack.signer]
+    return { ok: true, title: pack.title, author: pack.author, createdAt: pack.createdAt, signer: pack.signer, knownAs: known === undefined ? null : known, parts: sharePack().summary(pack.items) }
+  } catch (err) { return { ok: false, error: err.message } }
+})
+ipcMain.handle('pack:apply', async (e, { kinds, avatars } = {}) => {
+  if (!openPack) return { ok: false, error: 'Open a share pack first' }
+  const pack = openPack; openPack = null
+  const use = (Array.isArray(kinds) ? kinds : []).filter(k => k !== 'avatars' || avatars === true)
+  try {
+    sharePack().applySettings(settings, pack.items, use)
+    let favorites = 0
+    const wanted = [['worlds', 'world'], ['avatars', 'avatar']].filter(([k]) => use.includes(k) && pack.items[k])
+    if (wanted.length) await localFavoritesDb.ensure()
+    for (const [kind, type] of wanted) {
+      for (const x of pack.items[kind]) {
+        if (!localFavoritesDb.isFavorited(type, x.id) && localFavoritesDb.add({ type, vrchatId: x.id, displayName: x.name, collection: pack.title }).ok) favorites++
+      }
+    }
+    settings.set('sharePackSigners', { ...settings.get('sharePackSigners', {}), [pack.signer]: pack.author })
+    return { ok: true, favorites }
   } catch (err) { return { ok: false, error: err.message } }
 })
 
@@ -2776,7 +3594,9 @@ const lastEventByGroup = {}
 async function pollGroupAlerts () {
   if (!vrchatApi.isLoggedIn() || vrchatApi.isRateLimited()) return
   const groups = settings.get('eventGroups', [])
+  const epoch = vrchatClient.accountEpoch()
   for (const gid of groups) {
+    if (epoch !== vrchatClient.accountEpoch()) return // these are the previous account's groups
     const r = await vrchatApi.getGroupPosts(gid)
     if (r.ok && r.posts.length) {
       const newest = r.posts[0]
@@ -2830,11 +3650,13 @@ function notifText (p) {
 }
 async function pollNotifications () {
   if (!vrchatApi.isLoggedIn() || vrchatApi.isRateLimited()) return
+  const epoch = vrchatClient.accountEpoch()
   const r = await vrchatApi.getNotifications()
-  if (!r.ok) return
+  if (!r.ok || epoch !== vrchatClient.accountEpoch()) return
   const historyFile = path.join(app.getPath('userData'), 'KitsuNexus-history.sqlite')
   if (!r.notifications.length && !gamelog.isReady() && !fs.existsSync(historyFile) && !fs.existsSync(historyFile + '.bak')) return
   await gamelog.ensure()
+  if (epoch !== vrchatClient.accountEpoch()) return
   const activeIds = []
   for (const n of r.notifications) {
     const p = parseNotif(n)
@@ -2915,7 +3737,43 @@ ipcMain.handle('soundpad:list', async () => {
 ipcMain.handle('media:key', (e, action) => pressMediaKey(action).then(() => ({ ok: true })).catch(err => ({ ok: false, error: err.message })))
 
 // Photo Relay (VRChat screenshots -> Discord webhook)
-ipcMain.handle('photoRelay:set', (e, cfg) => { photoRelay.start(cfg || {}, s => push('photoRelay:event', s)); return true })
+ipcMain.handle('photoUpload:state', () => photoUploader.state())
+ipcMain.handle('photoUpload:setOptions', (e, o = {}) => {
+  const cur = settings.get('photoUpload', {})
+  const next = { ...cur }
+  for (const k of ['enabled', 'includeMetadata', 'includePlayers']) if (typeof o[k] === 'boolean') next[k] = o[k]
+  settings.set('photoUpload', next)
+  photoUploader.start()
+  return photoUploader.state()
+})
+ipcMain.handle('photoUpload:addDestination', (e, d) => { try { return { ok: true, destination: photoUploader.addDestination(d || {}) } } catch (err) { return { ok: false, error: err.message } } })
+ipcMain.handle('photoUpload:updateDestination', (e, { id, patch } = {}) => { try { return { ok: true, destination: photoUploader.updateDestination(id, patch || {}) } } catch (err) { return { ok: false, error: err.message } } })
+ipcMain.handle('photoUpload:removeDestination', (e, id) => photoUploader.removeDestination(id))
+ipcMain.handle('photoUpload:acceptRules', (e, id) => { try { return { ok: true, destination: photoUploader.acceptRules(id) } } catch (err) { return { ok: false, error: err.message } } })
+ipcMain.handle('photoUpload:test', (e, id) => photoUploader.testDestination(id))
+// Import the standalone uploader's destination (URL and ids only, never its key). Looks in that
+// app's own data folder first, then asks for the file.
+ipcMain.handle('photoUpload:import', async () => {
+  let file = path.join(app.getPath('appData'), 'NekoSuneVR', 'VRCX Image Discord Uploader', 'settings.json')
+  if (!fs.existsSync(file)) {
+    const r = await dialog.showOpenDialog(mainWindow, { title: 'Choose the uploader’s settings.json', properties: ['openFile'], filters: [{ name: 'Uploader settings', extensions: ['json'] }] })
+    if (r.canceled || !r.filePaths[0]) return { ok: false, cancelled: true }
+    file = r.filePaths[0]
+  }
+  try {
+    if ((await fs.promises.stat(file)).size > 20 * 1024 * 1024) throw new Error('That file is too large to be the uploader’s settings')
+    return { ok: true, ...photoUploader.importDestination(await fs.promises.readFile(file, 'utf8')) }
+  } catch (err) { return { ok: false, error: err.message } }
+})
+ipcMain.handle('photoUpload:checkPosted', async (e, files) => {
+  const list = (Array.isArray(files) ? files : []).filter(f => typeof f === 'string' && /\.png$/i.test(f) && screenshotMetadata.isInPhotosDir(f))
+  try { return { ok: true, ...(await photoUploader.checkPosted(list)) } } catch (err) { return { ok: false, posted: {}, errors: [], error: err.message } }
+})
+// Manual upload from the Screenshot Gallery — only files inside the VRChat photos folder.
+ipcMain.handle('photoUpload:uploadFile', async (e, file) => {
+  if (typeof file !== 'string' || !/\.png$/i.test(file) || !screenshotMetadata.isInPhotosDir(file)) return { ok: false, error: 'Only VRChat photos can be uploaded' }
+  try { const entry = await photoUploader.uploadFile(file); return entry ? { ok: entry.success, entry, error: entry.error } : { ok: false, error: 'Nothing was uploaded' } } catch (err) { return { ok: false, error: err.message } }
+})
 
 // Screenshot metadata (VRCX-compatible world/instance/players embedded into new screenshots)
 // Screenshot gallery: list photos with the metadata embedded in them (ours,
@@ -3007,8 +3865,16 @@ ipcMain.handle('app:getLaunchOnLogin', () => {
 /* ------------------------------------------------------------------ */
 /* VR gear battery                                                     */
 /* ------------------------------------------------------------------ */
+const lowBattery = createLowBatteryWatch()
 ipcMain.handle('vr:start', () => {
-  startVrBattery(s => push('vr:update', s))
+  startVrBattery(s => {
+    push('vr:update', s)
+    if (!settings.get('vrBatteryWarn', true)) return
+    for (const d of lowBattery.update(s.devices, Math.min(50, Math.max(5, Number(settings.get('vrBatteryLevel', 20)) || 20)) / 100)) {
+      const name = { hmd: 'Headset', left: 'Left controller', right: 'Right controller', tracker: 'Tracker' }[d.role] || d.name || 'A VR device'
+      Promise.resolve(vrNotify.notify('🔋 Low VR battery', `${name}: ${Math.round(d.battery * 100)}% left`, settings.get('tonNotifyMode', 'auto'))).catch(() => {})
+    }
+  })
   return true
 })
 ipcMain.handle('vr:stop', () => { stopVrBattery(); return true })
@@ -3041,6 +3907,19 @@ async function refreshSelfRank () {
   }
   return payload
 }
+// Staff members of the paired server in your world: a point each, once a day.
+const staffRecognition = require('./modules/ranks/staffRecognition').createStaffRecognition({
+  request: met => cloudSync.staffRecognition(met),
+  getWorld: () => getVrcWorld(),
+  onPoints: (points, added) => {
+    const changed = points !== settings.get('communityRanks.staffPoints', 0)
+    if (changed) settings.set('communityRanks.staffPoints', points)
+    ranks.setStaffPoints(points)
+    if (added) push('ranks:staffMet', added)
+    if (changed) refreshSelfRank().then(r => push('ranks:update', r)).catch(() => {})
+  }
+})
+setInterval(() => { if (ranksCfg().enabled && cloudSync.isPaired()) staffRecognition.tick().catch(err => console.warn('staff recognition:', err.message)) }, 60000).unref()
 // Ensure the store is up when the feature is toggled on at runtime (not just boot).
 async function ensureRanksReady () {
   if (ranks.isReady()) return true

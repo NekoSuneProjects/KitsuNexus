@@ -53,3 +53,24 @@ test('save codes in the first full log read are collected with their log time', 
   assert.equal(got[0].code, code)
   assert.equal(got[0].at, new Date(2026, 5, 13, 9, 56, 5).getTime())
 })
+
+test('rounds in the first full log read keep their log times; only missing ones are added', () => {
+  const { missingRounds, _test } = require('../modules/integrations/ton/tonLogReader')
+  const at = (h, m, s) => new Date(2026, 5, 13, h, m, s).getTime()
+  const line = (time, text) => _test.processLine(`2026.06.13 ${time} Debug      -  ${text}`)
+  _test.takeRounds()
+  _test.setPriming(true)
+  line('10:00:00', 'This round is taking place at Murky (3) and the round type is Classic')
+  line('10:01:30', 'You died.')
+  line('10:02:00', 'Verified Round End')
+  line('10:03:00', 'This round is taking place at Haven (4) and the round type is Fog')
+  line('10:05:00', 'Verified Round End')
+  _test.setPriming(false)
+  const rounds = _test.takeRounds()
+  assert.deepEqual(rounds.map(r => [r.roundType, r.map, r.result, r.durationSec, r.at]), [
+    ['Classic', 'Murky', 'Died', 120, at(10, 2, 0)], ['Fog', 'Haven', 'Survived', 120, at(10, 5, 0)]
+  ])
+  assert.deepEqual(missingRounds(rounds, [at(10, 2, 3)]).map(r => r.roundType), ['Fog'], 'already stored a few seconds later')
+  assert.equal(missingRounds(rounds, []).length, 2)
+  assert.equal(missingRounds(rounds, [], at(10, 4, 0)).length, 1, 'cleared history stays cleared')
+})

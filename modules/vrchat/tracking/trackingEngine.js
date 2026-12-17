@@ -8,17 +8,16 @@
 //   frame -> raw (FoxyFace mapping) -> One Euro filter -> calibration
 //         -> Unified Expressions -> avatar plan -> changed values -> OSC bundles
 
-const fs = require('fs')
-const path = require('path')
 const UE = require('./unifiedExpressions')
 const FT = require('./ftParams')
 const HT = require('./handParams')
 const BT = require('./bodyTracking')
 const { OneEuroBank } = require('./oneEuro')
-const { findAvatarConfig, parseConfig, OSC_DIR } = require('./avatarConfig')
+const { findAvatarConfig, findNewestAvatarConfig } = require('./avatarConfig')
 
 const DEFAULTS = {
   face: true, eyes: true, head: true, hands: true,
+  tongue: true, // only does something once the tongue model is downloaded
   mirror: false, // camera image already mirrored (most webcams aren't)
   intensity: 1, // expression gain
   minCutoff: 1.5, beta: 0.3, // One Euro (FoxyFace-like defaults)
@@ -43,6 +42,7 @@ function createTrackingEngine ({ send, onStatus, loadSettings, saveSettings, now
   const saved = (loadSettings && loadSettings('config')) || {}
   let cfg = { ...DEFAULTS, ...saved, trackerParts: { ...DEFAULTS.trackerParts, ...(saved.trackerParts || {}) } }
   let calibration = (loadSettings && loadSettings('calibration')) || {}
+  let lastRaw = {} // newest camera values, before calibration
   const faceFilter = new OneEuroBank({ minCutoff: cfg.minCutoff, beta: cfg.beta, dCutoff: 1 })
   const handFilter = new OneEuroBank({ minCutoff: cfg.minCutoff, beta: cfg.beta, dCutoff: 1 })
   const poseFilter = new OneEuroBank({ minCutoff: cfg.minCutoff, beta: cfg.beta, dCutoff: 1 })
@@ -69,18 +69,10 @@ function createTrackingEngine ({ send, onStatus, loadSettings, saveSettings, now
   function setAvatar (cfgOrNull) { avatar = cfgOrNull; replan(); emitStatus() }
   function loadAvatarById (id) { setAvatar(findAvatarConfig(id)); return avatar }
 
-  // No /avatar/change seen yet: VRChat rewrites the current avatar's JSON on
-  // load, so the most recently modified config is the best guess.
-  function loadNewestAvatar (dir = OSC_DIR) {
-    let best = null; let bestT = -1
-    try {
-      for (const u of fs.readdirSync(dir)) {
-        const ad = path.join(dir, u, 'Avatars')
-        let files = []; try { files = fs.readdirSync(ad).filter(f => /^avtr_.*\.json$/.test(f)) } catch (_) { continue }
-        for (const f of files) { try { const t = fs.statSync(path.join(ad, f)).mtimeMs; if (t > bestT) { bestT = t; best = path.join(ad, f) } } catch (_) {} }
-      }
-    } catch (_) {}
-    if (best) { try { setAvatar(parseConfig(fs.readFileSync(best, 'utf8'))) } catch (_) {} }
+  // No /avatar/change seen yet: start with the avatar whose config changed last.
+  function loadNewestAvatar (dir) {
+    const newest = findNewestAvatarConfig(dir)
+    if (newest) setAvatar(newest)
     return avatar
   }
 
@@ -113,6 +105,7 @@ function createTrackingEngine ({ send, onStatus, loadSettings, saveSettings, now
       if (frame.face) {
         lastFaceAt = now(); faceActive = true
         const raw = faceFilter.apply(UE.rawFromMediaPipe(frame.face), t)
+        lastRaw = raw
         if (calibrating) collectCalibration(raw)
         const data = UE.toUnified(UE.calibrate(raw, calibration), { intensity: cfg.intensity, mirror: cfg.mirror, face: cfg.face, eyes: cfg.eyes, head: cfg.head })
         msgs.push(...FT.evaluate(facePlan, data, { eyes: cfg.eyes, expressions: cfg.face }))
@@ -193,7 +186,7 @@ function createTrackingEngine ({ send, onStatus, loadSettings, saveSettings, now
       EyeOpenLeft: d.eye.left.openness, EyeOpenRight: d.eye.right.openness,
       BrowUp: (UE.simple(d, 'BrowUpLeft') + UE.simple(d, 'BrowUpRight')) / 2, BrowDown: (UE.simple(d, 'BrowDownLeft') + UE.simple(d, 'BrowDownRight')) / 2,
       Pucker: s.LipPuckerUpperLeft, CheekPuff: s.CheekPuffLeft, EyeX: (d.eye.left.x + d.eye.right.x) / 2, EyeY: (d.eye.left.y + d.eye.right.y) / 2,
-      HeadYaw: d.head.yaw, HeadPitch: d.head.pitch
+      TongueOut: s.TongueOut, HeadYaw: d.head.yaw, HeadPitch: d.head.pitch
     }
   }
 
@@ -207,7 +200,7 @@ function createTrackingEngine ({ send, onStatus, loadSettings, saveSettings, now
     for (const [k, sum] of Object.entries(calibrating.sums)) {
       const mean = sum / n
       const c = UE.CENTERED[k]
-      if (c) { if (c.noCalibration) continue; const half = (c.pos - c.neg) / 2; next[k] = { neg: mean - half, neutral: mean, pos: mean + half } } else if (mean < 0.9) next[k] = { neutral: mean, max: 1 }
+      if (c) { if (c.noCalibration) continue; const half = (c.pos - c.neg) / 2; next[k] = { neg: mean - half, neutral: mean, pos: mean + half } } else if (mean < 0.9) next[k] = { neutral: Math.max(mean, UE.rangeOf(k).neutral), max: Math.max(UE.rangeOf(k).max, mean + 0.1) }
     }
     calibration = next
     if (saveSettings) saveSettings('calibration', calibration)
@@ -216,9 +209,34 @@ function createTrackingEngine ({ send, onStatus, loadSettings, saveSettings, now
   }
   function resetCalibration () { calibration = {}; if (saveSettings) saveSettings('calibration', calibration) }
 
+  // One expression at a time, for faces the camera never sees at 0 or 1:
+  //   'neutral' - what the camera reads now counts as "not doing it"
+  //   'max'     - what it reads now counts as fully done
+  //   'reset'   - back to the default range
+  function shapes () {
+    const lit = UE.calibrate(lastRaw, calibration)
+    return Object.keys(lastRaw).filter(k => !UE.CENTERED[k]).sort().map(name => {
+      const c = { ...UE.rangeOf(name), ...(calibration[name] || {}) }
+      return { name, raw: lastRaw[name], value: lit[name], neutral: c.neutral, max: c.max, custom: !!calibration[name] }
+    })
+  }
+  function calibrateShape (name, what) {
+    if (!Object.hasOwn(lastRaw, name) || UE.CENTERED[name]) return { ok: false, error: 'Show your face to the camera first.' }
+    const c = { ...UE.rangeOf(name), ...(calibration[name] || {}) }
+    if (what === 'neutral') c.neutral = lastRaw[name]
+    else if (what === 'max') c.max = lastRaw[name]
+    else if (what !== 'reset') return { ok: false, error: 'Unknown calibration step.' }
+    if (what !== 'reset' && c.max - c.neutral < 0.05) return { ok: false, error: 'Rest and full are too close together. Make the expression stronger and try again.' }
+    calibration = { ...calibration }
+    if (what === 'reset') delete calibration[name]; else calibration[name] = c
+    if (saveSettings) saveSettings('calibration', calibration)
+    emitStatus()
+    return { ok: true, shapes: shapes() }
+  }
+
   function setConfig (patch = {}) {
     const next = { ...cfg }
-    for (const k of ['face', 'eyes', 'head', 'hands', 'mirror', 'sendAll', 'nativeEyes', 'leaveStatusToggles', 'body', 'bodyTrackers', 'bodyParams', 'jump', 'kinectSeated']) if (typeof patch[k] === 'boolean') next[k] = patch[k]
+    for (const k of ['face', 'eyes', 'head', 'hands', 'tongue', 'mirror', 'sendAll', 'nativeEyes', 'leaveStatusToggles', 'body', 'bodyTrackers', 'bodyParams', 'jump', 'kinectSeated']) if (typeof patch[k] === 'boolean') next[k] = patch[k]
     if (['low', 'medium', 'high'].includes(patch.jumpSensitivity)) next.jumpSensitivity = patch.jumpSensitivity
     if (['camera', 'kinect'].includes(patch.bodySource)) next.bodySource = patch.bodySource
     if (Number.isFinite(patch.height)) next.height = Math.min(2.5, Math.max(1, patch.height))
@@ -257,7 +275,7 @@ function createTrackingEngine ({ send, onStatus, loadSettings, saveSettings, now
   function emitStatus (extra) { if (typeof onStatus === 'function') onStatus(status(extra)) }
 
   replan()
-  return { onFrame, onKinectFrame, onOsc, setAvatar, loadAvatarById, loadNewestAvatar, startCalibration, resetCalibration, setConfig, stop, status, emitStatus, getConfig: () => ({ ...cfg }) }
+  return { onFrame, onKinectFrame, onOsc, setAvatar, loadAvatarById, loadNewestAvatar, startCalibration, resetCalibration, shapes, calibrateShape, setConfig, stop, status, emitStatus, getConfig: () => ({ ...cfg }) }
 }
 
 module.exports = { createTrackingEngine, DEFAULTS }

@@ -1,7 +1,7 @@
 // modules/heartrate/core/analytics.js
 // Persists heart-rate SESSIONS so you can review past activity. A session starts
 // when streaming begins and is saved when it stops, recording duration + avg/min/
-// max/samples. Stored via electron-store (settings). Provider-agnostic — both
+// max/samples. Stored in the app settings (settings.js). Provider-agnostic — both
 // Pulsoid and HypeRate feed the same recorder. Runs in the MAIN process.
 
 const settings = require('../../../settings')

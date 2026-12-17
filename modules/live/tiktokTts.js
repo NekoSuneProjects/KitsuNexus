@@ -10,7 +10,7 @@
 // Different proxies also return the base64 audio under different response
 // field names (`data` vs `audio` vs `audioUrl`) - all three are checked.
 
-const axios = require('axios')
+const axios = require('../diagnostics/lazyAxios')
 
 // Checked 2026-11-27: the weilbyte service moved from tiktok-tts.weilnet.workers.dev
 // (now a 307 redirect) to ottsy.weilbyte.dev, which works. The old

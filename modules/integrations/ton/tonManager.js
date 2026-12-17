@@ -5,7 +5,7 @@
 // it over its local WebSocket API (see tonModule.js); we do not modify the exe.
 // Windows-only (ToNSaveManager is a Windows app). Runs in the MAIN process.
 
-const axios = require('axios')
+const axios = require('../../diagnostics/lazyAxios')
 const fs = require('fs')
 const path = require('path')
 const { spawn, execFile } = require('child_process')
@@ -63,7 +63,7 @@ async function install (url) {
     await killAll()
     await wait(800)
     fs.mkdirSync(baseDir, { recursive: true })
-    const res = await axios.get(url || DOWNLOAD_URL, { responseType: 'arraybuffer', timeout: 600000, maxRedirects: 5, headers: { 'User-Agent': 'KitsuNexus' } })
+    const res = await axios.get(url || DOWNLOAD_URL, { responseType: 'arraybuffer', timeout: 600000, maxRedirects: 5, headers: { 'User-Agent': require('../../diagnostics/userAgent').USER_AGENT } })
     const zipPath = path.join(baseDir, ZIP)
     fs.writeFileSync(zipPath, Buffer.from(res.data))
     await extract(zipPath, baseDir)
@@ -82,7 +82,7 @@ async function install (url) {
 // windowsHide keeps it from stealing focus — it lives in the tray per its own settings).
 async function start () {
   if (process.platform !== 'win32') return { ok: false, error: 'ToNSaveManager is Windows-only.' }
-  if (!fs.existsSync(exePath)) return { ok: false, error: 'Not installed — run Install first.' }
+  if (!fs.existsSync(exePath)) return { ok: false, error: 'Not installed - run Install first.' }
   if (await isRunning()) return { ok: true, already: true }
   try {
     const child = spawn(exePath, [], { cwd: baseDir, detached: true, windowsHide: true, stdio: 'ignore' })

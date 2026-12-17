@@ -166,7 +166,10 @@ function createFriendFeed ({ loadSnapshot, saveSnapshot, onFeed, onFriendLog, re
     save()
   }
 
-  return { handlePipeline, reconcile, get: id => (snap.has(id) ? { ...snap.get(id) } : null), size: () => snap.size, flush: () => { if (typeof saveSnapshot === 'function') saveSnapshot(Object.fromEntries(snap)) } }
+  // Another VRChat account: its friends are a new starting point, not added/removed friends.
+  function reset () { snap.clear(); primed = false; save() }
+
+  return { handlePipeline, reconcile, reset, get: id => (snap.has(id) ? { ...snap.get(id) } : null), size: () => snap.size, flush: () => { if (typeof saveSnapshot === 'function') saveSnapshot(Object.fromEntries(snap)) } }
 }
 
 module.exports = { createFriendFeed, trustLevelFromTags }

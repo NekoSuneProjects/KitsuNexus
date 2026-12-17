@@ -3,9 +3,509 @@
 All notable changes to **KitsuNexus** are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## [1.0.86] - 2026-12-01
+
+### Added
+- **Chat** (three new pages in the side menu): talk with everyone on your paired server in Global Chat, send direct messages, see who is online, and add or remove chat friends. Invite people to your world with one button: they get a card with the world's picture and a Join button. You can appear offline, take direct messages from friends only, block people and report messages. Off until you join, and it needs an updated server.
+- **Chat channels**: Global Chat now has its own channels for announcements, group events, general talk, avatars, worlds, prints and stickers, finding people to play with, and other languages. Each has its own rules, which you see before you write there.
+- **Share in chat**: avatars, worlds, stickers, prints, emoji and gallery pictures, from the chat or straight from their own window, plus a built-in fox sticker pack. Click a picture to see it large, save it or share it on.
+- **More in chat**: group chats for up to 10 people, replies, reactions, an emoji picker, who is typing, profiles with a line about you, a friends list you can choose to show, and finding your VRChat friends by linking your VRChat account.
+- **Pings**: write @Name to call someone. They hear a sound and get a notification on the desktop or in VR (XSOverlay, OVR Toolkit). The sound and the notifications can be turned off.
+- **Group events in chat**: staff can post events from their VRChat groups. Press *Remind me* and the app tells you 10 minutes before one starts.
+- **Chat moderation**: owners, admins and moderators have a badge and can delete messages, mute people, set a slow mode, a notice and the rules of each channel. Everyone else can only delete their own messages. Links that can give away your IP address are refused, and other links show you which site they open first.
+- Names and profile pictures changed on the server's website show up in the app right away.
+- **Community Ranks**: meeting a KitsuNexus staff member in VRChat gives one Staff Recognition point, once per person per day.
+- **Back up Terrors of Nowhere to the cloud** (Settings → Cloud Sync → Sync Terrors of Nowhere): achievements, terrors, maps, items, save codes and rounds are kept on your paired server. After a reset or on a new PC, connect again and they come back. Copy a save code on the website too, under Dashboard → Terrors.
+- **A README with pictures**: an About table, every feature with what it needs, pictures of all 41 pages, and step-by-step guides, including how to hold your hands for the hand frame. Everyone shown in the pictures is made up. The pictures are not part of the installer.
+- **Choose how the chatbox clock looks** (Chatbox tab → Multi-line chatbox → Clock format): 24-hour, 12-hour, or both on the same line, like "22:30 / 10:30 PM". It also applies to `{time}` in your status presets, and `{time24}` and `{time12}` always show that one format.
+- **Tongue tracking with your webcam** (Face, Hands & Body tab): download the small tongue model there once, and avatars made for face tracking stick their tongue out when you do. It needs a tongue that is clearly out; just the tip is not enough. Nothing leaves your PC.
+- **Much more of the app is translated** in German, Spanish, French, Portuguese, Russian, Japanese, Chinese, Korean, Polish, Dutch and Italian: buttons, labels, headings, the main explanations, the setup guides, the questions KitsuNexus asks before it deletes or changes something, group moderation and most status messages ("Invite sent", "Uploading…"). Some longer texts are still English. The translations were not checked by native speakers, so please report odd ones.
+- **More translated in the same 11 languages**: the setup explanations with links and code in them, the avatar parameter lists, many status messages, and the Friends panel.
+- **Avatar Scaling in Quick Access** on Home: one click takes you straight to its card.
+- **New sidebar icons** for Favorites, Friend Feed, AI and Face, Hands & Body, in place of emoji.
+- **The HUD speaks your language too**: the desktop HUD, its separate overlays and the VR panels and wrist bar are translated in the same 11 languages and switch as soon as you change the language in Settings.
+- **Safety and friend alerts in your language**: IP grabber warnings, staff and blocked-player alerts, lobby crash warnings and friend alerts.
+- **Hand frame results in your language**: the cards you see in VR after framing a photo, a translation or a QR code.
+- **Playspace Shift** (Overlay → VR Overlay): press the grip twice, hold it and pull yourself through the world. SteamVR's boundary walls stay where your real walls are. Experimental and not yet tried on a headset; off by default.
+- **SteamVR controller bindings** for the VR overlay: pick your own buttons in SteamVR. Experimental; off by default.
+- **Custom widgets** (HUD page): put your own or someone else's small HTML window on your desktop, showing your world, players, music, heart rate or FPS. Each widget is locked away: no internet, no files, no microphone or camera, and it only sees what you allow. Change its files and KitsuNexus asks again. There is an example to start from.
+- **Push-to-talk voice translation** (Translation tab): hold a key, speak, and your words are translated for the chatbox or read aloud. KitsuNexus asks before it uses your microphone and tells you where the recording goes. It only listens while you hold the key.
+- **Share packs** (Backup card): share chatbox lines, statuses, your theme, worlds and avatars as one signed file. You see what is inside and who signed it before anything is added. Packs can't contain scripts.
+- **FPS on the HUD**: shows VRChat's frame rate if RivaTuner (comes with MSI Afterburner) is running.
+- **Avatar search across several databases at once**, with platform and text filters, ratings and the
+  source of each result. You choose which sites get your search words, and can remove your own sources.
+- **Group moderation: close your group's open instances** to new people. Not tried on a live group yet.
+- **Choose how long history is kept** (History tab → Keep): everything, or the last 1 to 12 months.
+- **Open instances on a world's page**, with player counts and an "Invite me" button.
+- **Typing bubble**: VRChat shows the "…" above your head while you use Live Typing (you can turn it off)
+  and while Speech-to-Text translates for the chatbox.
+- **Copy your VRChat favourites to Local Favorites** without removing them from VRChat.
+- **Restoring a backup brings your history back too.**
+- **VR overlay: move panels with your controller.** Press "Move" on the wrist bar, hold the trigger
+  on a panel and carry it where you want it. Not checked on a real headset yet.
+- **VR overlay: saved layouts.** Save, switch, resize and delete panel layouts under
+  "Panels and saved layouts", also while the overlay is off.
+- **Low-battery warning for VR gear**, once per device at the level you choose. The battery card
+  also shows base stations, lost tracking and whether the headset is on your head.
+- **Avatar parameter viewer** (OSC Log tab): see the live values of your avatar's parameters and
+  change the ones it lets you set.
+- **Translate into up to three languages at once**, sent as "Hello / Bonjour / Hallo". The language
+  can also be changed right under Live Typing.
+- **Face & Hands: adjust single expressions** that never reach full or never quite go away.
+- **Local Favorites**: export as CSV, import a pasted list of IDs or links, and check for repeated
+  or broken entries. They are now part of the settings backup too.
+- **Screen translation labels can be shown on stream.** A new option lets OBS capture them.
+- **Terrors of Nowhere: rounds you played before opening KitsuNexus** are now added to the round
+  history, read from VRChat's log with their real times. Rounds already in the history are skipped.
+- **VR gear battery works without an extra program.** Headset, controller and tracker batteries
+  are read from SteamVR, with a ⚡ while charging. It never starts SteamVR. Not checked on a real
+  headset yet.
+- **Hand frame: pick the frame's colour** for each hand on top.
+- **OSC: "Accept OSC from" setting** (this PC only, or your whole network).
+- **Menu names in 81 more languages.** Home, Quick Launch, Favorites, the group headings and others
+  still showed in English. Native speakers haven't checked them; a few uncertain ones stay English.
+- **VR laser pointer: a short buzz when you click.**
+- **Photo gallery: see what's already posted, and upload several photos at once.** Photos show
+  *✓ posted* when a destination already has them, from this PC's upload history and Nekumi's
+  `/integration/vrchat/v1/check` (only SHA-256 hashes are sent; nothing is posted). *Select
+  photos* lets you pick many, or everything not posted yet, and upload them one after another
+  with a Stop button. Failed photos stay selected. Nekumi compares exact bytes, so a photo changed
+  after it was posted from another PC isn't recognised.
+- **Photo auto-upload: import from the standalone uploader.** Copies the upload URL and server/channel
+  IDs from VRCX Image Discord Uploader's `settings.json` (found automatically, or pick the file).
+  Its key is never read, even from a plain-text backup, so paste the key again with *Change key*.
+- **Desktop HUD: more session and music details.** New *Players here* (joined, left, peak) and *Time in
+  world* tiles; the Session tile adds the instance type and region, and Now Playing adds position,
+  length, source and a progress bar. They also show in the HUD's pop-outs and VR panels. The next track
+  is picked up as the current one ends instead of up to 15 seconds later.
+- **Desktop HUD: your own shortcuts and saved pop-outs.** Overlay → Desktop HUD lists every pop-out
+  with an on/off switch and its own opacity, and shortcuts for opening HUD controls, recovery, show/hide
+  and each pop-out. Shortcuts need Ctrl, Alt, Win or a function key, can't repeat, and are marked when
+  another program already holds them. Ctrl+Alt+F9 always opens the controls.
+- **Speech-to-text: six more providers.** AssemblyAI, Rev.ai, Speechmatics, Azure AI Speech, Google Cloud
+  and a self-hosted whisper.cpp server. The first two upload a clip and wait for the result, so captions come
+  a little later. Google and whisper.cpp can't read the recorded format, so clips are converted to WAV first.
+- **Translation: Amazon Translate, Papago, Baidu and Lara.** These need an ID and a secret, so the
+  Translator card shows a second box for them.
+- **Text-to-speech: Rime, Inworld, MiniMax, Sarvam (Indian languages) and Fish Speech (self-hosted),** plus a
+  preset for devnen's Chatterbox-TTS-Server.
+- **VRChat groups: moderation tools.** The group window has a Moderation section with members, join requests,
+  bans and the audit log: accept or decline requests, change roles, remove, ban and unban. Buttons follow
+  your permissions in that group, every action asks first, at most 25 people at a time with a pause between
+  each, and it stops when VRChat says no or to slow down. You and the group owner can't be picked.
+- **VRChat: switch between saved accounts.** Logins are stored encrypted with Windows and only when you save
+  them. If a switch fails, the account you were on is restored. You can also log in with a recovery code.
+- **VRChat profiles: *Copy bio & links into my profile editor*.** It only fills in the editor; nothing is sent
+  until you save.
+- **Backup: preview and undo.** Importing lists what would change before it does, and can be undone. Keys
+  and logins are left out of the file unless you tick the box for them.
+- **VR overlay: laser pointer (phase 4 input).** Point a controller at any panel and pull the
+  trigger to click it (`vrPointer.js`). The ray runs along the controller's −Z; a small dot shows
+  where it lands and the hit is turned into mouse events on that panel's page
+  (`webContents.sendInputEvent`). Press/release use 0.75/0.35 trigger hysteresis, a hand can't
+  click a panel attached to itself, and clicks are skipped while both triggers are held (that is
+  the hand-frame gesture). Checked in SteamVR: the wrist-bar Lyrics button opens Lyrics.
+- **VR overlay: simulated controllers for testing without a headset.** Settings → VR Overlay →
+  *Simulated controllers* opens a small desktop window (`vrSimulator.html`) that drives two
+  virtual hands: presets (rest, wrist, point, frame), keyboard moves (WASD/RF, arrows, Shift for
+  fine steps, Space for the trigger), click, aim-at-panel, capture and recenter. It wraps the
+  SteamVR API (`vrSimulator.js`) so the pointer, wrist bar and hand frame all run unchanged; works
+  with SteamVR's null driver while VRChat stays in desktop mode.
+- **VR overlay: Recenter.** Puts every room-anchored panel back on the arc in front of where you
+  are looking, 15 cm below your eyes.
+- **Hand frame: option to open QR links.** *Open links from QR codes* (off by default) opens a
+  scanned http/https URL in your browser. Links with a username or password are never opened.
+- **Settings → ⚡ Performance & readability.** *Visual effects*: Full (default), Reduce
+  motion (no snow or moving decorations) or Low-end PC (no motion, blur, glow or shadows).
+  *Easy-read mode* (dyslexia-friendly): nothing drawn over or behind text (snow, sleigh,
+  banner/hero pictures, Christmas tree behind the friend list, Halloween specters/whispers),
+  Verdana with extra letter, word and line spacing, and darker hint text. *Text & interface
+  size* 100–140%. Saved as `displayPrefs`; the existing ❄ snow toggle stays in the Theme card.
+- **VR overlay, phase 1 (foundation, not wired into the app yet).** New XSOverlay-style
+  multi-panel system that runs in Electron (no Unity): `vrPanels.js` (wrist bar + Activity,
+  Players, Now Playing, Lyrics, Heart Rate, Stats panels, each reusing the desktop-HUD widget
+  page), `vrLayout.js` (OpenVR 3×4 placement maths for room / controller / headset anchors,
+  grab-to-move maths, default arc in front of you, named saved layouts with a favourite) and
+  `vrPanelManager.js` (one off-screen page and one SteamVR overlay per open panel; a frame is
+  pushed only after that page repaints, at most 10/s). SteamVR is reached through a swappable
+  backend, so it is fully tested with fakes. Not testable in a headset yet.
+- **VR overlay, phase 2: wrist bar and fit-to-content panels.** `vrWrist.html` shows the
+  clock, live heart rate, the current layout (‹ › to switch when there are several), a button
+  per panel (lit when open) and a Move button for layout mode. Only the wrist page may send
+  wrist actions (`vrPanelManager.handleWristAction`). Widget panels now load
+  `vrPanelPreload.js`, which measures the real content height (the HUD's `.panel` is
+  `height:100%`, so its own height can't be used) and the manager resizes the page between
+  80 px and the panel's maximum, keeping its width, so physical text size in VR stays the
+  same. The desktop pop-outs' 100vh list caps are lifted in VR only, so lists can't shrink
+  the panel in a loop. Checked off-screen: a mouse click sent into the wrist page opened the
+  Music panel; Now Playing fitted to 170 px, an empty Activity panel to 123 px.
+- **VR overlay, phase 3: real SteamVR connection, wired to "Start VR overlay".** New
+  `openvrApi.js` binds SteamVR's C function tables (`FnTable:IVRSystem_026`,
+  `FnTable:IVROverlay_029`; field order generated from Valve's openvr_capi.h 2.18.4 into
+  `openvrFnTables.js`). `vrOverlayBackend.js` places panels in the room, on the headset or on
+  a controller (`SetOverlayTransformTrackedDeviceRelative`; a controller that turns on late
+  is attached within a second) and sends frames with `SetOverlayRaw` as RGBA, with no PNG and
+  no disk. `vrOverlayController.js` now runs the panel manager, receives the HUD's live data
+  (`hudWindow.onBroadcast`), keeps music/lyrics collection on while VR panels show them
+  (`hudWindow.setExternalDemand`), mirrors join alerts, and registers `vr:wrist-action` /
+  `vr:panel-size`. Tested with fakes and stand-in C functions; SteamVR was never started.
+- **🖼 Hand frame (own take on the VRHandsFrame idea).** With the VR overlay on, hold both
+  controllers up like a picture frame, hold both triggers, release: that part of VRChat is
+  captured. A pink (left hand on top) or cyan (right hand on top) outline shows while framing,
+  and both controllers buzz on capture. Each gesture runs its own mode: Photo (save + copy),
+  Save to VRChat photos, Translate (OCR + your translator, optional chatbox), Scan QR (copied,
+  links never opened), Ask AI (vision model, `handsFrame:askAi`) or Share to Discord (only real
+  discord.com webhook URLs). Results appear as a card in front of you and in Settings.
+  Calibration (zoom/shift) for VRChat's cropped mirror view, and **Test from desktop** runs
+  any mode on the middle of the VRChat window (or main screen) with no VR.
+- **Join alerts in VR.** VRChat staff, blocked-player, possible-lobby-crash and KitsuNexus
+  safety alerts are mirrored into the VR overlay as a pop-up 0.8 m in front of your face, for
+  exactly as long as the desktop alert shows (same queue, priority and 20 s timing; muted so
+  the sound plays once). `joinAlertWindow.onAlert()` notifies the VR side.
+- **🎮 Pause effects while using another app** (Settings → Performance & readability, on by
+  default). Animations freeze while KitsuNexus isn't the focused window, so VRChat, VR and
+  games get the GPU. main.js forwards the window's focus/blur as `app:focus`.
+- **Update channels: Stable and Nightly (About > Updates).** Stable gets full releases
+  only, as before. Nightly also gets pre-releases (the newest builds, which may have bugs),
+  and still moves on to a stable release when that is newer. The card shows the newest
+  Stable and Nightly versions found on GitHub, and the version you have. Releasing a
+  nightly: publish a version with a suffix, e.g. `v1.0.87-nightly.1`; the build marks it
+  as a pre-release (never "latest") and uses the Unreleased changelog section as its notes.
+- **IP grabber alerts.** KitsuNexus now checks every URL VRChat writes to its log - 
+  video players (AVPro, USharpVideo, ProTV, "User X added URL"), world String Downloads
+  and Image Downloads, and anything else - against known IP-logger domains (grabify,
+  iplogger, yip.su and more, including subdomains). It also catches lookalike domains that
+  imitate a trusted site with look-alike letters (a YouTube address spelled with a Cyrillic
+  "о", for example) and obfuscated links like `grabify[.]link`. A hit shows a red
+  centre-screen popup and a notice in the VR HUD feed, once per site per instance. The
+  check runs on this PC: the URLs you watch are never uploaded. A built-in list works
+  without pairing; once paired with kitsunexus.nekosunevr.co.uk, the server's
+  admin-managed list is added. Media loaded straight from an IP address is only noted in
+  the HUD feed, since some normal streams do that.
+- **Child-safety and crasher alerts for players, avatars and groups.** When paired with
+  kitsunexus.nekosunevr.co.uk (Settings › Cloud Sync), the app downloads the server's
+  admin-run safety lists and warns when a listed player is in your instance, the instance
+  belongs to a listed group, or a listed avatar shows up. Avatars are matched by id from
+  VRChat's analytics queue (`%TEMP%\VRChat\VRChatmplitude.cache`, which pairs an
+  avatar id with the player wearing it - e.g. Show Avatar / Reset to default), by avtr_ id
+  in the log, or by the listed avatar's exact name (marked as a name match). The cache is
+  only read and checked on this PC; nothing from it is uploaded. The full list is
+  re-downloaded every 10 minutes so removed entries drop off, and it is cached for
+  offline use. Listed users also get a red warning chip on their profile.
+- **Just B Club rank tag on profiles.** Profiles show "JBC VIP", "JBC Executive",
+  "JBC Elite", "JBC Legend", "JBC Mod" or "JBC Group Supporter" for Just B Club
+  members, looked up on kitsunexus.nekosunevr.co.uk by display name.
+- **Optional avatar ID uploader (VRChat Tools tab, off by default).** Shares the avatar
+  IDs VRChat records on this PC (its log and `amplitude.cache`) with public avatar search
+  databases, using the same providers and request formats as
+  [VRC-LOG](https://github.com/ShayBox/VRC-LOG): NSVR (NekoSune Community), avtrDB, VRCDB,
+  VRCWB (World Balancer), PAW, avtr.zip, KitsuneDB and CuteDB, each switchable. Uploads are
+  credited to the anonymous KitsuNexus bot ID by default, or to your own Discord account
+  (read from Discord RPC) or a Discord ID you enter. Only avatar IDs and that credit ID are
+  sent. Each ID is sent once (remembered across restarts); batch providers get up to 100
+  IDs every 2 minutes, and rate limits are respected. Per-provider counts and errors are
+  shown in the card. Pick providers individually (or All / None); choices save as soon as
+  they change, with a "✓ Saved" confirmation and a Save settings button.
+- **Photo auto-upload to Discord (replaces Photo Relay).** A port of NekoSune's
+  VRCHAT_AUTO_UPLOAD_DISCORD uploader, built into KitsuNexus (Tools tab). New VRChat photos
+  are posted, with their world and player list, to every enabled destination:
+  - **NekoSune Community** (your personal key from `/vrchatupload key`),
+  - **your own Discord server** via Nekumi (dashboard → Integrations → VRChat key),
+  - a **Discord webhook** (what Photo Relay did - an existing webhook is moved over
+    automatically), or a **custom upload URL**.
+  The server's name, channel, public/private status and rules are shown for Nekumi keys;
+  a destination with rules you haven't accepted (or that changed) is paused until you accept
+  them. Photos are handled the way the standalone app does: KitsuNexus waits for VRCX to
+  finish writing metadata and renaming the file, uploads one photo at a time, retries
+  server errors, treats "already posted there" as done, and keeps an upload history so a
+  photo is never posted twice - even after a restart. Photos already on disk are never
+  auto-uploaded. Keys and webhook URLs are encrypted for your Windows user and never shown
+  again. The Screenshot Gallery has a **📤 Upload to Discord** button for any photo.
+- **CPU temperature without running KitsuNexus as admin (Stats tab).** Windows only gives
+  the CPU temperature to programs running as admin, so a new CPU temperature card sets up the
+  free, open-source LibreHardwareMonitor to do that part: **Download & start** fetches it
+  from its official GitHub release (checked against GitHub's SHA-256 before use), unpacks it,
+  sets it to start minimised to the tray with its local web server on - bound to this PC only
+ - and starts it (one Windows admin prompt). **Start it with Windows and with KitsuNexus,
+  without asking** registers a start-up task once (one admin prompt); after that it starts
+  with no prompt at all. KitsuNexus itself stays a normal app and reads the temperature
+  from LibreHardwareMonitor locally.
+- **More speech-to-text services (7 new).** Desktop speech-to-text could only use OpenAI or
+  Groq (or the offline model). Now also:
+  - **Mistral Voxtral** (free-tier key), **Deepgram Nova-3** (free credit), **ElevenLabs
+    Scribe** (free tier), **Together AI** and **DeepInfra** Whisper.
+  - **Self-hosted, OpenAI-compatible** - Speaches / faster-whisper-server, LocalAI or
+    VoiceStudio, at any URL, no key needed.
+  - **Whisper ASR Webservice** (self-hosted).
+  A Model box overrides each service's default model, and a Server URL box appears for
+  self-hosted ones.
+- **More translators.** **Apertium** (free, no key, open source - Spanish, Catalan,
+  Galician and other European pairs; or your own Apertium server) and **Yandex Cloud
+  Translate** (paid key; strong for Russian and Eastern European languages).
+- **VoiceRSS TTS** (free key, 350 requests a day) with language, voice and speed.
+- **Edge TTS voices and piper-tts-api.**
+  - **Edge TTS** - Microsoft Edge's free neural voices (400+, every language) through
+    openai-edge-tts, which you run yourself (`docker run -d -p 5050:5050
+    travisvn/openai-edge-tts:latest`). All its voices are listed; speed adjustable; its
+    default API key is used when none is entered. KitsuNexus doesn't call Microsoft's
+    token-protected Edge service directly.
+  - **Piper TTS API** (piper-tts-api, port 17100) - voice key, speaker id and length scale.
+    Its voices are fixed in its own code; for custom Piper voices the existing "Piper HTTP
+    server" engine loads any voice file directly.
+- **VoiceStudio TTS engine.** Speak with VoiceStudio (the open-source, local ElevenLabs
+  alternative - voice cloning and voice design) through its OpenAI-compatible API
+  (default port 3900). Your VoiceStudio voice profiles and installed engines (OmniVoice,
+  VoxCPM2, CosyVoice, KittenTTS, IndexTTS2…) are listed once it's reachable; blank picks
+  VoiceStudio's active engine and its default voice. Language and speed are passed through.
+  An API key is only needed when VoiceStudio runs on another machine.
+- **RVC voices for TTS.** Whatever the chosen TTS engine says can now be re-voiced with an
+  RVC (Retrieval-based Voice Conversion) voice model before it plays - chatbox TTS,
+  speech-to-text read-back and the test button alike. It uses an rvc-python server
+  (`python -m rvc_python api -p 5050`; models in its `rvc_models` folder). Pick the model
+  (listed from the server), pitch shift (±24 semitones), pitch method (rmvpe / harvest /
+  crepe / pm), index rate and consonant protection under Text-to-Speech › RVC voice. Works
+  with every engine, including the Windows built-in voice (rendered to audio first). If the
+  RVC server is down, the normal voice plays and the card says why.
+- **Two more TTS engines: gTTS and XTTS.**
+  - **gTTS** (free, no key): the Google Translate voice the gTTS Python library uses, with
+    its extras - a regional **accent** (British, Australian, Canadian, Indian, Irish, South
+    African; Brazilian/European Portuguese, Mexican/Spain Spanish, French/Canadian French)
+    and a **slow** speed. Long text is sent in 100-character pieces like gTTS does.
+  - **XTTS v2** (self-hosted, voice cloning) through xtts-api-server (default port 8020):
+    pick a speaker - a WAV in the server's speakers folder, listed automatically once the
+    server is reachable - and one of its 17 languages. (The existing "Coqui TTS server"
+    option only covers XTTS running inside Coqui's own tts-server.)
+- **World and player counts for the chatbox.** The chatbox World line now shows how many
+  people are in your instance (out of its capacity), how many joined and left since you
+  arrived, and how many people are in the world across all its instances:
+  `🌍 The Great Pug | 👥 5/32 | ↗3 ↘1 | 🌐 1,234 in world`. New tokens for status presets:
+  `{players}` `{capacity}` `{joins}` `{leaves}` `{seen}` (different people seen) `{peak}`
+  (most at once) `{worldtotal}`. Joins only count people who arrive after you - the ones
+  already there when you join aren't counted - and the counts come from the VRChat log, so
+  they're right even if KitsuNexus starts while you're already in a world. Capacity and the
+  world total come from the VRChat API (refreshed every 5 minutes while you stay).
+- **One User-Agent for the whole app:** `KitsuNexus/<version> (+https://github.com/NekoSuneProjects/KitsuNexus)`.
+  Every main-process request that doesn't set its own now sends it - the KitsuNexus server
+  (cloud sync, safety lists, Just B Club, avatar relay, Discord status), the avatar uploader,
+  avatar search, the updater, lyrics/artwork, ToN downloads, tracking models and more - so
+  servers can recognise and whitelist KitsuNexus. Previously most of these sent Node's
+  default agent or ad-hoc ones (`KitsuNexus`, `KitsuNexus/1.0.0`, `KitsuNexus-Updater`).
+  VRChat API requests keep their own agent with the contact email VRChat requires, and the
+  few sites that only answer browser-like agents (Kick, TikTok, VRChat's blog, the ToN wiki)
+  are unchanged.
+- **Overlay › KitsuNexus safety alerts settings card.** Switches for the whole feature,
+  IP grabbers, the lists, JBC tags and the centre-screen popup, plus a status line,
+  "Test safety alert" and "Refresh lists". The lists and JBC tags talk only to
+  kitsunexus.nekosunevr.co.uk; the device token is never sent to any other server.
+
+### Changed
+- **The VR overlay uses much less CPU** when "Use graphics card for tracking" is on (Face, Hands & Body tab): panels are copied on the graphics card instead of going through the processor. If your PC can't do that, it quietly uses the old way.
+- **Saved API keys are hidden from the app's own page.** A key box shows dots for a saved key; type to
+  replace it, or delete to remove it. Your saved keys keep working.
+- **Current default AI models.** Several providers had switched off the model KitsuNexus used (Gemini,
+  Groq, Cerebras, NVIDIA, SambaNova, Novita). Saved settings that still use one move to a current
+  model and keep your key.
+- **Faster start**: one more library loads only when it is needed.
+- **OSC is received from this PC only by default.** Before, any device on your network could send
+  OSC to the app. If an extra send target is another device (Quest, second PC), the network stays
+  allowed automatically; otherwise choose it under "Accept OSC from".
+- **Much smaller app.** The updater's build tools and other development files are no longer packed
+  into the app (818 MB down to 140 MB for the main package in a local build), and the unused
+  electron-store package is gone.
+- **The friends sidebar is much faster with long friend lists**: friends off screen aren't drawn
+  until you scroll to them.
+
+### Removed
+- **Two avatar databases**: avtr.zip's old address is gone and WorldBalancer refuses apps like this one.
+- **GitHub Models** as an AI provider, because GitHub closed it. If you used it, the app switches to
+  the free Pollinations provider.
+- **LMNT and Hume voices.** Both services have shut down. If you used one, the app goes back to the
+  Windows voice.
 
 ### Fixed
+- **Wear (avatars) and other VRChat actions failing with a "not valid JSON" error.** The data was packed as JSON twice. This was the same for every action that sends data, such as invites, boops, status and profile changes, and group moderation.
+- **Pages no longer stick out sideways in a small window** (Chatbox, OSC Apps, Face Hands & Body, Live, OAuth Accounts, Terrors).
+
+- **Avatar tracking and the avatar parameter viewer get VRChat's OSC messages again.** Both listen in the app's
+  background process, but the main window already had VRChat's port open and only one can, so they received
+  nothing. The window now passes the messages on while one of them is listening.
+- **Links are readable again**: links inside explanations were dark blue on a dark background. They now use your theme's colour.
+- **Icons show up on the Light theme**: the sidebar icons and the Friends button on Home were white on a light background.
+- **No more empty boxes on Windows 10**: a few headings, and the window line in the chatbox, used emoji that Windows 10 doesn't have.
+- **Paused music no longer leaves its progress bar behind**: the chatbox showed "Not playing" followed by the paused song's bar and time.
+- **The age next to VRChat News changes language right away**, not a minute later.
+- **Hand frame took the wrong part of the picture.** On a widescreen VRChat window the top and bottom of what you framed were cut off, so QR codes couldn't be read and text went missing. It now follows the shape of the window, takes a little extra around QR codes, and shows a card when nothing could be captured.
+- **Names are no longer translated.** With the app in another language, a song called "Settings" or a friend called "Music" could show up translated on the Home, Music and friends panels.
+- KitsuNexus could crash while closing if a camera had just been used. It now waits a moment for the camera to close.
+- Cloud Sync failed for big favourite lists and long world histories. They are now sent in small pieces.
+- **Avatar search showed an error by default**, because avtrdb had moved to a new address.
+- **After switching VRChat accounts**, notifications, groups and open pages of the first account could
+  still show, and the second account asked VRChat about the first one's groups.
+- **A page opened while another app had focus could stay blank.**
+- **Clicking a name in your history could open a stranger's profile** when that player had renamed, or
+  someone else had used the name. The exact person is now found by ID.
+- **"Players met"** now lists each person once, even after a rename.
+- **The History heatmap** only counted the newest 1,000 entries.
+- **Favourite worlds and avatars past the first 100** were not shown.
+- **Backups held only the newest 1,000 history entries.** They now hold all of them.
+- **Friends missing from long lists.** When VRChat left out more than 60 friends, the rest never
+  appeared. They are now added over the next refreshes.
+- **VRChat news didn't load in the installed app.** The package that reads the feed was missing from
+  installed builds, although it worked during development.
+- **Jarvis SOS: clips too large for Discord are now sent.** Discord refuses files over 10 MB, so a
+  smaller copy is sent (very long clips: only the last minutes). The full clip stays on your PC.
+- **Discord login: another program or web page could log you in to someone else's session** while
+  the login window was open. The login is now read only from that window itself.
+- **Bluetooth heart rate: pairing with a PIN.** The box to type the PIN never appeared.
+- **Hand frame: says why it used the whole screen** when VRChat's window couldn't be captured, and
+  text reading no longer picks up stray letters at the frame's edge.
+- **VR battery: devices without a battery showed "0%".**
+- **Terrors of Nowhere: restoring a backup lost the round dates**, and restoring twice doubled the
+  history.
+- **Photo auto-upload: *Change key* did nothing.** It used `window.prompt`, which Electron doesn't
+  support. It now uses the app's own dialog.
+- **Home: the Friends quick button showed an empty box on Windows 10.** Its emoji is missing from
+  Windows 10's font; the button now uses the app's icon.
+- **Voice assistant ignored the chosen speech provider.** It always sent OpenAI-style requests, so Deepgram,
+  ElevenLabs and Whisper ASR Webservice failed there while Desktop speech-to-text worked.
+- **TTS: the Orpheus preset asked for MP3,** which Orpheus-FastAPI can't make. It now picks WAV.
+- **Desktop HUD: tiles that could never show anything.** Status now says whether you are in a world, and
+  the FPS tile stays hidden until something supplies a value.
+- **Security: your VRChat login is only sent to VRChat.** Pictures are loaded with your VRChat login, and that login is now left out for every address that isn't VRChat's own.
+- **Security: the main window no longer has access to Node.** A harmful name, bio or web reply that got into
+  the page could have reached your files and programs. The page now gets only a fixed list of app functions,
+  can't run inline code, and can't read saved VRChat logins.
+- **Security: more VRChat and server text is escaped.** Platform, language, rank colours, favourite types and
+  several counters were put into the page as they came.
+- **Backup: *Export data* wrote logins and API keys in plain text.** Delete or protect backups made with an
+  older version.
+- **Links did nothing.** "Open on VRChat", profile links, group *Join* buttons and the guide links in Settings
+  now open in your browser.
+- **Custom background: choosing a picture did nothing,** and pictures with `#` or `?` in their name didn't show.
+- **Friend log: switching VRChat accounts recorded everyone as unfriended.**
+- **SOS clip: a failed Discord upload is now reported** instead of ignored.
+- **VR panels went white or invisible after a few minutes.** SteamVR refuses
+  `SetOverlayRaw` after about 200 calls per process (`VROverlayError_RequestFailed` for every
+  size until the app reconnects). Frames now go through a D3D11 shared texture and
+  `SetOverlayTexture` (`d3dTextures.js`, one texture per overlay, reused); the raw call is kept
+  only as a fallback.
+- **Hand frame read the wrong window.** `FindWindowW(null, 'VRChat')` could return a
+  browser/taskbar proxy window titled "VRChat", so the frame cropped the desktop. VRChat is now
+  found by its Unity window class, and the picture is taken from the VRChat window itself, so
+  other windows on top of it no longer end up in the shot.
+- **Translated text was cut off in the VR result card.** Hand-frame cards now wrap
+  (up to 6 lines of translation plus 3 of the original), the VR card is taller, and the
+  translation/AI text limit went from 120 to 500 characters.
+- **Hand-frame translation read badly on dark or low-contrast signs.** OCR now gets an upscaled
+  (up to 3×), greyscale, contrast-stretched picture, inverted when the text is light on dark.
+- **Activity and Players VR panels were tiny and scrolled.** They are larger (0.55 m wide,
+  at least 260 px tall, up to 460 px), Lyrics is 0.4 m, and scrollbars are hidden in VR.
+  Panel widths you never changed follow the new defaults.
+- **The old VR overlay could never have worked on a headset.** `openvrOverlay.js` asked for
+  `IVROverlay_026` without the `FnTable:` prefix (which returns a C++ object, not the C
+  function table) and then called the table's fields directly, but koffi 3 returns them as
+  plain addresses ("is not a function"). Replaced by `openvrApi.js`; the old file is removed.
+- **Whole PC (mouse cursor included) lagged while ShazamOSC or Desktop speech-to-text was
+  on.** Both only use system audio, but `getDisplayMedia` asked for `video: true`, so Desktop
+  Duplication captured the full screen at native refresh rate the whole time, keeping the
+  GPU process busy and holding full-size frames in memory. The unused video track is now
+  requested at 1 fps / 320×180 (`modules/integrations/osc/audioOnlyCapture.js`).
+- **Jarvis instant-replay recorded the full desktop at native resolution and frame rate.**
+  The SOS replay buffer now captures at most 1280×720 @ 15 fps with a fixed bitrate
+  (1.5 Mbps video / 96 kbps audio). Tested on a 1080p screen: 1920×1080 @ 30 → 1280×720 @ 15,
+  about 1490 → 695 kbps, so roughly half the buffer memory. System audio is still captured.
+- **Christmas decorations kept animating while KitsuNexus was hidden in the tray.** The main
+  window has `backgroundThrottling: false`, which also pins `document.hidden` to false, so the
+  "pause snow while hidden" check never fired. main.js now sends `app:visibility` on
+  hide/minimize/show/restore and every animation pauses while hidden. The fairy-light
+  twinkle now animates opacity instead of a filter, and the sleigh moves with `transform`
+  instead of `left`, so neither repaints the page every frame.
+  While hidden, the page also clears its decoded image/resource cache (`webFrame.clearCache()`).
+- **VR stutter from the SteamVR HUD overlay.** The overlay screenshotted the HUD, PNG-encoded
+  it on the main process and made SteamVR reload it from disk (`SetOverlayFromFile`) every
+  500 ms, even when nothing on the HUD had changed, and every reload re-uploads the texture
+  inside the VR compositor. Frames are now pushed only after the off-screen HUD repaints, with
+  a forced refresh every 10 s in case SteamVR restarts.
+- **Desktop HUD checked the foreground window's process 7× a second.** `gameWindow.js` opened
+  the focused process and allocated a 64 KB path buffer every 150 ms. It now looks the process
+  up only when the foreground window changes and reuses one buffer: 257 µs → 2.5 µs per check.
+- **Nightly packaging skips Discord RPC's unused native protocol helper.** Before
+  rebuilding native dependencies, packaging removes only the optional register-scheme
+  module: Discord RPC uses Electron's built-in protocol registration instead. This
+  avoids node-gyp's incompatible tar stream API without downgrading the tar 8
+  security fixes or disabling other native rebuilds. Nightly builds keep the 1.0.86
+  base version and advance only the nightly attempt suffix, including failed runs.
+- **CPU temperature stayed "not available" with LibreHardwareMonitor running.** Two causes:
+  LibreHardwareMonitor 0.9.6 doesn't ask for admin by itself, so starting it normally ran it
+  as a plain user and every CPU sensor read "N/A"; and its sensor list has no "Type" field,
+  which KitsuNexus relied on. KitsuNexus now always starts it with admin (one Windows
+  prompt, or none with the start-up task), reads both sensor list formats, and when it is
+  running without admin the CPU temperature card says so and offers "Restart as admin".
+- **No more long dashes (—) in the app's text.** Labels, hints, messages and placeholders now
+  use a normal hyphen.
+- **Security: node-tar advisories (18, incl. symlink escapes and PAX header injection).**
+  `tar` is only used by the build tools (electron-builder / node-gyp), not by the app at
+  runtime, but it is now forced to 8.0.5 (fixes ≥ 8.0.2) in both the app and updater
+  lockfiles via `overrides`. tar 8 needs Node 22+, which the project already requires.
+- **Security: glob advisory GHSA-c6wh-w8c3-cv3g (absolute `ignore` pattern bypassed when
+  the path contains braces).** glob 7.2.3 came in only through build tools: electron-builder's
+  `@electron/asar` 3.4.1 and electron-winstaller's `temp` → `rimraf` 2. glob 7 has no fixed
+  release. Upgrading `@electron/asar` to 4.x was tried and rejected: with electron-builder
+  26.18.1 it wrote a corrupt app.asar (file data 734 bytes away from where the header said).
+  Instead, glob is overridden to ≥ 14.0.6 only under `@electron/asar` and electron-winstaller.
+  That is safe because electron-builder never calls asar's glob-based `createPackage` (it uses
+  `createPackageFromStreams`, `statFile` and `extractFile`), rimraf only calls glob for
+  wildcard paths, and the Squirrel target isn't built. Both lockfiles now contain only glob
+  14.0.9; `npm audit` reports 0 vulnerabilities.
+- **Inventory stayed on "Log in on the VRChat tab" while logged in.** Opening any user profile
+  cleared the selected tab on every `.mtab` button in the app - including Inventory's
+  Icons/Emoji/Stickers/Prints and My Content's Avatars/Worlds - so opening Inventory afterwards
+  threw before loading anything and left the placeholder text. The profile dialog now only
+  touches its own tabs, and Inventory falls back to Icons if nothing is selected.
+- **OCR translate read other apps on top of VRChat.** With "Only read inside the VRChat
+  window" on, OCR still read any window lying over the game - Discord, a browser, KitsuNexus
+  itself - and translated its text as if it were in VRChat. OCR captures the screen (window
+  capture gives a black frame for DirectX games) and only blanked KitsuNexus windows that
+  were always-on-top or focused. It now follows Windows' real window order: every visible
+  window above VRChat is blanked before OCR reads the frame. Click-through overlays (such as
+  KitsuNexus's own translation labels) are not, so they never hide the game.
+- **CPU temperature never showed with current LibreHardwareMonitor.** KitsuNexus read it
+  from LHM's WMI namespace, which LHM no longer provides (0.9.x). It now reads LHM's local web
+  server first (`127.0.0.1:8085/data.json`, locale-safe), and still uses WMI for
+  OpenHardwareMonitor and older LHM versions.
+- **Free translation kept hitting "rate limited / free quota used up (429)".** Live OCR and
+  speech-to-text could ask several times a second, and a rate-limited service was asked
+  again every time. A service that answers 429 is now paused (30 s, doubling up to 10 min,
+  or as long as it asks) while the next free service is used; when all are paused nothing
+  is sent. Translation errors are also no longer printed as a full stack trace on every
+  attempt - one short line per kind of error per minute.
+- **OCR log spam** ("failed to load ./ita.special-words", "Image too small to scale!!",
+  "Line cannot be recognized!!"): Tesseract's harmless internal warnings are no longer
+  printed. Recognition is unchanged.
+- **Unstyled search boxes.** The Screenshot Gallery, instance history, met players, feed and
+  ToN search boxes (and Auto Launch's argument boxes) ignored the theme and showed as plain
+  white boxes: they had no `type` attribute, and the theme only styled `type="text"`. They
+  now have one, and the theme also styles inputs without a type, so new ones can't miss it.
+- **"[DEP0040] The punycode module is deprecated" warning** on every Rich Presence start. It
+  comes from discord-rpc's bundled node-fetch (discord-rpc is unmaintained); only that one
+  warning code is now filtered, everything else still prints.
+- **Much faster startup.** The main process spent about 5–6 seconds loading code before the
+  window could open; it is now about 1.5 s. Libraries for optional features - discord.js
+  (personal Discord bot, ~2.5 s), systeminformation (hardware/network stats, ~1 s),
+  tiktok-live-connector (~1 s), Amazon Polly TTS and discord-rpc - now load only when that
+  feature is actually started.
+- **Settings are read from memory instead of disk.** electron-store (replaced by a small
+  compatible store in `settings.js`) took ~0.5 s to load and re-read and re-parsed the whole
+  `config.json` on every single settings read - about 4 ms each with a typical 130 KB file
+  (it holds the friend snapshot), hundreds of times during startup and constantly in pollers.
+  The file is now read once and written back shortly after changes (atomically) and on exit.
+  Same file, format and keys, so all existing settings carry over; a damaged `config.json`
+  is kept as a backup instead of stopping the app from starting.
+- **VRChat logout failed** with "settings.delete is not a function" and left the saved
+  VRChat login behind - the settings store had no delete. It does now.
+- **Safety alerts no longer slow down startup.** The 1.0.86 IP-grabber scanner read four
+  settings for every line of the VRChat log while it was being replayed at startup; old
+  lines are now skipped before any settings are read.
 - **ToN lifetime-stat CI fixture.** Replace the ignored local `ton_re/save2.txt` dependency with a tracked synthetic save fixture; retain end-to-end decoding and checksum assertions.
 
 ## [1.0.85] - 2026-12-01

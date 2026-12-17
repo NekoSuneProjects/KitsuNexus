@@ -10,7 +10,7 @@
 //     no-setup fallback, not a like-for-like replacement for SearXNG.
 // Runs in the MAIN process.
 
-const axios = require('axios')
+const axios = require('../diagnostics/lazyAxios')
 
 // Default instance: NekoSune Search (degoog), SearXNG-compatible JSON at /api/search.
 const DEFAULT_SEARCH_ENDPOINT = 'https://search.nekosunevr.co.uk/api/search'

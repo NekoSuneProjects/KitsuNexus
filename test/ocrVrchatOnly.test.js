@@ -42,3 +42,12 @@ test('nothing is read while VRChat is not visible; otherwise only its window is'
   await off.c.scanCurrentFrame(1920, 1080)
   assert.deepEqual(off.draws, [[0, 0, 1920, 1080]], 'switched off: whole capture as before')
 })
+
+test('windows on top of VRChat are clipped to the game area (what OCR then blanks out)', () => {
+  const { intersect, windowsAboveVrchat } = require('../modules/vrchat/launcher/windowLayout')
+  const game = { x: 0, y: 23, width: 1920, height: 1027 }
+  assert.deepEqual(intersect({ x: 189, y: 92, width: 1186, height: 753 }, game), { x: 189, y: 92, width: 1186, height: 753 })
+  assert.deepEqual(intersect({ x: 1800, y: 900, width: 600, height: 400 }, game), { x: 1800, y: 900, width: 120, height: 150 }, 'partly off the game: only the overlap')
+  assert.equal(intersect({ x: 1920, y: 0, width: 800, height: 600 }, game), null, 'next to the game, not on it')
+  if (process.platform !== 'win32') assert.deepEqual(windowsAboveVrchat(), [])
+})

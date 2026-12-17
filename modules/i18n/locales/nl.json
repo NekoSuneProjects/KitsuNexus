@@ -88,5 +88,9 @@
   "languagePicker.subtitle": "Je kunt dit later wijzigen in Instellingen.",
   "languagePicker.continue": "Doorgaan",
   "settingsLanguage.title": "Taal",
-  "settingsLanguage.label": "App-taal"
+  "settingsLanguage.label": "App-taal",
+  "nav.chatglobal": "Globale chat",
+  "nav.chatdms": "Privéberichten",
+  "nav.chatfriends": "Chatvrienden",
+  "navGroup.chat": "Chat"
 }

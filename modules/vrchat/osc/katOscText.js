@@ -1,7 +1,5 @@
-const dgram = require('dgram')
-const fs = require('fs')
-const path = require('path')
-const { encodeOscString, createOscMessage } = require('./oscEncode')
+// Runs in the page (with config.send and config.detectSyncParams from electronHost) and
+// in Node, so Node modules are only loaded where they are used.
 
 const DEFAULT_CONFIG = {
   oscIp: '127.0.0.1',
@@ -79,8 +77,10 @@ class KatOscText {
     this.visible = false
     this.lastVisibleSendAt = 0
     this.cleared = true
-    this.client = this.config.client || dgram.createSocket('udp4')
-    this.ownsClient = !this.config.client
+    // The page has no sockets: it passes send(address, args, target) instead of a client.
+    this.send = typeof this.config.send === 'function' ? this.config.send : null
+    this.client = this.config.client || (this.send ? null : require('dgram').createSocket('udp4'))
+    this.ownsClient = !this.config.client && !!this.client
     this.onStatus = null
     this.onError = null
   }
@@ -217,6 +217,8 @@ class KatOscText {
 
   detectSyncParamsFromAvatarConfig (avatarId = '') {
     if (!avatarId) return 0
+    if (typeof this.config.detectSyncParams === 'function') return Number(this.config.detectSyncParams(avatarId)) || 0
+    const fs = require('fs'); const path = require('path')
     const base = process.platform === 'win32'
       ? path.join(process.env.USERPROFILE || '', 'AppData', 'LocalLow', 'VRChat', 'VRChat', 'OSC')
       : ''
@@ -243,7 +245,7 @@ class KatOscText {
 
   detectSyncParamsInConfigFile (file) {
     let json
-    try { json = JSON.parse(fs.readFileSync(file, 'utf8')) } catch (_) { return 0 }
+    try { json = JSON.parse(require('fs').readFileSync(file, 'utf8')) } catch (_) { return 0 }
     const params = Array.isArray(json.parameters) ? json.parameters : Array.isArray(json.Parameters) ? json.Parameters : []
     let maxIndex = -1
     const re = new RegExp(`${this.config.paramSync}(\\d+)$`)
@@ -349,7 +351,7 @@ class KatOscText {
       if (this.detectedSyncParams > 0) {
         this.emitStatus(`KAT sync params: ${this.syncParams} (auto-detected)`)
       } else {
-        this.emitStatus(`KAT sync params: ${this.syncParams} (auto-detect failed, using fallback — set manually if wrong)`)
+        this.emitStatus(`KAT sync params: ${this.syncParams} (auto-detect failed, using fallback - set manually if wrong)`)
       }
     }
   }
@@ -423,8 +425,9 @@ class KatOscText {
   }
 
   sendOsc (address, args) {
-    const message = createOscMessage(address, args)
     const targets = [{ host: this.oscIp, port: this.oscPort }, ...this.extraOscTargets]
+    if (this.send) { targets.forEach(t => this.send(address, args, { host: t.host || this.oscIp, port: t.port })); return }
+    const message = require('./oscEncode').createOscMessage(address, args)
     targets.forEach(target => {
       this.client.send(message, target.port, target.host || this.oscIp, error => {
         if (error && typeof this.onError === 'function') {
@@ -452,7 +455,6 @@ class KatOscText {
 
 module.exports = {
   KatOscText,
-  createOscMessage,
   prepareKatText,
   toKatFloatValue
 }

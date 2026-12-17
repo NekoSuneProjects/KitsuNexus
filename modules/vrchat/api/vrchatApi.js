@@ -2,7 +2,7 @@
 // GetUserByID supplies normal user tags; Get Public Profile supplies trustTags.
 // OG trust ranks are resolved ONLY from PublicProfile.trustTags.
 
-const axios = require('axios')
+const axios = require('../../diagnostics/lazyAxios')
 const core = require('./vrchatClient')
 const rankEngine = require('../../ranks/rankEngine')
 
@@ -203,10 +203,12 @@ async function verify2fa (code, method) {
 }
 
 function fetchUser () { return core.memo('self', 20000, async () => {
+  const epoch = core.accountEpoch && core.accountEpoch()
   const r = await core.call('getCurrentUser', {}, { method: 'GET', url: '/auth/user' }, 'Could not fetch user')
+  if (core.accountEpoch && core.accountEpoch() !== epoch) return { ok: false, error: 'VRChat account changed. Reload and try again.' }
   if (r.ok && r.data && r.data.id) { core.setCurrentUserId(r.data.id); core.setLoggedIn(true); return { ok: true, user: pickUser(r.data) } }
-  if (r.data && Array.isArray(r.data.requiresTwoFactorAuth)) return { ok: false, needs2fa: true, methods: r.data.requiresTwoFactorAuth }
-  core.setLoggedIn(false); return { ok: false, error: r.error || 'Could not fetch user' }
+  if (r.data && Array.isArray(r.data.requiresTwoFactorAuth)) return { ok: false, needs2fa: true, methods: r.data.requiresTwoFactorAuth, status: r.status }
+  core.setLoggedIn(false); return { ok: false, error: r.error || 'Could not fetch user', status: r.status }
 }) }
 
 function getPublicProfile (id) { return core.memo(`publicProfile:${id}`, 120000, async () => {
@@ -260,6 +262,11 @@ function getFriends (offline = false) { return core.memo(`friends:${!!offline}`,
   return { ok: true, friends: all.map(pickFriend) }
 }) }
 
+// Friends VRChat's two lists left out (someone who changed state between pages, or a page that
+// failed) are looked up one by one: 60 new ones per scan. Earlier ones are remembered, so a
+// long list of them is complete after a few refreshes instead of stopping at the same 60.
+const STRAGGLERS_PER_SCAN = 60
+const stragglers = new Map() // user id -> { friend, at }
 function getAllFriends () { return core.memo('friends:all', 120000, async () => {
   const [on, off, me] = await Promise.all([getFriends(false), getFriends(true), fetchUser()])
   if (!on.ok && !off.ok) return { ok: false, error: on.error || off.error || 'Could not list friends' }
@@ -268,11 +275,19 @@ function getAllFriends () { return core.memo('friends:all', 120000, async () => 
   for (const f of off.friends || []) if (!seen.has(f.id)) { seen.add(f.id); offline.push({ ...f, online: false }) }
   const want = me && me.ok && me.user && me.user.friendIds || []
   const missing = want.filter(id => !seen.has(id)); let recovered = 0
-  for (const id of missing.slice(0, 60)) {
+  let budget = STRAGGLERS_PER_SCAN
+  for (const [id, s] of stragglers) if (Date.now() - s.at > 1800000) stragglers.delete(id)
+  for (const id of missing) {
     try {
+      const known = stragglers.get(id)
+      if (known) { (known.friend.online ? online : offline).push(known.friend); seen.add(id); recovered++; continue }
+      if (budget-- <= 0) continue
+      if (core.isRateLimited && core.isRateLimited()) { budget = 0; continue }
       const r = await getUserBasic(id); if (!r.ok || !r.user) continue
       const f = pickFriend(r.user); const isOn = (f.location && !['offline', 'traveling'].includes(f.location)) || f.state === 'online' || f.state === 'active'
-      ;(isOn ? online : offline).push({ ...f, online: isOn }); seen.add(id); recovered++
+      const friend = { ...f, online: !!isOn }
+      stragglers.set(id, { friend, at: Date.now() })
+      ;(isOn ? online : offline).push(friend); seen.add(id); recovered++
     } catch (_) {}
   }
   const friends = [...online, ...offline]
@@ -311,19 +326,20 @@ function bestFileUrl (f) { const v = (f.versions || []).filter(x => x.file && x.
 async function getInventory (tag) { const r = await core.request('GET', '/files', { tag, n: 60 }, undefined, `Could not load ${tag}`); return r.ok && Array.isArray(r.data) ? { ok: true, items: r.data.map(f => ({ id: f.id, name: f.name || tag, url: bestFileUrl(f) })).filter(i => i.url) } : { ok: false, error: r.error } }
 async function getPrints () { let id = core.getCurrentUserId(); if (!id) { const u = await fetchUser(); if (!u.ok) return u; id = core.getCurrentUserId() } const r = await core.request('GET', `/prints/user/${encodeURIComponent(id)}`, { n: 60 }, undefined, 'Could not load prints'); return r.ok && Array.isArray(r.data) ? { ok: true, items: r.data.map(p => ({ id: p.id, name: p.note || 'Print', url: p.files && (p.files.image || p.files.fileUrl) || p.image || '' })).filter(i => i.url) } : { ok: false, error: r.error } }
 const imageCache = new Map()
+// The VRChat login only ever goes to VRChat: pictures can also come from other sites.
+const isVrchatHost = url => { try { const u = new URL(url); return u.protocol === 'https:' && /(^|\.)vrchat\.(cloud|com)$/.test(u.hostname) } catch (_) { return false } }
 async function imageData (url) {
   if (!url) return { ok: false, error: 'no url' }; if (imageCache.has(url)) return { ok: true, data: imageCache.get(url) }
   // Only VRChat's own (auth-gated) file URLs go through the API pacer; CDN/other hosts don't.
   const fetchIt = async () => {
     try {
-      const r = await axios.get(url, { headers: { 'User-Agent': `${core.APP.name}/${core.APP.version} (${core.APP.contact})`, Cookie: core.persistedCookieHeader() }, responseType: 'arraybuffer', validateStatus: () => true, timeout: 20000 })
+      const r = await axios.get(url, { headers: { 'User-Agent': `${core.APP.name}/${core.APP.version} (${core.APP.contact})`, ...(isVrchatHost(url) ? { Cookie: core.persistedCookieHeader() } : {}) }, responseType: 'arraybuffer', validateStatus: () => true, timeout: 20000, maxContentLength: 25 * 1024 * 1024 })
       if (r.status === 429) { core.noteRateLimit(parseInt(r.headers['retry-after'], 10)); return { ok: false, error: 'HTTP 429', status: 429 } }
       if (r.status !== 200) return { ok: false, error: `HTTP ${r.status}` }
       const out = `data:${r.headers['content-type'] || 'image/png'};base64,${Buffer.from(r.data).toString('base64')}`; if (imageCache.size < 300) imageCache.set(url, out); return { ok: true, data: out }
     } catch (e) { return { ok: false, error: e.message || 'Image request failed' } }
   }
-  let host = ''; try { host = new URL(url).hostname } catch (_) {}
-  return /(^|\.)vrchat\.(cloud|com)$/.test(host) ? core.paced(`GET ${new URL(url).pathname.replace(/^\/api\/1/, '')}`, fetchIt) : fetchIt()
+  return isVrchatHost(url) ? core.paced(`GET ${new URL(url).pathname.replace(/^\/api\/1/, '')}`, fetchIt) : fetchIt()
 }
 
 async function getAvatar (id) { const r = await core.request('GET', `/avatars/${encodeURIComponent(id)}`, undefined, undefined, 'Could not load avatar'); if (!r.ok || !r.data || !r.data.id) return { ok: false, error: r.error }; const a = r.data; return { ok: true, avatar: { id: a.id, name: a.name, description: a.description, image: a.thumbnailImageUrl || a.imageUrl, authorName: a.authorName, authorId: a.authorId, releaseStatus: a.releaseStatus, platforms: [...new Set((a.unityPackages || []).map(p => p.platform).filter(Boolean))], performance: [...new Set((a.unityPackages || []).map(p => p.performanceRating).filter(Boolean))], created: a.created_at, updated: a.updated_at } } }
@@ -500,29 +516,31 @@ async function getMutualFriends (id) { const r = await core.request('GET', `/use
 // exists on the plain Favorite record from /favorites, so fetch that in parallel and merge by id
 // (same approach VRCX uses).
 async function favoriteGroupTags (type, fallback) {
-  const r = await core.request('GET', '/favorites', { type, n: 100 }, undefined, 'Could not load favorites')
+  const r = await pageMyContent('/favorites', { type }, 100, 'Could not load favorites')
   const tags = {}
-  if (r.ok && Array.isArray(r.data)) for (const f of r.data) tags[f.favoriteId] = (f.tags && f.tags[0]) || fallback
+  if (r.ok) for (const f of r.items) tags[f.favoriteId] = (f.tags && f.tags[0]) || fallback
   return tags
 }
 async function getFavoriteWorlds () {
-  const [favRes, tags] = await Promise.all([core.request('GET', '/worlds/favorites', { n: 100 }, undefined, 'Could not load favorites'), favoriteGroupTags('world', 'worlds1')])
-  return favRes.ok && Array.isArray(favRes.data) ? { ok: true, worlds: favRes.data.map(w => ({ id: w.id, name: w.name, image: w.thumbnailImageUrl || w.imageUrl, visits: w.visits, favorites: w.favorites, group: tags[w.id] || w.favoriteGroup || Array.isArray(w.favoriteGroups) && w.favoriteGroups[0] || 'worlds1' })) } : { ok: false, error: favRes.error }
+  const [favRes, tags] = await Promise.all([pageMyContent('/worlds/favorites', {}, 100, 'Could not load favorites'), favoriteGroupTags('world', 'worlds1')])
+  return favRes.ok ? { ok: true, worlds: favRes.items.map(w => ({ id: w.id, name: w.name, image: w.thumbnailImageUrl || w.imageUrl, visits: w.visits, favorites: w.favorites, group: tags[w.id] || w.favoriteGroup || Array.isArray(w.favoriteGroups) && w.favoriteGroups[0] || 'worlds1' })) } : { ok: false, error: favRes.error }
 }
 async function getFavoriteAvatars () {
-  const [favRes, tags] = await Promise.all([core.request('GET', '/avatars/favorites', { n: 100 }, undefined, 'Could not load favorite avatars'), favoriteGroupTags('avatar', 'avatars1')])
-  return favRes.ok && Array.isArray(favRes.data) ? { ok: true, avatars: favRes.data.map(a => ({ id: a.id, name: a.name, image: a.thumbnailImageUrl || a.imageUrl, releaseStatus: a.releaseStatus, group: tags[a.id] || a.favoriteGroup || Array.isArray(a.favoriteGroups) && a.favoriteGroups[0] || 'avatars1' })) } : { ok: false, error: favRes.error }
+  const [favRes, tags] = await Promise.all([pageMyContent('/avatars/favorites', {}, 100, 'Could not load favorite avatars'), favoriteGroupTags('avatar', 'avatars1')])
+  return favRes.ok ? { ok: true, avatars: favRes.items.map(a => ({ id: a.id, name: a.name, image: a.thumbnailImageUrl || a.imageUrl, releaseStatus: a.releaseStatus, group: tags[a.id] || a.favoriteGroup || Array.isArray(a.favoriteGroups) && a.favoriteGroups[0] || 'avatars1' })) } : { ok: false, error: favRes.error }
 }
 async function getFavoriteGroups (type = 'world') { const r = await core.request('GET', '/favorite/groups', { type, n: 25 }, undefined, 'Could not load favorite groups'); return r.ok && Array.isArray(r.data) ? { ok: true, groups: r.data.map(g => ({ name: g.name, displayName: g.displayName })) } : { ok: false, error: r.error } }
 async function getMyGroups () { let id = core.getCurrentUserId(); if (!id) { const u = await fetchUser(); if (!u.ok) return u; id = core.getCurrentUserId() } return getUserGroups(id) }
-async function getGroupEvents (id) { const r = await core.request('GET', `/groups/${encodeURIComponent(id)}/events`, { n: 20 }, undefined, 'Could not list events'); const a = r.ok ? (Array.isArray(r.data) ? r.data : r.data && r.data.results || []) : []; return r.ok ? { ok: true, events: a.map(e => ({ id: e.id, title: e.title || e.name, startsAt: e.startsAt || e.startTime, description: e.description, groupId: id })) } : { ok: false, error: r.error } }
+async function getGroupEvents (id) { const r = await core.request('GET', `/groups/${encodeURIComponent(id)}/events`, { n: 20 }, undefined, 'Could not list events'); const a = r.ok ? (Array.isArray(r.data) ? r.data : r.data && r.data.results || []) : []; return r.ok ? { ok: true, events: a.map(e => ({ id: e.id, title: e.title || e.name, startsAt: e.startsAt || e.startTime, endsAt: e.endsAt || e.endTime || null, description: e.description, groupId: id })) } : { ok: false, error: r.error } }
 function getNotifications () { return core.memo('notifs', 30000, async () => { const r = await core.request('GET', '/auth/user/notifications', { n: 100 }, undefined, 'Could not list notifications'); return r.ok && Array.isArray(r.data) ? { ok: true, notifications: r.data } : { ok: false, error: r.error } }) }
 async function acceptFriendRequest (id) { const r = await simple('PUT', `/auth/user/notifications/${encodeURIComponent(id)}/accept`, undefined, 'Accept failed'); core.invalidate('notifs'); return r.ok ? { ok: true } : r }
 async function hideNotification (id) { const r = await simple('PUT', `/auth/user/notifications/${encodeURIComponent(id)}/hide`, undefined, 'Dismiss failed'); core.invalidate('notifs'); return r.ok ? { ok: true } : r }
-function logout () { imageCache.clear(); core.logout() }
+function logout () { clearAccountData(); core.logout() }
+// Pictures can be private to the account that loaded them, and friends belong to one account.
+function clearAccountData () { imageCache.clear(); stragglers.clear() }
 
 module.exports = {
-  login, verify2fa, fetchUser, mapStatus, isLoggedIn: core.isLoggedIn, logout, invalidate: core.invalidate,
+  login, verify2fa, fetchUser, mapStatus, isLoggedIn: core.isLoggedIn, logout, clearAccountData, invalidate: core.invalidate,
   getFriends, getAllFriends, getUser, getUserBasic, getUsersBasic, getPublicProfile, sendFriendRequest, requestInvite, unfriend, inviteUser, getUserGroups, getUserWorlds,
   getMutualFriends, getFavoriteWorlds, getFavoriteAvatars, getFavoriteGroups, sendBoop, getMyAvatars, getMyWorlds, addFavorite, removeFavorite,
   searchUsers, searchWorlds, searchGroups, getWorld, getWorldName, getGroup, parseInstance,

@@ -88,5 +88,9 @@
   "languagePicker.subtitle": "나중에 설정에서 변경할 수 있습니다.",
   "languagePicker.continue": "계속",
   "settingsLanguage.title": "언어",
-  "settingsLanguage.label": "앱 언어"
+  "settingsLanguage.label": "앱 언어",
+  "nav.chatglobal": "전체 채팅",
+  "nav.chatdms": "개인 메시지",
+  "nav.chatfriends": "채팅 친구",
+  "navGroup.chat": "채팅"
 }

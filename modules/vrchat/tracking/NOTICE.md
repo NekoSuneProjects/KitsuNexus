@@ -20,7 +20,11 @@ Apache License 2.0; the KitsuNexus licence applies to everything else.
 - Used in: `unifiedExpressions.js` (MediaPipe blendshape → Unified Expression
   mapping, eye gaze from eyeLook* blendshapes, head position/rotation from the
   facial transformation matrix, calibration interpolation), `oneEuro.js` (use
-  of the One Euro filter on blendshapes).
+  of the One Euro filter on blendshapes), `tongueCrop.js` (the levelled face picture for
+  the tongue model).
+- `tongue_detector.onnx` ("is the tongue out") is part of FoxyFace's Apache-2.0 licensed
+  package. It is not shipped in this repository; it is downloaded from a fixed commit of
+  FoxyFace's repository when the user asks for it, and checked against its SHA-256.
 - Changes: rewritten in JavaScript; MediaPipe runs in the browser (Tasks
   Vision for Web) instead of Python; values go straight to VRChat over OSC
   instead of to VRCFaceTracking over UDP; added hand tracking on the same

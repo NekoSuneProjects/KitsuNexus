@@ -1,7 +1,7 @@
 'use strict'
 
 // Remote VRChat profiles, avatar providers and GitHub release notes are not
-// trusted markup. These helpers are shared by the Node-enabled renderer.
+// trusted markup. These helpers are shared by the page's modules.
 function escapeHtml (value) {
   return String(value == null ? '' : value)
     .replace(/&/g, '&amp;')

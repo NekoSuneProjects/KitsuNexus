@@ -17,7 +17,7 @@
 // Status presets are always rotation items. Only ONE rotation line exists, so
 // "less in rotation, more own-lines" is the default - exactly like the screenshot.
 
-const { resolveTokens, formatClock } = require('../status/statusModule')
+const { resolveTokens, formatClock, CLOCK_FORMATS } = require('../status/statusModule')
 const clockSync = require('../../time/clockSync')
 
 const MAX_CHATBOX = 144
@@ -79,6 +79,7 @@ class ChatboxComposer {
     this.rotateIndex = 0
     this.intervalMs = 4000
     this.rotationPosition = 'top' // 'top' | 'bottom'
+    this.clockFormat = 'auto' // 'auto' | '24' | '12' | 'both'
     this.presets = []
     this.windowShowTitle = false // false = app/process name only; true = full window title
 
@@ -109,6 +110,8 @@ class ChatboxComposer {
 
     this.data = {
       song: '', artist: '', title: '', songSource: '', songTime: '', songProgress: '', songDuration: '', songBar: '', world: '',
+      // instance / world counts (vrchatWorld.js + VRChat API via main.js)
+      players: 0, capacity: 0, joins: 0, leaves: 0, seen: 0, peak: 0, worldTotal: 0,
       cpu: 0, cpuTemp: 0, gpu: 0, gpuTemp: 0, ramPct: 0, ramUsed: 0, ramTotal: 0,
       cpuName: '', gpuName: '', vramUsed: 0, vramTotal: 0,
       down: 0, up: 0, ping: 0,
@@ -139,6 +142,10 @@ class ChatboxComposer {
     if (pos === 'top' || pos === 'bottom') this.rotationPosition = pos
   }
 
+  setClockFormat (format) {
+    this.clockFormat = CLOCK_FORMATS.includes(format) ? format : 'auto'
+  }
+
   setWindowShowTitle (on) { this.windowShowTitle = !!on }
 
   // The window text to show, honoring the "full title" toggle. The title can be
@@ -163,7 +170,7 @@ class ChatboxComposer {
     const n = v => (Number.isFinite(v) ? v.toLocaleString() : v)
     return {
       // time
-      time: formatClock(), date: clockSync.formatDate(new Date()),
+      time: formatClock(new Date(), this.clockFormat), time24: formatClock(new Date(), '24'), time12: formatClock(new Date(), '12'), date: clockSync.formatDate(new Date()),
       // media
       song: d.song, artist: d.artist, title: d.title,
       songsource: d.songSource, songtime: d.songTime, songprogress: d.songProgress,
@@ -179,6 +186,13 @@ class ChatboxComposer {
       hr: d.hr, hravg: d.hrAvg, hrmax: d.hrMax, hrmin: d.hrMin,
       // window / world
       window: this.windowText(), world: d.world, weather: d.weather,
+      // instance: people here now, the world's capacity, joins / leaves since you arrived,
+      // different people seen, the peak; worldtotal = everyone in this world, all instances.
+      // Empty outside a world so the tokens drop out instead of showing 0.
+      players: d.world ? n(d.players) : '', capacity: d.world && d.capacity ? n(d.capacity) : '',
+      joins: d.world ? n(d.joins) : '', leaves: d.world ? n(d.leaves) : '',
+      seen: d.world ? n(d.seen) : '', peak: d.world ? n(d.peak) : '',
+      worldtotal: d.world && d.worldTotal ? n(d.worldTotal) : '',
       // TikTok - separate data points
       tiktok: n(d.tiktokFollowers), tiktoklive: n(d.tiktokViewers),
       tiktoklikes: n(d.tiktokLikes), tiktokvideos: n(d.tiktokVideos), tiktoknew: n(d.tiktokNew),
@@ -215,7 +229,15 @@ class ChatboxComposer {
         const extra = [d.songBar, d.songTime].filter(Boolean).join(' ')
         return `🎵 ${d.song}${extra ? ' ' + extra : ''}`
       }
-      case 'world': return d.world ? `🌍 ${d.world}` : ''
+      case 'world': {
+        if (!d.world) return ''
+        // 🌍 The Great Pug | 👥 5/32 | ↗3 ↘1 | 🌐 120 in world
+        const parts = [`🌍 ${d.world}`]
+        if (d.players) parts.push(`👥 ${d.players}${d.capacity ? '/' + d.capacity : ''}`)
+        if (d.joins || d.leaves) parts.push(`↗${d.joins} ↘${d.leaves}`)
+        if (d.worldTotal) parts.push(`🌐 ${d.worldTotal.toLocaleString()} in world`)
+        return parts.join(' | ')
+      }
       case 'stats': return `🖥 CPU ${d.cpu}%${d.cpuTemp ? ' ' + d.cpuTemp + '°C' : ''} | GPU ${d.gpu}%${d.gpuTemp ? ' ' + d.gpuTemp + '°C' : ''} | RAM ${d.ramPct}%`
       case 'network': return `🌐 ↓${d.down} ↑${d.up} Mbps${d.ping ? ' | ' + d.ping + 'ms' : ''}`
       case 'heartRate': {
@@ -227,7 +249,7 @@ class ChatboxComposer {
         return `💗 ${d.hr}${extra.length ? ' | ' + extra.join(' | ') : ' bpm'}`
       }
       case 'weather': return d.weather ? `🌦 ${d.weather}` : ''
-      case 'window': { const w = this.windowText(); return w ? `🪟 ${w}` : '' }
+      case 'window': { const w = this.windowText(); return w ? `👀 ${w}` : '' }
       case 'ton': {
         if (d.tonRoundActive) {
           const parts = [d.tonRound || 'Round', d.tonTerror].filter(Boolean)
@@ -246,7 +268,7 @@ class ChatboxComposer {
         if (d.discordDeaf) tags.push('🔈')
         return `💜 ${d.discordChannel} (${d.discordUsers})${tags.length ? ' ' + tags.join('') : ''}`
       }
-      case 'clock': return `🕒 ${formatClock()}`
+      case 'clock': return `🕒 ${formatClock(new Date(), this.clockFormat)}`
       default: return ''
     }
   }

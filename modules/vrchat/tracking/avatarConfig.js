@@ -35,4 +35,19 @@ function findAvatarConfig (avatarId, dir = OSC_DIR) {
   try { return parseConfig(fs.readFileSync(best, 'utf8')) } catch (_) { return null }
 }
 
-module.exports = { findAvatarConfig, parseConfig, OSC_DIR }
+// VRChat rewrites the current avatar's JSON on load, so the most recently modified config
+// is the best guess while no /avatar/change has been seen.
+function findNewestAvatarConfig (dir = OSC_DIR) {
+  let best = null; let bestTime = -1
+  let users = []
+  try { users = fs.readdirSync(dir) } catch (_) { return null }
+  for (const u of users) {
+    const folder = path.join(dir, u, 'Avatars')
+    let files = []; try { files = fs.readdirSync(folder).filter(f => /^avtr_.*\.json$/.test(f)) } catch (_) { continue }
+    for (const f of files) { try { const t = fs.statSync(path.join(folder, f)).mtimeMs; if (t > bestTime) { bestTime = t; best = path.join(folder, f) } } catch (_) {} }
+  }
+  if (!best) return null
+  try { return parseConfig(fs.readFileSync(best, 'utf8')) } catch (_) { return null }
+}
+
+module.exports = { findAvatarConfig, findNewestAvatarConfig, parseConfig, OSC_DIR }

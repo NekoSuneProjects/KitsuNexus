@@ -88,5 +88,9 @@
   "languagePicker.subtitle": "你可以稍后在设置中更改此项。",
   "languagePicker.continue": "继续",
   "settingsLanguage.title": "语言",
-  "settingsLanguage.label": "应用语言"
+  "settingsLanguage.label": "应用语言",
+  "nav.chatglobal": "全球聊天",
+  "nav.chatdms": "私信",
+  "nav.chatfriends": "聊天好友",
+  "navGroup.chat": "聊天"
 }

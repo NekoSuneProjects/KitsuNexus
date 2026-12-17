@@ -19,6 +19,12 @@ contextBridge.exposeInMainWorld('kitsunexusHud', {
   onInteraction: callback => { if (typeof callback === 'function') ipcRenderer.on('kitsunexus:interaction', (_event, state) => callback(state)) },
   action: payload => ipcRenderer.invoke('hud:action', payload),
   history: request => ipcRenderer.invoke('hud:history', request),
+  // The phrases of the app's language, now and after it changes (modules/i18n/pageText.js).
+  onPhrases: callback => {
+    const load = () => ipcRenderer.invoke('getSetting', 'uiLanguage', 'en').then(lang => ipcRenderer.invoke('i18n:phrases', lang)).then(callback).catch(() => {})
+    ipcRenderer.on('i18n:changed', load)
+    load()
+  },
   toggleWidget: widget => ipcRenderer.invoke('kitsunexus:detach-widget', widget),
   onWidgetState: callback => { if (typeof callback === 'function') ipcRenderer.on('kitsunexus:widget-state', (_event, state) => callback(state)) },
   onData: callback => {

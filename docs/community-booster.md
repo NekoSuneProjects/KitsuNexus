@@ -91,6 +91,5 @@ boosts and unlinked Discord accounts remove unlocked cosmetics. Saved cosmetic
 preferences remain for a later boost. The catalogue contains no entitlement
 authority on its own. Discord bot credentials never reach the desktop.
 
-The app's legacy renderer still has Node integration enabled for other modules;
-a broader context-isolation migration remains separately tracked. Community
+The app's main window runs without Node integration (since 1.0.86). Community
 Booster cosmetic values never enter VRChat, OSC, chatbox or overlays.

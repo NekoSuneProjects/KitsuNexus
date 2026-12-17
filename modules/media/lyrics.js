@@ -5,7 +5,7 @@
 // only the artist / title / length of the current track are sent. Results (including
 // "no lyrics") are cached per track for the session. MAIN process.
 
-const axios = require('axios')
+const axios = require('../diagnostics/lazyAxios')
 
 // "[01:23.45] line" (also [mm:ss], [mm:ss.xxx], several stamps per line) -> sorted
 // [{ t: ms, text }]. Metadata tags like [ar:…] are ignored.
@@ -62,7 +62,7 @@ async function fetchLyrics (media, { get = axios.get } = {}) {
         params,
         timeout: 8000,
         maxContentLength: 512 * 1024,
-        headers: { 'User-Agent': 'KitsuNexus/' + require('../../package.json').version + ' (https://github.com/NekoSuneProjects/KitsuNexus)' },
+        headers: { 'User-Agent': require('../diagnostics/userAgent').USER_AGENT },
         validateStatus: s => s === 200 || s === 404
       })
       if (data && typeof data === 'object' && !data.instrumental) {

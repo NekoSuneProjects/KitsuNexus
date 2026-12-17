@@ -248,7 +248,8 @@ class OcrTranslateController {
     if (this.worker) { try { await this.worker.terminate() } catch (_) {} }
     const workerPath = getWorkerPath()
     const { createWorker } = require('tesseract.js')
-    this.worker = await createWorker(lang, undefined, workerPath ? { workerPath } : {})
+    // debug_file: Tesseract's harmless warnings (see ocrEngine.js) are not printed.
+    this.worker = await createWorker(lang, undefined, workerPath ? { workerPath } : {}, { debug_file: '/dev/null' })
     this.workerLang = lang
     return this.worker
   }

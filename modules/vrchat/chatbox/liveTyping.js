@@ -14,12 +14,17 @@ const DEFAULT_INTERVAL_MS = 3000
 // the first tick.  This avoids hammering the translation API while the
 // user is still actively typing.
 const DEBOUNCE_MS = 800
+const TYPING_IDLE_MS = 3000 // the typing bubble goes away this long after the last key
 
 class LiveTypingSender {
-  constructor ({ composer, intervalMs, translate }) {
+  // setTyping(on): shows or hides VRChat's "…" typing bubble.
+  constructor ({ composer, intervalMs, translate, setTyping }) {
     this.composer = composer
     this.intervalMs = Number.isFinite(intervalMs) ? intervalMs : DEFAULT_INTERVAL_MS
     this.translate = typeof translate === 'function' ? translate : null
+    this.setTyping = typeof setTyping === 'function' ? setTyping : () => {}
+    this.typing = false
+    this.typingTimer = null
     this.latestText = ''
     this.lastSent = null
     this.timer = null
@@ -34,8 +39,15 @@ class LiveTypingSender {
     return '…' + text.slice(text.length - (MAX_CHATBOX - 1))
   }
 
+  showTyping (on) {
+    clearTimeout(this.typingTimer); this.typingTimer = null
+    if (on) this.typingTimer = setTimeout(() => this.showTyping(false), TYPING_IDLE_MS)
+    if (on !== this.typing) { this.typing = on; this.setTyping(on) }
+  }
+
   setText (raw) {
     this.latestText = String(raw || '')
+    this.showTyping(this.latestText.trim() !== '')
     if (typeof this.onPreview === 'function') this.onPreview(LiveTypingSender.trim(this.latestText))
 
     // Debounce: reset the idle timer on every keystroke so we don't fire
@@ -71,6 +83,7 @@ class LiveTypingSender {
   }
 
   stop () {
+    this.showTyping(false)
     if (this.timer) { clearInterval(this.timer); this.timer = null }
     if (this.debounceTimer) { clearTimeout(this.debounceTimer); this.debounceTimer = null }
     this.lastSent = null

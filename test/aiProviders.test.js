@@ -104,7 +104,7 @@ test('Gemini PCM audio is wrapped in a valid WAV header', () => {
 })
 
 test('new cloud TTS engines are registered and fail clearly without a key', async () => {
-  for (const engine of ['geminitts', 'unrealspeech', 'cartesia', 'fishaudio', 'lmnt', 'speechify', 'hume', 'murf']) {
+  for (const engine of ['geminitts', 'unrealspeech', 'cartesia', 'fishaudio', 'speechify', 'murf']) {
     assert.ok(tts.TTS_PROVIDERS[engine], engine)
     await assert.rejects(() => tts.speak({ engine, text: 'hi' }), /key is required/i, engine)
   }
@@ -152,4 +152,8 @@ test('TikTok voice list is the verified set and StreamElements explains the toke
   assert.match(calls[1].url, /voice=Brian&text=hello$/)
   assert.equal(Buffer.from(ok.audio, 'base64').toString(), 'ID3audio')
   await assert.rejects(() => tts.speakStreamElements({ text: 'x', apiKey: 'bad' }, fake(401)), /rejected the token/)
+})
+
+test('speech services that shut down are gone', () => {
+  for (const engine of ['lmnt', 'hume']) assert.equal(tts.TTS_PROVIDERS[engine], undefined, engine)
 })

@@ -104,7 +104,7 @@ function createVrcRegistry ({ dir, isVrchatRunning, platform = process.platform,
     if (!file) return { ok: false, error: 'Backup not found.' }
     const check = validateRegText(decodeRegFile(fs.readFileSync(file)))
     if (!check.ok) return check
-    if (isVrchatRunning && await isVrchatRunning()) return { ok: false, error: 'Close VRChat first — it rewrites its settings when it exits, which would undo the restore.' }
+    if (isVrchatRunning && await isVrchatRunning()) return { ok: false, error: 'Close VRChat first - it rewrites its settings when it exits, which would undo the restore.' }
     // Safety net: keep the current values so this restore can be undone.
     const before = await backup('before-restore')
     const r = await runCmd('reg', ['import', file])

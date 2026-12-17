@@ -13,6 +13,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          # The PR's own branch, not GitHub's test merge with main: the next step pushes what is checked out here.
+          ref: ${{ github.event.pull_request.head.ref }}
           persist-credentials: true
           fetch-depth: 0
       - name: Set up Node.js for dependency remediation

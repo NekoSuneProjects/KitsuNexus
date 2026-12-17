@@ -1,33 +1,65 @@
 // preload.js
-const { ipcRenderer } = require('electron')
+// The main window's page runs without Node (contextIsolation on). It gets exactly two
+// objects: window.electronAPI (fixed calls to the main process, below) and
+// window.electronHost (modules/security/pageHost.js: OSC sockets, zoom, calculator).
+// Never add a free-form channel, path or require() to either.
+const { contextBridge, ipcRenderer, webFrame, webUtils } = require('electron')
+const { createPageHost } = require('./modules/security/pageHost')
 
-// Errors from timers and asynchronous UI handlers do not reach the Electron
-// main process exception listeners. Persist them without opening OS dialogs.
-window.addEventListener('error', event => {
-  if (!event.error && !event.message) return // Ignore ordinary resource errors.
-  ipcRenderer.send('diagnostic:rendererError', {
-    kind: 'error', message: String(event.error?.stack || event.message || '').slice(0, 2000)
-  })
-})
-window.addEventListener('unhandledrejection', event => {
-  ipcRenderer.send('diagnostic:rendererError', {
-    kind: 'unhandledRejection', message: String(event.reason?.stack || event.reason || '').slice(0, 2000)
-  })
-})
+// Errors from timers and asynchronous UI handlers do not reach the Electron main process
+// exception listeners, so they are written to disk without opening OS dialogs. The page
+// reports its own (renderer.js); these two cover code running here in the preload.
+const reportError = (kind, message) => ipcRenderer.send('diagnostic:rendererError', { kind: String(kind).slice(0, 40), message: String(message || '').slice(0, 2000) })
+window.addEventListener('error', event => { if (event.error) reportError('preloadError', event.error.stack || event.error) })
+window.addEventListener('unhandledrejection', event => reportError('preloadUnhandledRejection', event.reason?.stack || event.reason))
 
-// contextIsolation is off (matches OSCAudiolink), so expose directly on window.
-window.electronAPI = {
+// The main process can't open VRChat's port a second time, so this window passes messages on
+// while something there listens (osc.receiveThrough in oscModule.js).
+{
+  const osc = require('./modules/vrchat/osc/oscModule')
+  let stop = null
+  const relay = on => {
+    if (on && !stop) stop = osc.addOscListener((address, args) => ipcRenderer.send('osc:relay', address, args))
+    else if (!on && stop) { stop(); stop = null }
+  }
+  ipcRenderer.on('osc:relayWanted', (_event, on) => relay(on === true))
+  ipcRenderer.invoke('osc:relayWanted').then(on => relay(on === true)).catch(() => {})
+}
+
+contextBridge.exposeInMainWorld('electronHost', createPageHost({ webFrame, webUtils }))
+contextBridge.exposeInMainWorld('electronAPI', {
+  reportRendererError: (kind, message) => reportError(kind === 'error' ? 'error' : 'unhandledRejection', message),
   avatarRelayStatus: () => ipcRenderer.invoke('avatarRelay:status'),
   testJoinAlert: () => ipcRenderer.invoke('join-alert:test'),
   testMassLeaveAlert: () => ipcRenderer.invoke('mass-leave:test'),
+  // KitsuNexus safety alerts + Just B Club tags (modules/security/kitsunexusSafety.js)
+  safetyStatus: () => ipcRenderer.invoke('safety:status'),
+  safetyRefresh: () => ipcRenderer.invoke('safety:refresh'),
+  safetyProfile: (userId, displayName) => ipcRenderer.invoke('safety:profile', { userId, displayName }),
+  testSafetyAlert: () => ipcRenderer.invoke('safety:test'),
+  // Optional avatar-ID uploader (modules/vrchat/avatars/avatarUploader.js)
+  avatarUploadStatus: () => ipcRenderer.invoke('avatarUpload:status'),
+  avatarUploadFlush: () => ipcRenderer.invoke('avatarUpload:flush'),
   // generic
   getSetting: (key, def) => ipcRenderer.invoke('getSetting', key, def),
   saveSetting: (key, value) => ipcRenderer.invoke('saveSetting', key, value),
+  addonsList: () => ipcRenderer.invoke('addons:list'),
+  addonsLook: () => ipcRenderer.send('addons:look'),
+  addonsShow: (id, bounds, look) => ipcRenderer.send('addons:show', id, bounds, look),
+  chatState: () => ipcRenderer.invoke('chat:state'),
+  chatJoin: on => ipcRenderer.invoke('chat:join', on),
+  chatRequest: (op, data) => ipcRenderer.invoke('chat:request', op, data),
+  chatMyWorld: () => ipcRenderer.invoke('chat:myWorld'),
+  chatLinkVrchat: on => ipcRenderer.invoke('chat:linkVrchat', on),
+  chatPing: (title, body) => ipcRenderer.invoke('chat:ping', title, body),
+  chatFindFriends: () => ipcRenderer.invoke('chat:findFriends'),
+  chatSavePicture: (url, name) => ipcRenderer.invoke('chat:savePicture', url, name),
   boosterStatus: (force = false) => ipcRenderer.invoke('booster:status', force),
   boosterOpenAccount: () => ipcRenderer.invoke('booster:openAccount'),
   getOscPort: () => ipcRenderer.invoke('getOscPort'),
   updateOscPort: port => ipcRenderer.send('updateOscPort', port),
   updateOscTargets: targets => ipcRenderer.send('updateOscTargets', targets),
+  setOscReceiveNetwork: mode => ipcRenderer.invoke('osc:setReceiveNetwork', mode),
 
   // now playing / overlay (overlay page itself is hosted by kitsunexus-server — see cloudSyncOverlayUrl below)
   getNowPlaying: () => ipcRenderer.invoke('getNowPlaying'),
@@ -108,9 +140,10 @@ window.electronAPI = {
   tonSaveImport: code => ipcRenderer.invoke('ton:saveImport', code),
   tonDecodeUnlocks: arg => ipcRenderer.invoke('ton:decodeUnlocks', arg),
   tonApplyUnlocks: arg => ipcRenderer.invoke('ton:applyUnlocks', arg),
+  clipboardWriteImage: dataUrl => ipcRenderer.invoke('app:clipboardImage', dataUrl),
   clipboardWrite: text => ipcRenderer.invoke('app:clipboard', text),
   openExternal: url => ipcRenderer.invoke('app:openExternal', url),
-  updateCheck: () => ipcRenderer.invoke('update:check'),
+  updateCheck: opts => ipcRenderer.invoke('update:check', opts),
   discordAppId: () => ipcRenderer.invoke('discord:appId'),
   updateStart: opts => ipcRenderer.invoke('update:startUpdate', opts),
   hudShow: options => ipcRenderer.invoke('hud:show', options),
@@ -119,11 +152,17 @@ window.electronAPI = {
   hudDisplays: () => ipcRenderer.invoke('hud:displays'),
   hudConfigure: options => ipcRenderer.invoke('hud:config', options),
   hudEdit: () => ipcRenderer.invoke('hud:edit'),
+  hudSettings: () => ipcRenderer.invoke('hud:settings'),
+  hudSetHotkey: (action, keys) => ipcRenderer.invoke('hud:setHotkey', { action, keys }),
+  hudResetHotkeys: () => ipcRenderer.invoke('hud:resetHotkeys'),
+  hudSetWidget: (widget, options) => ipcRenderer.invoke('hud:setWidget', { ...options, widget }),
   hudStatus: () => ipcRenderer.invoke('hud:status'),
   hudExportWorld: format => ipcRenderer.invoke('hud:exportWorld', format),
   vrOverlayIsAvailable: () => ipcRenderer.invoke('vrOverlay:isAvailable'),
   vrOverlayStart: () => ipcRenderer.invoke('vrOverlay:start'),
   vrOverlayStop: () => ipcRenderer.invoke('vrOverlay:stop'),
+  vrOverlayLayout: request => ipcRenderer.invoke('vrOverlay:layout', request),
+  vrOverlayResetPlayspace: () => ipcRenderer.invoke('vrOverlay:resetPlayspace'),
   vrOverlayIsRunning: () => ipcRenderer.invoke('vrOverlay:isRunning'),
   appVersion: () => ipcRenderer.invoke('app:version'),
   // Windows' own current UTC offset (see modules/time/clockSync.js)
@@ -176,15 +215,21 @@ window.electronAPI = {
   aiTiers: () => ipcRenderer.invoke('ai:tiers'),
 
   // avatar scaling hotkeys (global keyboard hook lives in main)
+  pttSetKey: vk => ipcRenderer.invoke('ptt:setKey', vk),
   avatarScalingRecordKey: () => ipcRenderer.invoke('avatarScaling:recordKey'),
   avatarScalingSetHotkeys: keys => ipcRenderer.invoke('avatarScaling:setHotkeys', keys),
   avatarScalingClearHotkeys: () => ipcRenderer.invoke('avatarScaling:clearHotkeys'),
 
   // translator
-  translate: opts => ipcRenderer.invoke('translate:run', opts),
+  translate: opts => ipcRenderer.invoke('translate:run', opts).then(r => { if (r && r.__error) throw new Error(r.__error); return r }),
   translateTiers: () => ipcRenderer.invoke('translate:tiers'),
   hudTranslation: t => ipcRenderer.invoke('hud:translation', t),
   ocrRecognize: (lang, image) => ipcRenderer.invoke('ocr:recognize', { lang, image }),
+  // Hand frame (VR): result cards, Ask AI with the picture, desktop test capture
+  handsFrameSave: (folder, name, png) => ipcRenderer.invoke('handsFrame:save', { folder, name, png }),
+  handsFrameResult: card => ipcRenderer.invoke('handsFrame:result', card),
+  handsFrameAskAi: (image, question) => ipcRenderer.invoke('handsFrame:askAi', { image, question }),
+  handsFrameTest: mode => ipcRenderer.invoke('handsFrame:test', mode),
   translateOverlayShow: payload => ipcRenderer.invoke('translateOverlay:show', payload),
   translateOverlayHide: () => ipcRenderer.invoke('translateOverlay:hide'),
   hudGift: g => ipcRenderer.invoke('hud:gift', g),
@@ -195,10 +240,16 @@ window.electronAPI = {
   // i18n
   i18nLanguages: () => ipcRenderer.invoke('i18n:languages'),
   i18nStrings: lang => ipcRenderer.invoke('i18n:strings', lang),
+  i18nPhrases: lang => ipcRenderer.invoke('i18n:phrases', lang),
 
   // text-to-speech
   ttsSpeak: opts => ipcRenderer.invoke('tts:speak', opts),
   ttsStreamElementsVoices: () => ipcRenderer.invoke('tts:streamElementsVoices'),
+  ttsXttsSpeakers: endpoint => ipcRenderer.invoke('tts:xttsSpeakers', endpoint),
+  ttsVoiceStudioLists: (endpoint, apiKey) => ipcRenderer.invoke('tts:voiceStudioLists', { endpoint, apiKey }),
+  ttsEdgeVoices: (endpoint, apiKey) => ipcRenderer.invoke('tts:edgeVoices', { endpoint, apiKey }),
+  rvcModels: endpoint => ipcRenderer.invoke('rvc:models', endpoint),
+  rvcConvert: opts => ipcRenderer.invoke('rvc:convert', opts),
   ttsProviders: () => ipcRenderer.invoke('tts:providers'),
   ttsSapiVoices: () => ipcRenderer.invoke('tts:sapiVoices'),
 
@@ -210,6 +261,7 @@ window.electronAPI = {
 
   // voice assistant
   assistantInterpret: opts => ipcRenderer.invoke('assistant:interpret', opts),
+  assistantUploadClip: opts => ipcRenderer.invoke('assistant:uploadClip', opts),
   assistantSaveClip: opts => ipcRenderer.invoke('assistant:saveClip', opts),
   assistantSummarizeSearch: opts => ipcRenderer.invoke('assistant:summarizeSearch', opts),
   assistantSearchWeb: opts => ipcRenderer.invoke('assistant:searchWeb', opts),
@@ -287,6 +339,8 @@ window.electronAPI = {
   localFavIsFavorited: (type, vrchatId) => ipcRenderer.invoke('localfav:isFavorited', { type, vrchatId }),
   localFavGetPath: () => ipcRenderer.invoke('localfav:getPath'),
   localFavExport: () => ipcRenderer.invoke('localfav:export'),
+  localFavImportIds: (text, collection, avatars) => ipcRenderer.invoke('localfav:importIds', { text, collection, avatars }),
+  localFavCheck: remove => ipcRenderer.invoke('localfav:check', remove),
   localFavImport: () => ipcRenderer.invoke('localfav:import'),
   localFavImportVrcx: () => ipcRenderer.invoke('localfav:importVrcx'),
   localFavChoosePath: () => ipcRenderer.invoke('localfav:choosePath'),
@@ -297,6 +351,10 @@ window.electronAPI = {
   cloudSyncSetEnabled: enabled => ipcRenderer.invoke('cloudsync:setEnabled', enabled),
   cloudSyncNow: () => ipcRenderer.invoke('cloudsync:syncNow'),
   cloudSyncSetHistoryEnabled: enabled => ipcRenderer.invoke('cloudsync:setHistoryEnabled', enabled),
+  tonCloudStatus: () => ipcRenderer.invoke('tonCloud:status'),
+  tonCloudSetEnabled: on => ipcRenderer.invoke('tonCloud:setEnabled', on),
+  tonCloudSync: () => ipcRenderer.invoke('tonCloud:sync'),
+  tonCloudRestore: () => ipcRenderer.invoke('tonCloud:restore'),
   cloudSyncHistoryNow: () => ipcRenderer.invoke('cloudsync:syncHistoryNow'),
   cloudSyncIsOwner: () => ipcRenderer.invoke('cloudsync:isOwner'),
   cloudSyncRefreshMe: () => ipcRenderer.invoke('cloudsync:refreshMe'),
@@ -309,20 +367,32 @@ window.electronAPI = {
   vrchatGroupGalleryImages: (groupId, galleryId) => ipcRenderer.invoke('vrchat:groupGalleryImages', { groupId, galleryId }),
   vrchatGroupPosts: id => ipcRenderer.invoke('vrchat:groupPosts', id),
   vrchatAvatar: id => ipcRenderer.invoke('vrchat:avatar', id),
+  vrchatAccounts: () => ipcRenderer.invoke('vrchat:accounts'),
+  vrchatAccountSave: () => ipcRenderer.invoke('vrchat:accountSave'),
+  vrchatAccountAdd: () => ipcRenderer.invoke('vrchat:accountAdd'),
+  vrchatAccountForget: id => ipcRenderer.invoke('vrchat:accountForget', id),
+  vrchatAccountSwitch: id => ipcRenderer.invoke('vrchat:accountSwitch', id),
+  vrchatGroupAccess: id => ipcRenderer.invoke('vrchat:groupAccess', id),
+  vrchatGroupModList: (groupId, what, offset) => ipcRenderer.invoke('vrchat:groupModList', { groupId, what, offset }),
+  vrchatGroupModAct: request => ipcRenderer.invoke('vrchat:groupModAct', request),
+  vrchatGroupModStop: () => ipcRenderer.invoke('vrchat:groupModStop'),
   vrchatGroupMembers: id => ipcRenderer.invoke('vrchat:groupMembers', id),
   vrchatGroupRoles: id => ipcRenderer.invoke('vrchat:groupRoles', id),
   vrchatModerations: () => ipcRenderer.invoke('vrchat:moderations'),
   vrchatInventory: tag => ipcRenderer.invoke('vrchat:inventory', tag),
   vrchatPrints: () => ipcRenderer.invoke('vrchat:prints'),
   vrchatImage: url => ipcRenderer.invoke('vrchat:image', url),
-  avatarsSearch: (url, query, page) => ipcRenderer.invoke('avatars:search', { url, query, page }),
-  avatarsDefaultProviders: () => ipcRenderer.invoke('avatars:defaultProviders'),
+  avatarsSearch: (sources, query, page) => ipcRenderer.invoke('avatars:search', { sources, query, page }),
+  avatarsSources: () => ipcRenderer.invoke('avatars:sources'),
+  avatarsAddSource: url => ipcRenderer.invoke('avatars:addSource', url),
+  avatarsRemoveSource: id => ipcRenderer.invoke('avatars:removeSource', id),
   setAutoRejoin: on => ipcRenderer.invoke('app:setAutoRejoin', on),
   pawprintsList: () => ipcRenderer.invoke('pawprints:list'),
   pawprintsClear: () => ipcRenderer.invoke('pawprints:clear'),
 
   // history / game-log
   historyList: opts => ipcRenderer.invoke('history:list', opts),
+  historyKeepDays: days => ipcRenderer.invoke('history:keepDays', days),
   historyClear: () => ipcRenderer.invoke('history:clear'),
   historyLog: ev => ipcRenderer.invoke('history:log', ev),
   historyImportVrcx: p => ipcRenderer.invoke('history:importVrcx', p),
@@ -338,6 +408,11 @@ window.electronAPI = {
   trackingCamera: patch => ipcRenderer.invoke('tracking:camera', patch),
   trackingPreview: on => ipcRenderer.invoke('tracking:preview', on),
   trackingCalibrate: seconds => ipcRenderer.invoke('tracking:calibrate', seconds),
+  oscParamsWatch: on => ipcRenderer.invoke('oscParams:watch', on),
+  oscParamsList: () => ipcRenderer.invoke('oscParams:list'),
+  oscParamsSet: (address, value) => ipcRenderer.invoke('oscParams:set', address, value),
+  trackingShapes: () => ipcRenderer.invoke('tracking:shapes'),
+  trackingCalibrateShape: (name, what) => ipcRenderer.invoke('tracking:calibrateShape', name, what),
   trackingResetCalibration: () => ipcRenderer.invoke('tracking:resetCalibration'),
   trackingReloadAvatar: () => ipcRenderer.invoke('tracking:reloadAvatar'),
   trackingOpenUnityTool: () => ipcRenderer.invoke('tracking:openUnityTool'),
@@ -355,6 +430,7 @@ window.electronAPI = {
   // instance history / players met
   instancesList: opts => ipcRenderer.invoke('instances:list', opts),
   instanceTimeline: id => ipcRenderer.invoke('instances:timeline', id),
+  historyUserId: (name, at) => ipcRenderer.invoke('history:userIdForName', name, at),
   playersMet: opts => ipcRenderer.invoke('instances:playersMet', opts),
 
   // notifications (cached)
@@ -369,7 +445,24 @@ window.electronAPI = {
   greeterSet: cfg => ipcRenderer.invoke('greeter:set', cfg),
 
   // photo relay
-  photoRelaySet: cfg => ipcRenderer.invoke('photoRelay:set', cfg),
+  // LibreHardwareMonitor helper for CPU temperatures (modules/stats/hardwareMonitor.js)
+  hwmonStatus: () => ipcRenderer.invoke('hwmon:status'),
+  hwmonInstall: () => ipcRenderer.invoke('hwmon:install'),
+  hwmonStart: () => ipcRenderer.invoke('hwmon:start'),
+  hwmonStop: () => ipcRenderer.invoke('hwmon:stop'),
+  hwmonRestartElevated: () => ipcRenderer.invoke('hwmon:restartElevated'),
+  hwmonSetAutoStart: on => ipcRenderer.invoke('hwmon:setAutoStart', on),
+  // Photo auto-upload (modules/integrations/media/photoUploader.js). Keys go in, never come back out.
+  photoUploadState: () => ipcRenderer.invoke('photoUpload:state'),
+  photoUploadSetOptions: o => ipcRenderer.invoke('photoUpload:setOptions', o),
+  photoUploadAddDestination: d => ipcRenderer.invoke('photoUpload:addDestination', d),
+  photoUploadUpdateDestination: (id, patch) => ipcRenderer.invoke('photoUpload:updateDestination', { id, patch }),
+  photoUploadRemoveDestination: id => ipcRenderer.invoke('photoUpload:removeDestination', id),
+  photoUploadAcceptRules: id => ipcRenderer.invoke('photoUpload:acceptRules', id),
+  photoUploadTest: id => ipcRenderer.invoke('photoUpload:test', id),
+  photoUploadImport: () => ipcRenderer.invoke('photoUpload:import'),
+  photoUploadCheckPosted: files => ipcRenderer.invoke('photoUpload:checkPosted', files),
+  photoUploadFile: file => ipcRenderer.invoke('photoUpload:uploadFile', file),
   screenshotMetadataSet: enabled => ipcRenderer.invoke('screenshotMetadata:set', enabled),
   screenshotsList: opts => ipcRenderer.invoke('screenshots:list', opts),
   screenshotsThumb: (p, mtimeMs) => ipcRenderer.invoke('screenshots:thumb', p, mtimeMs),
@@ -388,7 +481,18 @@ window.electronAPI = {
   quickLaunchLaunchAll: (profiles, instanceInfo) => ipcRenderer.invoke('quickLaunch:launchAll', { profiles, instanceInfo }),
   quickLaunchTile: () => ipcRenderer.invoke('quickLaunch:tile'),
   quickLaunchDisplays: () => ipcRenderer.invoke('quickLaunch:displays'),
-  dataExport: () => ipcRenderer.invoke('data:export'),
+  widgetsList: () => ipcRenderer.invoke('widgets:list'),
+  widgetsSet: opts => ipcRenderer.invoke('widgets:set', opts),
+  widgetsAddExample: () => ipcRenderer.invoke('widgets:addExample'),
+  widgetsOpenFolder: () => ipcRenderer.invoke('widgets:openFolder'),
+  packKinds: () => ipcRenderer.invoke('pack:kinds'),
+  packExport: opts => ipcRenderer.invoke('pack:export', opts),
+  packOpen: () => ipcRenderer.invoke('pack:open'),
+  packApply: opts => ipcRenderer.invoke('pack:apply', opts),
+  dataExport: opts => ipcRenderer.invoke('data:export', opts),
+  dataImportApply: () => ipcRenderer.invoke('data:importApply'),
+  dataUndoInfo: () => ipcRenderer.invoke('data:undoInfo'),
+  dataImportUndo: () => ipcRenderer.invoke('data:importUndo'),
   dataImport: () => ipcRenderer.invoke('data:import'),
 
   // weather
@@ -452,7 +556,5 @@ window.electronAPI = {
   ranksHistory: () => ipcRenderer.invoke('ranks:history'),
 
   // event subscription (main -> renderer)
-  on: (channel, cb) => ipcRenderer.on(channel, (_e, payload) => cb(payload)),
-
-  invoke: (channel, ...args) => ipcRenderer.invoke(channel, ...args)
-}
+  on: (channel, cb) => { ipcRenderer.on(channel, (_e, payload) => cb(payload)) }
+})

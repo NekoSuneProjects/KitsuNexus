@@ -76,7 +76,8 @@ const MEDIAPIPE_TO_UNIFIED = {
   mouthUpperUpLeft: ['MouthUpperUpLeft'],
   mouthUpperUpRight: ['MouthUpperUpRight'],
   noseSneerLeft: ['NoseSneerLeft'],
-  noseSneerRight: ['NoseSneerRight']
+  noseSneerRight: ['NoseSneerRight'],
+  tongueOut: ['TongueOut'] // from the separate tongue model, not MediaPipe
 }
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
@@ -108,8 +109,8 @@ function headRotation (matrixData) {
 // One MediaPipe face result -> raw "general" values (FoxyFace's stage before
 // calibration): MediaPipe shapes by name plus EyeX/Y, EyeOpenness, Head*.
 //   blendshapes: [{ categoryName, score }] | { name: score }
-//   matrix: 16 numbers (column-major), chin: { x, y } (landmark 152)
-function rawFromMediaPipe ({ blendshapes, matrix, chin } = {}) {
+//   matrix: 16 numbers (column-major), chin: { x, y } (landmark 152), tongueOut: 0..1 | null
+function rawFromMediaPipe ({ blendshapes, matrix, chin, tongueOut } = {}) {
   const raw = { EyeXLeft: 0, EyeXRight: 0, EyeYLeft: 0, EyeYRight: 0 }
   const list = Array.isArray(blendshapes) ? blendshapes.map(b => [b.categoryName, b.score]) : Object.entries(blendshapes || {})
   for (const [name, scoreRaw] of list) {
@@ -128,6 +129,7 @@ function rawFromMediaPipe ({ blendshapes, matrix, chin } = {}) {
       default: raw[name] = score
     }
   }
+  if (Number.isFinite(tongueOut)) raw.tongueOut = clamp01(tongueOut)
   if (chin && Number.isFinite(chin.x) && Number.isFinite(chin.y)) { raw.HeadX = chin.x; raw.HeadY = 1 - chin.y }
   if (matrix && matrix.length >= 16) raw.HeadZ = m4(matrix, 2, 3)
   const rot = headRotation(matrix)
@@ -146,6 +148,11 @@ const CENTERED = {
   HeadYaw: { neg: -1, neutral: 0, pos: 1, noCalibration: true },
   HeadRoll: { neg: -1, neutral: 0, pos: 1, noCalibration: true }
 }
+
+// Default range of the plain shapes. The tongue model answers "how sure", not "how far": a tongue
+// that is fully out reads about 0.4-0.9 and a closed mouth up to 0.1.
+const RANGES = { tongueOut: { neutral: 0.1, max: 0.5 } }
+const rangeOf = name => RANGES[name] || { neutral: 0, max: 1 }
 
 // Calibration like FoxyFace's CalibrateProcessing: piecewise-linear map of
 // (neg, neutral, pos) -> (−1, 0, 1) for centred shapes, (neutral, max) -> (0, 1)
@@ -167,8 +174,8 @@ function calibrate (raw, cal = {}) {
       out[name] = interp(v, [Math.min(o.neg, o.neutral - 1e-6), o.neutral, Math.max(o.pos, o.neutral + 1e-6)], [-1, 0, 1])
     } else {
       const o = cal[name] || {}
-      const neutral = Number.isFinite(o.neutral) ? o.neutral : 0
-      const max = Number.isFinite(o.max) ? o.max : 1
+      const neutral = Number.isFinite(o.neutral) ? o.neutral : rangeOf(name).neutral
+      const max = Number.isFinite(o.max) ? o.max : rangeOf(name).max
       out[name] = interp(v, [neutral, Math.max(max, neutral + 1e-6)], [0, 1])
     }
   }
@@ -232,6 +239,6 @@ function simple (d, name) {
 const SIMPLE_EXPRESSIONS = ['BrowUpRight', 'BrowUpLeft', 'BrowDownRight', 'BrowDownLeft', 'MouthSmileRight', 'MouthSmileLeft', 'MouthSadRight', 'MouthSadLeft']
 
 module.exports = {
-  UNIFIED_EXPRESSIONS, SIMPLE_EXPRESSIONS, MEDIAPIPE_TO_UNIFIED, CENTERED,
+  UNIFIED_EXPRESSIONS, SIMPLE_EXPRESSIONS, MEDIAPIPE_TO_UNIFIED, CENTERED, rangeOf,
   rawFromMediaPipe, calibrate, toUnified, simple, headRotation, mirrorName
 }

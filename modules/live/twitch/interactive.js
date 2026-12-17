@@ -1,6 +1,6 @@
 'use strict' // Twitch chat/reward events mapped to avatar OSC interactions.
 
-const axios = require('axios')
+const axios = require('../../diagnostics/lazyAxios')
 const WebSocket = require('ws')
 
 const IRC_URL = 'wss://irc-ws.chat.twitch.tv:443'

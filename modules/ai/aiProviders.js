@@ -15,7 +15,7 @@
 // Default models are only starting points; providers rename models often, so
 // the UI's "Load models" button lists what the key can actually use.
 
-const axios = require('axios')
+const axios = require('../diagnostics/lazyAxios')
 
 const AI_PROVIDERS = {
   // ---- free, no key ----
@@ -24,26 +24,25 @@ const AI_PROVIDERS = {
 
   // ---- free with a free account key ----
   openrouter: { label: 'OpenRouter (free models with a free key)', tier: 'free-key', baseUrl: 'https://openrouter.ai/api/v1', model: 'openrouter/free', needsKey: true, keyUrl: 'https://openrouter.ai/keys', note: '"openrouter/free" automatically picks a working free model. Models ending in ":free" also cost nothing (rate-limited); "Load models" → Free models only lists them.' },
-  gemini: { label: 'Google Gemini (free tier)', tier: 'free-key', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.0-flash', needsKey: true, keyUrl: 'https://aistudio.google.com/apikey' },
-  groq: { label: 'Groq (free tier, very fast)', tier: 'free-key', baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-3.1-8b-instant', needsKey: true, keyUrl: 'https://console.groq.com/keys' },
-  cerebras: { label: 'Cerebras (free tier, very fast)', tier: 'free-key', baseUrl: 'https://api.cerebras.ai/v1', model: 'llama3.1-8b', needsKey: true, keyUrl: 'https://cloud.cerebras.ai' },
+  gemini: { label: 'Google Gemini (free tier)', tier: 'free-key', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.5-flash-lite', needsKey: true, keyUrl: 'https://aistudio.google.com/apikey' },
+  groq: { label: 'Groq (free tier, very fast)', tier: 'free-key', baseUrl: 'https://api.groq.com/openai/v1', model: 'openai/gpt-oss-20b', needsKey: true, keyUrl: 'https://console.groq.com/keys' },
+  cerebras: { label: 'Cerebras (free tier, very fast)', tier: 'free-key', baseUrl: 'https://api.cerebras.ai/v1', model: 'gpt-oss-120b', needsKey: true, keyUrl: 'https://cloud.cerebras.ai' },
   mistral: { label: 'Mistral AI (free "Experiment" tier)', tier: 'free-key', baseUrl: 'https://api.mistral.ai/v1', model: 'mistral-small-latest', needsKey: true, keyUrl: 'https://console.mistral.ai/api-keys' },
-  github: { label: 'GitHub Models (free with a GitHub token)', tier: 'free-key', baseUrl: 'https://models.github.ai/inference', model: 'openai/gpt-4.1-mini', needsKey: true, keyUrl: 'https://github.com/settings/tokens', note: 'Use a GitHub personal access token with the "models" permission.' },
   huggingface: { label: 'Hugging Face Inference (free monthly credit)', tier: 'free-key', baseUrl: 'https://router.huggingface.co/v1', model: 'meta-llama/Llama-3.1-8B-Instruct', needsKey: true, keyUrl: 'https://huggingface.co/settings/tokens' },
-  nvidia: { label: 'NVIDIA NIM (free credits)', tier: 'free-key', baseUrl: 'https://integrate.api.nvidia.com/v1', model: 'meta/llama-3.1-8b-instruct', needsKey: true, keyUrl: 'https://build.nvidia.com' },
-  sambanova: { label: 'SambaNova Cloud (free tier)', tier: 'free-key', baseUrl: 'https://api.sambanova.ai/v1', model: 'Meta-Llama-3.1-8B-Instruct', needsKey: true, keyUrl: 'https://cloud.sambanova.ai/apis' },
-  cloudflare: { label: 'Cloudflare Workers AI (free daily allowance)', tier: 'free-key', baseUrl: 'https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai/v1', model: '@cf/meta/llama-3.1-8b-instruct', needsKey: true, keyUrl: 'https://dash.cloudflare.com/profile/api-tokens', note: 'Replace YOUR_ACCOUNT_ID in the base URL with your Cloudflare account id.' },
+  nvidia: { label: 'NVIDIA NIM (free credits)', tier: 'free-key', baseUrl: 'https://integrate.api.nvidia.com/v1', model: 'google/gemma-3-12b-it', needsKey: true, keyUrl: 'https://build.nvidia.com' },
+  sambanova: { label: 'SambaNova Cloud (free tier)', tier: 'free-key', baseUrl: 'https://api.sambanova.ai/v1', model: 'gemma-4-31B-it', needsKey: true, keyUrl: 'https://cloud.sambanova.ai/apis' },
+  cloudflare: { label: 'Cloudflare Workers AI (free daily allowance)', tier: 'free-key', baseUrl: 'https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai/v1', model: '@cf/meta/llama-3.1-8b-instruct-fp8', needsKey: true, keyUrl: 'https://dash.cloudflare.com/profile/api-tokens', note: 'Replace YOUR_ACCOUNT_ID in the base URL with your Cloudflare account id.' },
   cohere: { label: 'Cohere (free trial key)', tier: 'free-key', baseUrl: 'https://api.cohere.ai/compatibility/v1', model: 'command-r7b-12-2024', needsKey: true, keyUrl: 'https://dashboard.cohere.com/api-keys' },
   llm7: { label: 'LLM7.io (free key)', tier: 'free-key', baseUrl: 'https://api.llm7.io/v1', model: 'default', needsKey: true, keyUrl: 'https://token.llm7.io' },
-  zai: { label: 'Z.ai GLM (free Flash models)', tier: 'free-key', baseUrl: 'https://api.z.ai/api/paas/v4', model: 'glm-4.5-flash', needsKey: true, keyUrl: 'https://z.ai/manage-apikey/apikey-list' },
-  zhipu: { label: 'Zhipu BigModel (China, free GLM Flash)', tier: 'free-key', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-flash', needsKey: true, keyUrl: 'https://open.bigmodel.cn/usercenter/apikeys' },
+  zai: { label: 'Z.ai GLM (free Flash models)', tier: 'free-key', baseUrl: 'https://api.z.ai/api/paas/v4', model: 'glm-4.7-flash', needsKey: true, keyUrl: 'https://z.ai/manage-apikey/apikey-list' },
+  zhipu: { label: 'Zhipu BigModel (China, free GLM Flash)', tier: 'free-key', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4.7-flash', needsKey: true, keyUrl: 'https://open.bigmodel.cn/usercenter/apikeys' },
   siliconflow: { label: 'SiliconFlow (free models)', tier: 'free-key', baseUrl: 'https://api.siliconflow.com/v1', model: 'Qwen/Qwen2.5-7B-Instruct', needsKey: true, keyUrl: 'https://cloud.siliconflow.com/account/ak' },
   chutes: { label: 'Chutes (free tier)', tier: 'free-key', baseUrl: 'https://llm.chutes.ai/v1', model: '', needsKey: true, keyUrl: 'https://chutes.ai', note: 'Use "Load models" to pick a model.' },
-  scaleway: { label: 'Scaleway Generative APIs (free tokens)', tier: 'free-key', baseUrl: 'https://api.scaleway.ai/v1', model: 'llama-3.1-8b-instruct', needsKey: true, keyUrl: 'https://console.scaleway.com/iam/api-keys' },
-  dashscope: { label: 'Alibaba Qwen / DashScope (free quota)', tier: 'free-key', baseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1', model: 'qwen-turbo', needsKey: true, keyUrl: 'https://modelstudio.console.alibabacloud.com' },
+  scaleway: { label: 'Scaleway Generative APIs (free tokens)', tier: 'free-key', baseUrl: 'https://api.scaleway.ai/v1', model: 'mistral-small-3.2-24b-instruct-2506', needsKey: true, keyUrl: 'https://console.scaleway.com/iam/api-keys' },
+  dashscope: { label: 'Alibaba Qwen / DashScope (free quota)', tier: 'free-key', baseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1', model: 'qwen3.8-flash', needsKey: true, keyUrl: 'https://modelstudio.console.alibabacloud.com' },
   nebius: { label: 'Nebius AI Studio (trial credit)', tier: 'free-key', baseUrl: 'https://api.studio.nebius.com/v1', model: 'meta-llama/Meta-Llama-3.1-8B-Instruct', needsKey: true, keyUrl: 'https://studio.nebius.com' },
   hyperbolic: { label: 'Hyperbolic (trial credit)', tier: 'free-key', baseUrl: 'https://api.hyperbolic.xyz/v1', model: 'meta-llama/Meta-Llama-3.1-8B-Instruct', needsKey: true, keyUrl: 'https://app.hyperbolic.xyz/settings' },
-  novita: { label: 'Novita AI (trial credit)', tier: 'free-key', baseUrl: 'https://api.novita.ai/v3/openai', model: 'meta-llama/llama-3.1-8b-instruct', needsKey: true, keyUrl: 'https://novita.ai/settings/key-management' },
+  novita: { label: 'Novita AI (trial credit)', tier: 'free-key', baseUrl: 'https://api.novita.ai/v3/openai', model: 'qwen/qwen3.8-flash', needsKey: true, keyUrl: 'https://novita.ai/settings/key-management' },
 
   // ---- runs on your PC ----
   ollama: { label: 'Ollama (local)', tier: 'local', baseUrl: 'http://localhost:11434/v1', model: 'llama3.1', needsKey: false },
@@ -87,7 +86,18 @@ const AI_PROVIDERS = {
 // Providers that were removed (their servers are gone). Saved settings that
 // still use them are moved to a free working provider on startup.
 const REMOVED_PROVIDERS = {
+  github: { replacement: 'pollinations', baseUrlMatch: /models\.(github\.ai|inference\.ai\.azure\.com)/i }, // retired 2026-07-30
   nekosune_ollama: { replacement: 'pollinations', baseUrlMatch: /ollama\.nekosunevr\.co\.uk/i }
+}
+// Models their provider has switched off (checked 2026-12-16 against its public model list or
+// retirement notice). A saved setting still naming one moves to that provider's default.
+const RETIRED_MODELS = {
+  gemini: ['gemini-2.0-flash'],
+  groq: ['llama-3.1-8b-instant'],
+  cerebras: ['llama3.1-8b'],
+  nvidia: ['meta/llama-3.1-8b-instruct'],
+  sambanova: ['Meta-Llama-3.1-8B-Instruct'],
+  novita: ['meta-llama/llama-3.1-8b-instruct']
 }
 function migrateAiConfig (cfg) {
   if (!cfg || typeof cfg !== 'object') return { cfg, changed: false }
@@ -97,10 +107,14 @@ function migrateAiConfig (cfg) {
       return { cfg: { ...cfg, provider: r.replacement, baseUrl: p.baseUrl, model: p.model, key: '' }, changed: true }
     }
   }
+  for (const [key, models] of Object.entries(RETIRED_MODELS)) {
+    const p = AI_PROVIDERS[key]
+    if (models.includes(cfg.model) && cleanBase(cfg.baseUrl) === p.baseUrl) return { cfg: { ...cfg, model: p.model }, changed: true }
+  }
   return { cfg, changed: false }
 }
 
-const TIER_LABELS = { free: 'Free — no key', 'free-key': 'Free with a free key', local: 'Runs on your PC', gateway: 'Gateways / proxies (route to many providers)', paid: 'Paid', custom: 'Other' }
+const TIER_LABELS = { free: 'Free - no key', 'free-key': 'Free with a free key', local: 'Runs on your PC', gateway: 'Gateways / proxies (route to many providers)', paid: 'Paid', custom: 'Other' }
 
 const cleanBase = b => String(b || '').trim().replace(/\/+$/, '')
 

@@ -12,6 +12,8 @@
 //    is asked where that window is (GetWindowRect) and the frame maps onto it.
 // The overlay window is excluded from screen capture (setContentProtection),
 // otherwise OCR would read its own labels and translate the translations.
+// "Let OBS and streams see these labels" (payload.inCapture) turns that off; the page then
+// reports where its labels are and OCR blanks those spots out, like the HUD's windows.
 
 const path = require('path')
 const { execFile } = require('child_process')
@@ -19,6 +21,8 @@ const { execFile } = require('child_process')
 let electron = null
 let win = null
 let lastSource = null // { id, display_id }
+let inCapture = false
+let labelRects = [] // the labels on screen now, in overlay-window coordinates
 let windowRectCache = { hwnd: '', at: 0, rect: null }
 
 function setCaptureSource (source) {
@@ -77,11 +81,16 @@ function ensureWindow (bounds) {
   })
   win.setAlwaysOnTop(true, 'screen-saver')
   win.setIgnoreMouseEvents(true)
-  try { win.setContentProtection(true) } catch (_) {} // keep our labels out of the OCR capture
+  try { win.setContentProtection(!inCapture) } catch (_) {} // keep our labels out of the OCR capture
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
   win.loadFile(path.join(__dirname, 'translateOverlay.html'))
   win.once('ready-to-show', () => { if (win && !win.isDestroyed()) win.showInactive() })
-  win.on('closed', () => { win = null })
+  labelRects = []
+  win.webContents.on('ipc-message', (_event, channel, list) => {
+    if (channel !== 'translate-overlay:rects') return
+    labelRects = (Array.isArray(list) ? list : []).slice(0, 60).filter(r => r && ['x0', 'y0', 'x1', 'y1'].every(k => Number.isFinite(r[k])))
+  })
+  win.on('closed', () => { win = null; labelRects = [] })
   return win
 }
 
@@ -89,6 +98,10 @@ function ensureWindow (bounds) {
 async function show (payload = {}, deps) {
   if (!electron) electron = deps || require('electron')
   const labels = Array.isArray(payload.labels) ? payload.labels.slice(0, 30) : []
+  if (inCapture !== !!payload.inCapture) {
+    inCapture = !!payload.inCapture
+    if (win && !win.isDestroyed()) win.setContentProtection(!inCapture)
+  }
   if (!labels.length || !payload.frameWidth || !payload.frameHeight) {
     if (win && !win.isDestroyed()) win.webContents.send('translate-overlay:labels', { labels: [], ttlMs: 0 })
     return { ok: true, shown: 0 }
@@ -123,6 +136,16 @@ async function ownWindowFrameRects (frameWidth, frameHeight, deps) {
   const sx = frameWidth / rect.width
   const sy = frameHeight / rect.height
   const out = []
+  const add = b => {
+    const x0 = Math.max(0, (b.x - rect.x) * sx); const y0 = Math.max(0, (b.y - rect.y) * sy)
+    const x1 = Math.min(frameWidth, (b.x + b.width - rect.x) * sx); const y1 = Math.min(frameHeight, (b.y + b.height - rect.y) * sy)
+    if (x1 > x0 && y1 > y0) out.push({ x0: Math.round(x0), y0: Math.round(y0), x1: Math.round(x1), y1: Math.round(y1) })
+  }
+  // A captured window (rather than a screen) never has our labels in it.
+  if (inCapture && win && !win.isDestroyed() && !(lastSource && lastSource.id.startsWith('window:'))) {
+    const o = win.getBounds()
+    for (const r of labelRects) add({ x: o.x + r.x0 - 4, y: o.y + r.y0 - 4, width: r.x1 - r.x0 + 8, height: r.y1 - r.y0 + 8 })
+  }
   for (const w of electron.BrowserWindow.getAllWindows()) {
     if (w === win || w.isDestroyed() || !w.isVisible() || w.isMinimized()) continue
     // Only windows actually on top of the game: the HUD / widgets (always on
@@ -130,10 +153,7 @@ async function ownWindowFrameRects (frameWidth, frameHeight, deps) {
     // while still "visible" - masking it would blank real chatboxes.
     const onTop = (typeof w.isAlwaysOnTop === 'function' && w.isAlwaysOnTop()) || (typeof w.isFocused === 'function' && w.isFocused())
     if (!onTop) continue
-    const b = w.getBounds()
-    const x0 = Math.max(0, (b.x - rect.x) * sx); const y0 = Math.max(0, (b.y - rect.y) * sy)
-    const x1 = Math.min(frameWidth, (b.x + b.width - rect.x) * sx); const y1 = Math.min(frameHeight, (b.y + b.height - rect.y) * sy)
-    if (x1 > x0 && y1 > y0) out.push({ x0: Math.round(x0), y0: Math.round(y0), x1: Math.round(x1), y1: Math.round(y1) })
+    add(w.getBounds())
   }
   return out
 }
@@ -157,9 +177,31 @@ async function gameFrameRect (frameWidth, frameHeight, deps) {
   return rect
 }
 
+// Parts of the captured frame covered by other windows on top of VRChat (Discord, a
+// browser, KitsuNexus…), as { x0, y0, x1, y1 } frame pixels for OCR to blank out. Nothing
+// when a window (rather than a screen) is the capture source: that frame has no overlap.
+async function occluderFrameRects (frameWidth, frameHeight, deps) {
+  if (!electron) electron = deps || require('electron')
+  if (!frameWidth || !frameHeight || (lastSource && lastSource.id.startsWith('window:'))) return []
+  const layout = require('../../vrchat/launcher/windowLayout')
+  const rects = layout.windowsAboveVrchat()
+  if (!rects.length) return []
+  const cap = await captureRect()
+  if (!cap || !cap.width || !cap.height) return []
+  const sx = frameWidth / cap.width; const sy = frameHeight / cap.height
+  const out = []
+  for (const phys of rects) {
+    const d = electron.screen.screenToDipRect(null, phys)
+    const x0 = Math.max(0, Math.floor((d.x - cap.x) * sx)); const y0 = Math.max(0, Math.floor((d.y - cap.y) * sy))
+    const x1 = Math.min(frameWidth, Math.ceil((d.x + d.width - cap.x) * sx)); const y1 = Math.min(frameHeight, Math.ceil((d.y + d.height - cap.y) * sy))
+    if (x1 > x0 && y1 > y0) out.push({ x0, y0, x1, y1 })
+  }
+  return out
+}
+
 function hide () {
   if (win && !win.isDestroyed()) win.close()
   win = null
 }
 
-module.exports = { show, hide, setCaptureSource, ownWindowFrameRects, gameFrameRect, _captureRect: captureRect }
+module.exports = { show, hide, setCaptureSource, ownWindowFrameRects, occluderFrameRects, gameFrameRect, _captureRect: captureRect }

@@ -69,6 +69,7 @@ async function init (userDataDir) {
   )`)
   db.run('CREATE INDEX IF NOT EXISTS idx_iplayers_name ON instance_players(name)')
   db.run('CREATE INDEX IF NOT EXISTS idx_iplayers_user ON instance_players(user_id)')
+  db.run("CREATE INDEX IF NOT EXISTS idx_iplayers_who ON instance_players(COALESCE(NULLIF(user_id, ''), name), joined_at)")
   db.run('CREATE INDEX IF NOT EXISTS idx_iplayers_session ON instance_players(session_id)')
   try {
     db.run('DELETE FROM instances WHERE id NOT IN (SELECT id FROM instances ORDER BY joined_at DESC LIMIT 3000)')
@@ -223,6 +224,15 @@ function instanceTimeline (id) {
 }
 // People you've been in instances with: times met, last seen, time together.
 // `now` closes still-open stays (current instance).
+// Who used this name in your instances? Names get reused, so the time decides: the person whose
+// visit was closest to `at` (or the latest). '' when nobody with a known id had it.
+function userIdForName (name, at) {
+  if (!db || !name) return ''
+  const t = Number(at) > 0 ? Number(at) : Date.now()
+  const found = rows(`SELECT user_id AS id FROM instance_players WHERE name = :n AND user_id LIKE 'usr_%'
+    ORDER BY CASE WHEN :t < joined_at THEN joined_at - :t WHEN :t > COALESCE(left_at, joined_at) THEN :t - COALESCE(left_at, joined_at) ELSE 0 END, joined_at DESC LIMIT 1`, { ':n': String(name), ':t': t })
+  return found.length ? found[0].id : ''
+}
 function playersMet (opts = {}) {
   if (!db) return []
   const limit = Math.min(parseInt(opts.limit, 10) || 100, 1000)
@@ -230,19 +240,42 @@ function playersMet (opts = {}) {
   const conds = []; const bind = { ':now': now }
   if (opts.search) { conds.push('p.name LIKE :q'); bind[':q'] = `%${opts.search}%` }
   if (opts.userId) { conds.push('p.user_id = :u'); bind[':u'] = String(opts.userId) }
-  if (opts.name) { conds.push('p.name = :n'); bind[':n'] = String(opts.name) }
+  if (opts.name) { conds.push("p.name = :n AND COALESCE(p.user_id, '') = ''"); bind[':n'] = String(opts.name) }
   if (opts.excludeName) { conds.push('p.name != :x'); bind[':x'] = String(opts.excludeName) }
-  return rows(`SELECT p.name, MAX(p.user_id) AS userId, COUNT(DISTINCT p.session_id) AS timesMet,
+  // One row per person, not per name: someone who renamed stays one entry under their newest
+  // name, and two people who used the same name are kept apart. Very old entries have no id.
+  const who = t => `COALESCE(NULLIF(${t}.user_id, ''), ${t}.name)`
+  return rows(`SELECT (SELECT q.name FROM instance_players q WHERE ${who('q')} = ${who('p')} ORDER BY q.joined_at DESC LIMIT 1) AS name,
+      MAX(p.user_id) AS userId, COUNT(DISTINCT p.name) AS names, COUNT(DISTINCT p.session_id) AS timesMet,
       MAX(COALESCE(p.left_at, p.joined_at)) AS lastSeen, MIN(p.joined_at) AS firstSeen,
       SUM(MAX(0, COALESCE(p.left_at, :now) - p.joined_at)) AS totalMs,
-      (SELECT i.world_name FROM instance_players q JOIN instances i ON i.id = q.session_id WHERE q.name = p.name ORDER BY q.joined_at DESC LIMIT 1) AS lastWorld
+      (SELECT i.world_name FROM instance_players q JOIN instances i ON i.id = q.session_id WHERE ${who('q')} = ${who('p')} ORDER BY q.joined_at DESC LIMIT 1) AS lastWorld
     FROM instance_players p ${conds.length ? 'WHERE ' + conds.join(' AND ') : ''}
-    GROUP BY p.name ORDER BY lastSeen DESC LIMIT ${limit}`, bind)
+    GROUP BY ${who('p')} ORDER BY lastSeen DESC LIMIT ${limit}`, bind)
 }
 
+// Everything kept, oldest first, for the settings backup.
+function exportEvents () { return db ? rows('SELECT ts,type,name,detail,world,world_id,group_id FROM events ORDER BY ts') : [] }
+// Adds the events a backup has and this history doesn't. Returns how many were new.
+function importEvents (events) {
+  if (!db || !Array.isArray(events) || !events.length) return 0
+  const key = e => JSON.stringify([e.ts, e.type, e.name || '', e.detail || '', e.world || ''])
+  const known = new Set(exportEvents().map(key)); let added = 0
+  db.run('BEGIN')
+  try {
+    for (const e of events) {
+      if (known.has(key(e))) continue
+      known.add(key(e)); added++
+      db.run('INSERT INTO events (ts,type,name,detail,world,world_id,group_id) VALUES (?,?,?,?,?,?,?)', [e.ts, e.type, e.name || '', e.detail || '', e.world || '', e.world_id || '', e.group_id || ''])
+    }
+    db.run('COMMIT')
+  } catch (err) { db.run('ROLLBACK'); throw err }
+  if (added) { trimEvents(); persist() }
+  return added
+}
 function list (opts = {}) {
   if (!db) return []
-  const limit = Math.min(parseInt(opts.limit, 10) || 200, 1000)
+  const limit = Math.min(parseInt(opts.limit, 10) || 200, EVENTS_CAP)
   const where = opts.type ? ' WHERE type = :t' : ''
   const stmt = db.prepare(`SELECT id,ts,type,name,detail,world,world_id FROM events${where} ORDER BY ts DESC LIMIT ${limit}`)
   if (opts.type) stmt.bind({ ':t': opts.type })
@@ -295,6 +328,28 @@ function mergeWorldVisit (worldId, worldName, ts) {
   persist()
 }
 
+// Terrors of Nowhere rounds for Cloud Sync: those added after event `id`, oldest first.
+const roundDetail = e => { try { return JSON.parse(e.detail || '{}') || {} } catch (_) { return {} } }
+function listRoundsAfter (id) {
+  if (!db) return []
+  const list = after => rows("SELECT id,ts,name,detail,world FROM events WHERE type = 'ton_round' AND id > :id ORDER BY id", { ':id': after })
+  // A history file that was replaced counts from the start again.
+  const newest = scalar("SELECT MAX(id) AS v FROM events WHERE type = 'ton_round'")
+  return list(newest < id ? 0 : id || 0).map(e => { const d = roundDetail(e); return { id: e.id, ts: e.ts, roundType: e.name || '', terror: d.terror || '', map: d.map || e.world || '', result: d.result || '', seconds: d.dur || 0 } })
+}
+// Returns how many were new. A round is the same round when it ended at the same moment.
+function mergeRounds (list) {
+  if (!db) return 0
+  const known = new Set(rows("SELECT ts FROM events WHERE type = 'ton_round'").map(e => e.ts)); let added = 0
+  for (const r of Array.isArray(list) ? list : []) {
+    if (!r || !(r.ts > 0) || known.has(r.ts)) continue
+    known.add(r.ts); added++
+    db.run('INSERT INTO events (ts,type,name,detail,world,world_id,group_id) VALUES (?,?,?,?,?,?,?)', [r.ts, 'ton_round', r.roundType || 'Round', JSON.stringify({ terror: r.terror, map: r.map, result: r.result, dur: r.seconds }), r.map || '', '', ''])
+  }
+  if (added) { trimEvents(); persist() }
+  return added
+}
+
 function clear () {
   if (!db) return
   db.run('DELETE FROM events')
@@ -302,6 +357,16 @@ function clear () {
 }
 
 // Delete only events of a given type (e.g. 'ton_round') — leaves other history intact.
+// Deletes history older than `days` (0 = keep everything). Terrors of Nowhere rounds stay:
+// they feed its statistics. Returns how many entries went.
+function pruneOlderThan (days, now = Date.now()) {
+  const n = Math.floor(Number(days))
+  if (!db || !(n > 0)) return 0
+  const before = now - n * 86400000; let gone = 0
+  for (const sql of ["DELETE FROM events WHERE ts < ? AND type != 'ton_round'", 'DELETE FROM feed WHERE ts < ?', 'DELETE FROM notification_history WHERE ts < ?', 'DELETE FROM instance_players WHERE session_id IN (SELECT id FROM instances WHERE COALESCE(left_at, joined_at) < ?)', 'DELETE FROM instances WHERE COALESCE(left_at, joined_at) < ?']) { db.run(sql, [before]); gone += db.getRowsModified() }
+  if (gone) persist()
+  return gone
+}
 function clearType (type) {
   if (!db) return
   db.run('DELETE FROM events WHERE type = ?', [String(type)])
@@ -410,4 +475,4 @@ async function importVrcx (filePath) {
 
 function close () { try { if (db) { saveDb(db, dbPath) } } catch (_) {} }
 
-module.exports = { init, log, list, logFeed, listFeed, clearFeed, instanceEvent, listInstances, instanceTimeline, playersMet, listWorldVisitsSince, mergeWorldVisit, countGroupInstanceVisits, clear, clearType, close, importVrcx, upsertNotif, listNotifs, unreadNotifCount, markAllNotifsRead, removeNotif, reconcileNotifs, clearNotifs }
+module.exports = { userIdForName, pruneOlderThan, exportEvents, importEvents, init, log, list, logFeed, listFeed, clearFeed, instanceEvent, listInstances, instanceTimeline, playersMet, listRoundsAfter, mergeRounds, listWorldVisitsSince, mergeWorldVisit, countGroupInstanceVisits, clear, clearType, close, importVrcx, upsertNotif, listNotifs, unreadNotifCount, markAllNotifsRead, removeNotif, reconcileNotifs, clearNotifs }

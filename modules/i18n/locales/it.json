@@ -88,5 +88,9 @@
   "languagePicker.subtitle": "Puoi modificarlo in seguito nelle Impostazioni.",
   "languagePicker.continue": "Continua",
   "settingsLanguage.title": "Lingua",
-  "settingsLanguage.label": "Lingua dell'app"
+  "settingsLanguage.label": "Lingua dell'app",
+  "nav.chatglobal": "Chat globale",
+  "nav.chatdms": "Messaggi diretti",
+  "nav.chatfriends": "Amici della chat",
+  "navGroup.chat": "Chat"
 }

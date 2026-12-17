@@ -7,7 +7,7 @@
 //   - Folder shortcuts: resolve the common VRChat folders to open.
 // Runs in the MAIN process (Windows paths).
 
-const axios = require('axios')
+const axios = require('../../diagnostics/lazyAxios')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
