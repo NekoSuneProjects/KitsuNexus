@@ -339,8 +339,9 @@
     @media (max-height:780px) { .main:has(#chatglobal.active, #chatdms.active) :is(.xmas-event, .halloween-event) { display:none !important; } }
     @media (max-width:1060px) { .chat-cols { grid-template-columns:minmax(0,1fr) 150px; } .chat-cols.dms { grid-template-columns:160px minmax(0,1fr); } .chat-cols.channels { grid-template-columns:minmax(0,1fr) 180px; grid-template-rows:auto minmax(0,1fr); } .chat-channels { grid-column:1/-1; flex-direction:row !important; overflow-x:auto; } .chat-channel { width:auto; } .chat-world-pic { width:56px; height:56px; } }
     .grid { display:grid; gap:14px; }
-    .grid.cols-2 { grid-template-columns:1fr 1fr; }
-    .grid.cols-3 { grid-template-columns:repeat(3,1fr); }
+    .grid.cols-2 { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .grid.cols-3 { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    @media (max-width:1100px) { .grid.cols-2, .grid.cols-3 { grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); } }
     /* Form cards should respond to the pane width, not just the window width. */
     #heartrate .grid.cols-2, #boosterPanel .grid.cols-2 { grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); }
     #heartrate .grid > *, #boosterPanel .grid > * { min-width:0; overflow-wrap:anywhere; }

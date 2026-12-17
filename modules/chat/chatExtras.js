@@ -104,7 +104,7 @@ window.createChatExtras = ({ chat, el, button, ask, tell, personOf, relation, fr
   // ---- shared things ----
   const infos = new Map() // world or avatar id -> VRChat's answer
   const info = card => {
-    if (!infos.has(card.id)) infos.set(card.id, (card.type === 'world' ? api.vrchatWorld(card.id) : api.vrchatAvatar(card.id)).catch(() => null))
+    if (!infos.has(card.id)) infos.set(card.id, (card.type === 'world' ? api.vrchatWorld(card.id) : api.vrchatAvatar(card.id)).catch(() => null).then(r => { if (!r?.ok) infos.delete(card.id); return r }))
     return infos.get(card.id)
   }
   function packSticker (id) {
@@ -179,8 +179,10 @@ window.createChatExtras = ({ chat, el, button, ask, tell, personOf, relation, fr
     if (chat.status !== 'online') { tell(tl('Join the chat first: open Global Chat in the side menu.')); return }
     const send = async to => { w.close(); if ((await sendCard(to, card)).ok) tell(tl('✅ Shared')) }
     const friends = chat.people.filter(p => p.kind === 'friend')
+    const own = chat.channels.filter(c => c.write && c.cards?.includes(card.type)) // the channels for this kind of thing
     const w = modal(tl('Share in chat'), 420, el('div', { class: 'muted', textContent: cardText(card) }),
-      button(tl('🌍 Everyone (Global Chat)'), () => send('global'), 'btn'), ...friends.map(p => button(`${chat.online.has(p.id) ? '🟢 ' : ''}${p.name}`, () => send(p.id))))
+      ...(own.length ? own : chat.channels.filter(c => c.id === 'global')).map(c => button(`${c.icon} ${c.name}`, () => send(c.id), 'btn')),
+      ...chat.groups.map(g => button(`👥 ${g.name}`, () => send(g.id))), ...friends.map(p => button(`${chat.online.has(p.id) ? '🟢 ' : ''}${p.name}`, () => send(p.id))))
   }
   async function listOf (kind, group) {
     if (kind === 'event') {
@@ -327,7 +329,7 @@ window.createChatExtras = ({ chat, el, button, ask, tell, personOf, relation, fr
   const seconds = s => s === 0 ? tl('Off') : s < 60 ? `${s} s` : s < 3600 ? `${s / 60} min` : '1 h'
   async function moderation () {
     const DID = { delete: tl('deleted a message by'), purge: tl('deleted the last day of'), mute: tl('muted'), unmute: tl('unmuted'), slow: tl('set slow mode to'), notice: tl('changed the notice to'), role: tl('changed the role of'), unlink: tl('unlinked the VRChat account of'), rules: tl('changed the rules of'), picture: tl('removed the picture of') }
-    const room = chat.channels.find(c => c.id === chat.channel)
+    const room = chat.channels.find(c => c.id === chat.channel) || chat.channels[0]
     const rules = el('textarea', { rows: 5, maxLength: 1500, value: room.rules })
     const slow = el('select', { id: 'chatSlowSelect' }, ...SLOW.map(s => el('option', { value: String(s), textContent: seconds(s), selected: s === room.slow })))
     const notice = el('input', { type: 'text', maxLength: 200, value: room.notice })

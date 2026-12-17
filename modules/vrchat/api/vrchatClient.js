@@ -122,7 +122,7 @@ async function raw (method, url, query, body) {
   const options = { method, url: `${url}${qs(query)}` }
   if (body !== undefined) {
     options.headers = { 'content-type': 'application/json' }
-    options.body = typeof body === 'string' ? body : JSON.stringify(body)
+    options.body = body // the SDK turns it into JSON; doing that here too made VRChat refuse it
   }
   return client.client.request(options)
 }

@@ -119,12 +119,13 @@
         e.target.disabled = false
       }, 'btn'), button(tl('World page'), () => api.openExternal(`https://vrchat.com/home/world/${invite.worldId}`))), out))
     // The name comes from whoever sent it, so VRChat's own name goes over it.
-    if (!worlds.has(invite.worldId)) worlds.set(invite.worldId, api.vrchatWorld(invite.worldId).catch(() => null))
-    worlds.get(invite.worldId).then(r => {
+    if (!worlds.has(invite.worldId)) worlds.set(invite.worldId, api.vrchatWorld(invite.worldId).catch(() => null).then(r => { if (!r?.ok) worlds.delete(invite.worldId); return r }))
+    worlds.get(invite.worldId).then(async r => {
       if (!r?.ok) return
       name.textContent = r.world.name
       const url = safeHttpUrl(r.world.thumbnailImageUrl || r.world.imageUrl)
-      if (url) { const img = el('img', { alt: '', referrerPolicy: 'no-referrer' }); img.onload = () => pic.replaceChildren(img); img.src = url }
+      const image = url && await api.vrchatImage(url)
+      if (image?.ok) pic.replaceChildren(el('img', { src: image.data, alt: '' }))
     })
     return card
   }
@@ -203,7 +204,7 @@
   const mentionsMe = m => !!chat.me && m.from.id !== chat.me.id && (m.reply?.name === chat.me.name || calls(m.text, chat.me.name) || calls(m.text, compact(chat.me.name)) || (!!m.from.staff && calls(m.text, 'everyone')) || (!!chat.me.staff && calls(m.text, 'staff')))
   // Links open in the browser, after showing which site it is. Nothing is loaded before that.
   function richText (text) {
-    return text.split(/(https?:\/\/[^\s<>"]+|@[\p{L}\p{N}_.-]+)/u).map(part => {
+    return text.split(/(https?:\/\/[^\s<>"]*[^\s<>".,;:!?)\]}'’]|@[\p{L}\p{N}_.-]+)/u).map(part => {
       const url = /^https?:/.test(part) && safeHttpUrl(part)
       if (url) {
         return button(part, async () => {
@@ -434,8 +435,8 @@
         const title = groupOf(m.to) ? `${m.from.name} (${nameOf(m.to)})` : m.from.name
         if (called || chat.ping.direct) ping(`💬 ${title}`, what); else tell(`💬 ${title}: ${what}`)
       }
-      if (groupOf(m.to)) groupOf(m.to).last = m
       if (r.loaded) r.list.push(m)
+      if (groupOf(m.to)) groupOf(m.to).last = m
       else if (!isChannel(m.to)) {
         const mine = m.from.id === chat.me.id
         const who = mine ? personOf(m.to) : m.from
@@ -509,8 +510,11 @@
       const r = await ask('send', { to: where, text, replyTo: chat.replies.get(where)?.id })
       send.disabled = isChannel(where) && chat.freeAt > Date.now()
       if (r.ok) {
-        input.value = ''; told = 0; chat.replies.delete(where); drawReply()
-        if (isChannel(where) && channel().slow && !levelOf(chat.me)) waitFor(channel().slow)
+        // Somebody may have gone to another channel in the meantime, and be writing there.
+        const here = to() === where
+        if (here) input.value = ''; else drafts.delete(where)
+        told = 0; chat.replies.delete(where); drawReply()
+        if (here && isChannel(where) && channel().slow && !levelOf(chat.me)) waitFor(channel().slow)
       }
       input.focus()
     }

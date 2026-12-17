@@ -323,6 +323,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   Windows voice.
 
 ### Fixed
+- **Wear (avatars) and other VRChat actions failing with a "not valid JSON" error.** The data was packed as JSON twice. This was the same for every action that sends data, such as invites, boops, status and profile changes, and group moderation.
+- **Pages no longer stick out sideways in a small window** (Chatbox, OSC Apps, Face Hands & Body, Live, OAuth Accounts, Terrors).
 
 - **Avatar tracking and the avatar parameter viewer get VRChat's OSC messages again.** Both listen in the app's
   background process, but the main window already had VRChat's port open and only one can, so they received
