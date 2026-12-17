@@ -313,6 +313,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   Windows voice.
 
 ### Fixed
+
+- **Avatar tracking and the avatar parameter viewer get VRChat's OSC messages again.** Both listen in the app's
+  background process, but the main window already had VRChat's port open and only one can, so they received
+  nothing. The window now passes the messages on while one of them is listening.
 - **Links are readable again**: links inside explanations were dark blue on a dark background. They now use your theme's colour.
 - **Icons show up on the Light theme**: the sidebar icons and the Friends button on Home were white on a light background.
 - **No more empty boxes on Windows 10**: a few headings, and the window line in the chatbox, used emoji that Windows 10 doesn't have.

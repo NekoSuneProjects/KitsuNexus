@@ -802,6 +802,7 @@ category's section below.
 
 ### VR Overlay (experimental — this session)
 
+- [x] Avatar tracking and the avatar parameter viewer received no OSC: the main window already held VRChat's port, so the background process couldn't open it. The window now passes messages on while one of them listens.
 - [x] **Mirrors the app into a floating VR panel via SteamVR** — `modules/vr/overlay/`
   (`openvrOverlay.js` for the raw OpenVR FFI bindings, `vrOverlayController.js` for the
   screenshot-and-push loop). Settings → "VR Overlay" card, Windows + SteamVR only. First slice is

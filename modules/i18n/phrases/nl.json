@@ -1966,5 +1966,7 @@
   "• {1} - run {2}, base {3}, no key": "• {1} - start {2}, basis {3}, geen sleutel",
   "• {1}, {2}, {3}, {4}, {5} - pick the preset and paste that provider's key": "• {1}, {2}, {3}, {4}, {5} - kies de voorinstelling en plak de sleutel van die aanbieder",
   "↑ works any time (reads profile). ↓ live room = viewers + new-follows, needs them live.": "↑ werkt altijd (leest het profiel). ↓ liveruimte = kijkers + nieuwe volgers, dan moet de stream live zijn.",
-  "✅ Reads ToN {1} - save codes (auto-decoded to achievements), round type, map, deaths & stuns - {2}. ToNSaveManager is optional and adds the richest live data + lifetime stats.": "✅ Leest ToN {1}: savecodes (met prestaties), rondetype, map, doden en stuns – {2}. ToNSaveManager is optioneel en voegt de meeste livegegevens en totale statistieken toe."
+  "✅ Reads ToN {1} - save codes (auto-decoded to achievements), round type, map, deaths & stuns - {2}. ToNSaveManager is optional and adds the richest live data + lifetime stats.": "✅ Leest ToN {1}: savecodes (met prestaties), rondetype, map, doden en stuns – {2}. ToNSaveManager is optioneel en voegt de meeste livegegevens en totale statistieken toe.",
+  "Add-ons": "Add-ons",
+  "Supplied by the server you are paired with.": "Geleverd door de server waarmee je gekoppeld bent."
 }

@@ -1966,5 +1966,7 @@
   "• {1} - run {2}, base {3}, no key": "• {1}: avvia {2}, URL base {3}, nessuna chiave",
   "• {1}, {2}, {3}, {4}, {5} - pick the preset and paste that provider's key": "• {1}, {2}, {3}, {4}, {5}: scegli la preimpostazione e incolla la chiave di quel fornitore",
   "↑ works any time (reads profile). ↓ live room = viewers + new-follows, needs them live.": "↑ funziona sempre (legge il profilo). ↓ stanza live = spettatori + nuovi follower, serve la diretta attiva.",
-  "✅ Reads ToN {1} - save codes (auto-decoded to achievements), round type, map, deaths & stuns - {2}. ToNSaveManager is optional and adds the richest live data + lifetime stats.": "✅ Legge ToN {1}: codici di salvataggio (con obiettivi), tipo di round, mappa, morti e stordimenti, {2}. ToNSaveManager è facoltativo e aggiunge più dati dal vivo e le statistiche totali."
+  "✅ Reads ToN {1} - save codes (auto-decoded to achievements), round type, map, deaths & stuns - {2}. ToNSaveManager is optional and adds the richest live data + lifetime stats.": "✅ Legge ToN {1}: codici di salvataggio (con obiettivi), tipo di round, mappa, morti e stordimenti, {2}. ToNSaveManager è facoltativo e aggiunge più dati dal vivo e le statistiche totali.",
+  "Add-ons": "Componenti aggiuntivi",
+  "Supplied by the server you are paired with.": "Forniti dal server a cui sei associato."
 }

@@ -1966,5 +1966,7 @@
   "• {1} - run {2}, base {3}, no key": "• {1} - {2}を実行、ベースは{3}、キー不要",
   "• {1}, {2}, {3}, {4}, {5} - pick the preset and paste that provider's key": "• {1}、{2}、{3}、{4}、{5} - プリセットを選び、そのプロバイダーのキーを貼り付け",
   "↑ works any time (reads profile). ↓ live room = viewers + new-follows, needs them live.": "↑ いつでも使えます（プロフィールを読み取り）。↓ ライブ配信＝視聴者＋新規フォロー。配信中のみ。",
-  "✅ Reads ToN {1} - save codes (auto-decoded to achievements), round type, map, deaths & stuns - {2}. ToNSaveManager is optional and adds the richest live data + lifetime stats.": "✅ ToNを{1}読み取ります：セーブコード（実績も解析）、ラウンドの種類、マップ、死亡数とスタン数。{2}です。ToNSaveManagerは任意で、より詳しいライブデータと通算統計が加わります。"
+  "✅ Reads ToN {1} - save codes (auto-decoded to achievements), round type, map, deaths & stuns - {2}. ToNSaveManager is optional and adds the richest live data + lifetime stats.": "✅ ToNを{1}読み取ります：セーブコード（実績も解析）、ラウンドの種類、マップ、死亡数とスタン数。{2}です。ToNSaveManagerは任意で、より詳しいライブデータと通算統計が加わります。",
+  "Add-ons": "アドオン",
+  "Supplied by the server you are paired with.": "ペアリング中のサーバーから提供されています。"
 }

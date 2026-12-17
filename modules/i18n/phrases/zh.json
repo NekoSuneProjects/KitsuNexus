@@ -1966,5 +1966,7 @@
   "• {1} - run {2}, base {3}, no key": "• {1} - 运行 {2},基础地址 {3},无需密钥",
   "• {1}, {2}, {3}, {4}, {5} - pick the preset and paste that provider's key": "• {1}、{2}、{3}、{4}、{5} - 选择预设并粘贴该服务商的密钥",
   "↑ works any time (reads profile). ↓ live room = viewers + new-follows, needs them live.": "↑ 随时可用（读取个人资料）。↓ 直播间 = 观众 + 新关注，需要正在直播。",
-  "✅ Reads ToN {1} - save codes (auto-decoded to achievements), round type, map, deaths & stuns - {2}. ToNSaveManager is optional and adds the richest live data + lifetime stats.": "✅ {1}读取 ToN：存档代码（自动解析成就）、回合类型、地图、死亡与眩晕次数——{2}。ToNSaveManager 为可选，可提供更丰富的实时数据和累计统计。"
+  "✅ Reads ToN {1} - save codes (auto-decoded to achievements), round type, map, deaths & stuns - {2}. ToNSaveManager is optional and adds the richest live data + lifetime stats.": "✅ {1}读取 ToN：存档代码（自动解析成就）、回合类型、地图、死亡与眩晕次数——{2}。ToNSaveManager 为可选，可提供更丰富的实时数据和累计统计。",
+  "Add-ons": "附加组件",
+  "Supplied by the server you are paired with.": "由你已配对的服务器提供。"
 }

@@ -46,6 +46,7 @@ function createVrOverlayController ({
   let services = []
   let mainWindow = null
   let card = null // { timer, payload }
+  let stopButton = null // extra Stop button on the wrist bar, for an add-on
   let vrApi = api   // api, or api with simulated controllers
   let pointer = null
   let sim = null
@@ -98,6 +99,7 @@ function createVrOverlayController ({
         backend,
         loadStore,
         saveStore,
+        getStopButton: () => stopButton,
         onStatus: s => { updateDemand(manager?.getState()); onStatus({ running: s.running, layout: s.layout, open: s.open, error: s.error }) }
       })
       manager.start()
@@ -272,6 +274,7 @@ function createVrOverlayController ({
   return {
     init (win, statusCb) { mainWindow = win || null; if (typeof statusCb === 'function') onStatus = statusCb },
     showCard,
+    setStopButton (callback) { stopButton = callback || null; manager?.sendWristState() },
     resetPlayspace () { for (const svc of services) svc.resetPlayspace?.() },
     layout,
     handleSim,
@@ -380,6 +383,7 @@ module.exports = {
   handleWristAction: (...a) => get().handleWristAction(...a),
   handlePanelSize: (...a) => get().handlePanelSize(...a),
   showCard: card => get().showCard(card),
+  setStopButton: callback => get().setStopButton(callback),
   layout: request => get().layout(request),
   resetPlayspace: () => get().resetPlayspace(),
   handleSim: (...a) => get().handleSim(...a),

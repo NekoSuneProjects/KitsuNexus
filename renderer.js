@@ -6966,6 +6966,19 @@ refreshCloudSyncUi()
 api.getSetting('cloudSync.avatarRelayEnabled', false).then(value => { $('avatarRelayEnabled').checked = !!value })
 api.avatarRelayStatus().then(state => setText('avatarRelayState', state.message))
 api.on('avatarRelay:status', state => setText('avatarRelayState', state.message))
+// Add-ons the paired server offers to this account; the card stays hidden without any.
+function showAddons (list) {
+  $('addonsPanel').style.display = list.length ? '' : 'none'
+  $('addonsList').replaceChildren(...list.map(a => {
+    const open = document.createElement('button')
+    open.className = 'btn'
+    open.textContent = a.title
+    open.addEventListener('click', () => api.addonsOpen(a.id))
+    return open
+  }))
+}
+api.on('addons:changed', showAddons)
+api.addonsList().then(showAddons)
 $('avatarRelayEnabled').addEventListener('change', event => api.saveSetting('cloudSync.avatarRelayEnabled', event.target.checked))
 $('cloudSyncConnect').addEventListener('click', async () => {
   const url = $('cloudSyncUrl').value.trim()

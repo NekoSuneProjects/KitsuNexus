@@ -1966,5 +1966,7 @@
   "• {1} - run {2}, base {3}, no key": "• {1} - {2} 실행, 기본 주소 {3}, 키 불필요",
   "• {1}, {2}, {3}, {4}, {5} - pick the preset and paste that provider's key": "• {1}, {2}, {3}, {4}, {5} - 프리셋을 고르고 해당 제공업체의 키를 붙여넣으세요",
   "↑ works any time (reads profile). ↓ live room = viewers + new-follows, needs them live.": "↑ 언제든 작동합니다(프로필 읽기). ↓ 라이브 방 = 시청자 + 새 팔로우, 방송 중이어야 합니다.",
-  "✅ Reads ToN {1} - save codes (auto-decoded to achievements), round type, map, deaths & stuns - {2}. ToNSaveManager is optional and adds the richest live data + lifetime stats.": "✅ {1} ToN을 읽습니다: 저장 코드(업적 자동 해석), 라운드 종류, 맵, 사망 및 기절 - {2}. ToNSaveManager는 선택 사항이며 더 자세한 실시간 데이터와 누적 통계를 추가합니다."
+  "✅ Reads ToN {1} - save codes (auto-decoded to achievements), round type, map, deaths & stuns - {2}. ToNSaveManager is optional and adds the richest live data + lifetime stats.": "✅ {1} ToN을 읽습니다: 저장 코드(업적 자동 해석), 라운드 종류, 맵, 사망 및 기절 - {2}. ToNSaveManager는 선택 사항이며 더 자세한 실시간 데이터와 누적 통계를 추가합니다.",
+  "Add-ons": "추가 기능",
+  "Supplied by the server you are paired with.": "페어링된 서버에서 제공합니다."
 }

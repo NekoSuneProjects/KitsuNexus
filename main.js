@@ -324,6 +324,13 @@ const worldSnapshotExport = require('./modules/vrchat/world/worldSnapshotExport'
 const { startTon, stopTon, getTonState, getTonRaw } = require('./modules/integrations/ton/tonModule')
 const tonOsc = require('./modules/integrations/ton/tonOsc')
 const osc = require('./modules/vrchat/osc/oscModule')
+let oscRelayWanted = false
+osc.receiveThrough(on => { if (oscRelayWanted !== on) { oscRelayWanted = on; push('osc:relayWanted', on) } })
+const fromMainWindow = event => !!mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents
+ipcMain.handle('osc:relayWanted', event => fromMainWindow(event) && oscRelayWanted)
+ipcMain.on('osc:relay', (event, address, args) => {
+  if (oscRelayWanted && fromMainWindow(event) && typeof address === 'string') osc.deliverOsc(address, Array.isArray(args) ? args : [])
+})
 const tonData = require('./modules/integrations/ton/tonData')
 const tonSaveCodec = require('./modules/integrations/ton/tonSaveCodec')
 const tonUnlockDecoder = require('./modules/integrations/ton/tonUnlockDecoder')
@@ -509,6 +516,34 @@ function push (channel, payload) {
 
 // Electron only loads .ico tray/window icons on Windows; Linux and macOS need a PNG.
 const APP_ICON_PATH = path.join(__dirname, process.platform === 'win32' ? 'assets/icon.ico' : 'assets/app-icon/nekosuneapps-app-icon.png')
+// Add-ons the paired server offers to this account (modules/addons/addonHost.js).
+let addonOscOff = null
+const addonEvents = require('./modules/addons/addonWindow').createAddonEvents(wanted => {
+  if (wanted.has('osc') && !addonOscOff) addonOscOff = osc.addOscListener((address, args) => addonEvents.emit('osc', { address, value: args[0] }))
+  else if (!wanted.has('osc') && addonOscOff) { addonOscOff(); addonOscOff = null }
+})
+const addonDir = path.join(app.getPath('userData'), 'addons')
+const addonWindows = require('./modules/addons/addonWindow').createAddonHostFactory({
+  BrowserWindow,
+  session: require('electron').session,
+  safeStorage,
+  globalShortcut: require('electron').globalShortcut,
+  dir: addonDir,
+  icon: APP_ICON_PATH,
+  events: addonEvents,
+  setWristStop: callback => vrOverlay.setStopButton(callback),
+  normalizeAccelerator: hudHotkeys.normalizeAccelerator,
+  version: app.getVersion()
+})
+const addons = require('./modules/addons/addonHost').createAddonHost({
+  getPairing: () => ({ baseUrl: settings.get('cloudSync.baseUrl', ''), token: settings.get('cloudSync.token', '') }),
+  dir: addonDir,
+  makeHost: addonWindows.makeHost,
+  onChange: () => push('addons:changed', addons.list())
+})
+ipcMain.handle('addons:list', event => fromMainWindow(event) ? addons.list() : [])
+ipcMain.handle('addons:open', (event, id) => fromMainWindow(event) && addons.open(id))
+ipcMain.handle('addons:call', addonWindows.handleCall)
 
 function createTray () {
   try {
@@ -729,6 +764,7 @@ app.whenReady().then(async () => {
   // so it stays blank (and the owner bypass silently never fires) for anyone who paired before
   // a relaunch, or before this role check even existed.
   if (cloudSync.isPaired()) cloudSync.refreshMe().catch(() => {})
+  addons.refresh()
   if (cloudSync.isPaired()) syncTwitchFromServer().catch(() => {})
   setInterval(() => {
     if (cloudSync.isPaired() || twitchSession) syncTwitchFromServer().catch(() => {})
@@ -879,6 +915,7 @@ app.on('activate', () => {
 })
 
 app.on('before-quit', () => {
+  addons.stop()
   avatarRelay.stop()
   clearInterval(joinAlertPoll)
   joinSafetyAlerts.stop()
@@ -1108,6 +1145,7 @@ function stopHrBeat () {
 // Wrap the provider listener so every reading also feeds analytics + Discord.
 function onHr (s) {
   push('hr:update', s)
+  addonEvents.emit('heart', { bpm: Number(s.bpm) || 0 })
   hrAnalytics.record(s.bpm)
   const online = !!(s.online && s.bpm)
   hrOsc.sendStatus(osc.sendParam, hrOscProfiles, { active: hrMonitoringActive, connected: online })
@@ -1281,6 +1319,7 @@ function tonLogRound (rec) {
 function tonOnRound (rec) {
   tonLogRound(rec)
   push('ton:round', rec)
+  addonEvents.emit('round', { result: rec.result })
 }
 // Rounds played before KitsuNexus was opened, read from VRChat's log at startup.
 async function tonCatchUpRounds (rounds) {
@@ -2751,6 +2790,7 @@ ipcMain.handle('cloudsync:pollPairing', async () => {
   if (result.paired) {
     kitsunexusSafety.refresh({ force: true }).catch(() => {})
     avatarRelay.reconcile()
+    addons.refresh()
     stopTwitch()
     twitchInteractive.stop(false)
     await syncTwitchFromServer()
@@ -2760,6 +2800,7 @@ ipcMain.handle('cloudsync:pollPairing', async () => {
 ipcMain.handle('cloudsync:disconnect', () => {
   const result = cloudSync.disconnect()
   avatarRelay.reconcile()
+  addons.refresh()
   clearServerTwitch()
   return result
 })

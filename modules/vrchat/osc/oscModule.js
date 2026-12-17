@@ -16,6 +16,9 @@ const extraOscReceivers = new Map()
 // network only while an extra send target is another device (a Quest or a second PC).
 let receiveNetwork = 'auto'
 let boundHost = null
+// Set in the main process: the app window already has the port open, and only one program part
+// can. Its messages are passed on here while somebody in this process listens.
+let relay = null
 
 const OSC_PATHS = {
   low: '/avatar/parameters/VRCOSC/NekoSuneApps/Audiolink/Low',
@@ -115,7 +118,7 @@ function setExtraOscReceiverPorts (ports = []) {
     }
   }
 
-  if (oscReceiveEnabled || oscListeners.size > 0) ensureExtraOscReceivers()
+  if (!relay && (oscReceiveEnabled || oscListeners.size > 0)) ensureExtraOscReceivers()
 }
 
 function sendOsc (levels) {
@@ -197,7 +200,10 @@ function addOscListener (listener, port) {
   }
 }
 
+function receiveThrough (setWanted) { relay = setWanted }
+
 function ensureOscReceiver () {
+  if (relay) { relay(true); return }
   if (oscReceiver) return
 
   oscReceiver = dgram.createSocket('udp4')
@@ -237,22 +243,20 @@ function ensureExtraOscReceivers () {
 function handleOscMessage (msg, rinfo) {
   try {
     const packet = parseOscMessage(msg)
-    if (!packet || !packet.address) return
-
-    if (typeof oscIncomingCallback === 'function') {
-      oscIncomingCallback(packet.address, packet.args || [])
-    }
-
-    oscListeners.forEach(listener => {
-      listener(packet.address, packet.args || [], rinfo)
-    })
+    if (packet && packet.address) deliverOsc(packet.address, packet.args || [], rinfo)
   } catch (err) {
     console.warn('Unable to parse incoming OSC packet:', err)
   }
 }
 
+function deliverOsc (address, args, rinfo) {
+  if (typeof oscIncomingCallback === 'function') oscIncomingCallback(address, args)
+  oscListeners.forEach(listener => { listener(address, args, rinfo) })
+}
+
 function closeOscReceiverIfIdle () {
   if (!oscReceiveEnabled && oscListeners.size === 0) {
+    if (relay) relay(false)
     closeOscReceiver()
   }
 }
@@ -374,6 +378,8 @@ module.exports = {
   startOscReceiver,
   stopOscReceiver,
   addOscListener,
+  receiveThrough,
+  deliverOsc,
   parseOscMessage,
   OSC_PATHS,
   CHATBOX_INPUT_PATH

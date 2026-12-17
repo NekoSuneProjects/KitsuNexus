@@ -13,6 +13,19 @@ const reportError = (kind, message) => ipcRenderer.send('diagnostic:rendererErro
 window.addEventListener('error', event => { if (event.error) reportError('preloadError', event.error.stack || event.error) })
 window.addEventListener('unhandledrejection', event => reportError('preloadUnhandledRejection', event.reason?.stack || event.reason))
 
+// The main process can't open VRChat's port a second time, so this window passes messages on
+// while something there listens (osc.receiveThrough in oscModule.js).
+{
+  const osc = require('./modules/vrchat/osc/oscModule')
+  let stop = null
+  const relay = on => {
+    if (on && !stop) stop = osc.addOscListener((address, args) => ipcRenderer.send('osc:relay', address, args))
+    else if (!on && stop) { stop(); stop = null }
+  }
+  ipcRenderer.on('osc:relayWanted', (_event, on) => relay(on === true))
+  ipcRenderer.invoke('osc:relayWanted').then(on => relay(on === true)).catch(() => {})
+}
+
 contextBridge.exposeInMainWorld('electronHost', createPageHost({ webFrame, webUtils }))
 contextBridge.exposeInMainWorld('electronAPI', {
   reportRendererError: (kind, message) => reportError(kind === 'error' ? 'error' : 'unhandledRejection', message),
@@ -30,6 +43,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // generic
   getSetting: (key, def) => ipcRenderer.invoke('getSetting', key, def),
   saveSetting: (key, value) => ipcRenderer.invoke('saveSetting', key, value),
+  addonsList: () => ipcRenderer.invoke('addons:list'),
+  addonsOpen: id => ipcRenderer.invoke('addons:open', id),
   boosterStatus: (force = false) => ipcRenderer.invoke('booster:status', force),
   boosterOpenAccount: () => ipcRenderer.invoke('booster:openAccount'),
   getOscPort: () => ipcRenderer.invoke('getOscPort'),

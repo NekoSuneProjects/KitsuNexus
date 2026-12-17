@@ -1966,5 +1966,7 @@
   "• {1} - run {2}, base {3}, no key": "• {1} — запустите {2}, базовый адрес {3}, ключ не нужен",
   "• {1}, {2}, {3}, {4}, {5} - pick the preset and paste that provider's key": "• {1}, {2}, {3}, {4}, {5} — выберите шаблон и вставьте ключ этого сервиса",
   "↑ works any time (reads profile). ↓ live room = viewers + new-follows, needs them live.": "↑ работает всегда (читает профиль). ↓ прямой эфир = зрители + новые подписчики, нужен идущий эфир.",
-  "✅ Reads ToN {1} - save codes (auto-decoded to achievements), round type, map, deaths & stuns - {2}. ToNSaveManager is optional and adds the richest live data + lifetime stats.": "✅ Читает ToN {1}: коды сохранений (с достижениями), тип раунда, карту, смерти и оглушения — {2}. ToNSaveManager необязателен, но даёт больше живых данных и общую статистику."
+  "✅ Reads ToN {1} - save codes (auto-decoded to achievements), round type, map, deaths & stuns - {2}. ToNSaveManager is optional and adds the richest live data + lifetime stats.": "✅ Читает ToN {1}: коды сохранений (с достижениями), тип раунда, карту, смерти и оглушения — {2}. ToNSaveManager необязателен, но даёт больше живых данных и общую статистику.",
+  "Add-ons": "Дополнения",
+  "Supplied by the server you are paired with.": "Предоставляются сервером, к которому вы подключены."
 }

@@ -57,7 +57,7 @@ function defaultCreateSurface (panel, shared) {
   return win
 }
 
-function createVrPanelManager ({ backend, createSurface = defaultCreateSurface, shareTextures = canShareTextures, loadStore = () => null, saveStore = () => {}, onStatus = () => {}, setIntervalFn = setInterval, clearIntervalFn = clearInterval } = {}) {
+function createVrPanelManager ({ backend, createSurface = defaultCreateSurface, shareTextures = canShareTextures, loadStore = () => null, saveStore = () => {}, onStatus = () => {}, getStopButton = () => null, setIntervalFn = setInterval, clearIntervalFn = clearInterval } = {}) {
   if (!backend) throw new Error('VR panel manager needs a backend.')
   let store = layoutLib.normalizeStore(loadStore())
   let running = false
@@ -217,6 +217,7 @@ function createVrPanelManager ({ backend, createSurface = defaultCreateSurface, 
     return {
       panels: PANELS.map(p => ({ id: p.id, title: p.title, open: !!panels[p.id].open })),
       layoutMode,
+      stopButton: !!getStopButton(),
       layout: store.current,
       layouts: Object.keys(store.layouts),
       favorite: store.favorite
@@ -237,6 +238,7 @@ function createVrPanelManager ({ backend, createSurface = defaultCreateSurface, 
   function handleWristAction (sender, request = {}) {
     if (entryForSender(sender)?.id !== 'wrist') return { ok: false, error: 'not the wrist bar' }
     const op = request.op
+    if (op === 'stop' && getStopButton()) { getStopButton()(); return { ok: true } }
     if (op === 'toggle' && getPanel(request.id) && request.id !== 'wrist') {
       store = layoutLib.setPanelOpen(store, request.id, !layoutLib.currentLayout(store).panels[request.id].open)
     } else if (op === 'layoutMode') {
@@ -275,6 +277,7 @@ function createVrPanelManager ({ backend, createSurface = defaultCreateSurface, 
     isRunning: () => running,
     showAlert,
     handleWristAction,
+    sendWristState,
     handlePanelSize,
     wristState,
     getState,

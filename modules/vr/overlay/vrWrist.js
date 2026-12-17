@@ -24,6 +24,8 @@ function button (id, icon, label, pressed, onClick) {
 function render () {
   const row = $('panelButtons')
   row.textContent = ''
+  row.classList.toggle('with-stop', !!state.stopButton)
+  if (state.stopButton) row.append(button('stopAll', '⛔', tl('Stop'), false, () => bridge.action({ op: 'stop' })))
   for (const p of state.panels) {
     if (p.id === 'wrist') continue
     row.append(button(`panel-${p.id}`, ICONS[p.id] || '▢', tl(SHORT[p.id] || p.title), p.open, () => bridge.action({ op: 'toggle', id: p.id })))
