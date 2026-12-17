@@ -337,7 +337,7 @@
       $('chatModeration').hidden = !levelOf(chat.me)
       const people = [...chat.online.values()].sort((a, b) => (relation(b.id) === 'friend') - (relation(a.id) === 'friend') || byName(a, b))
       $('chatOnlineCount').textContent = String(people.length)
-      const row = p => el('div', { class: 'chat-person' }, face(p), nameButton(p), relation(p.id) === 'friend' ? el('span', { textContent: '⭐', title: tl('Friend') }) : p.id === chat.me.id ? el('span', { class: 'muted', textContent: tl('(you)') }) : null)
+      const row = p => el('div', { class: 'chat-person' }, face(p), el('div', { class: 'chat-who' }, nameButton(p), el('span', { class: 'muted', textContent: [levelOf(p) && extras.roleName(p), p.id === chat.me.id && tl('(you)')].filter(Boolean).join(' ') })), relation(p.id) === 'friend' && el('span', { textContent: '⭐', title: tl('Friend') }))
       const staff = people.filter(levelOf).sort((a, b) => levelOf(b) - levelOf(a) || byName(a, b)); const rest = people.filter(p => !levelOf(p))
       $('chatOnline').replaceChildren(...(staff.length ? [el('div', { class: 'chat-group', textContent: `${tl('Staff')} · ${staff.length}` }), ...staff.map(row), el('div', { class: 'chat-group', textContent: `${tl('Everyone')} · ${rest.length}` })] : []), ...rest.map(row))
     }
